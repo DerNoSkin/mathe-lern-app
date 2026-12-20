@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 
 const SHOTS = process.env.SHOTS || '';
-const PORT = 8765;
+const PORT = Number(process.env.E2E_PORT) || 8765; // E2E_PORT: für parallele Testläufe
 const URL = `http://localhost:${PORT}/?test`;
 let fails = 0;
 

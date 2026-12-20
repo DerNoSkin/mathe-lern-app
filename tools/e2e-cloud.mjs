@@ -8,7 +8,7 @@ import { serve } from './serve.mjs';
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 
-const PORT = 8766;
+const PORT = (Number(process.env.E2E_PORT) || 8765) + 1;
 const URL = `http://localhost:${PORT}/?test`;
 const DOC = 'data/users/u-123/progress';
 let fails = 0;
