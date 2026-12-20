@@ -933,6 +933,7 @@ function profileHTML() {
   <h2 class="sec">Einstellungen</h2>
   <div class="setrow"><span>Tagesziel (XP)</span><div class="seg" role="group" aria-label="Tagesziel in XP">${GOALS.map(([g]) => `<button data-act="goal" data-g="${g}" aria-pressed="${S.settings.goal === g}">${g}</button>`).join('')}</div></div>
   <div class="setrow"><span>Töne</span><button class="switch" role="switch" aria-checked="${!!S.settings.sound}" aria-label="Töne" data-act="sound"><i></i></button></div>
+  ${window.claude?.use ? '<div class="setrow"><span>App teilen</span><claude-share></claude-share></div>' : ''}
   <div class="store">${icon(sic)}<p>${stxt}</p></div>
   <h3 class="setsub">Sicherung</h3>
   <p class="muted">Der Sicherungscode enthält deinen kompletten Fortschritt – bewahre ihn zum Beispiel in deinen Notizen auf.</p>
@@ -1199,7 +1200,23 @@ function registerSW() {
   }
 }
 
+/** Eingebettet (z. B. als Claude-Artefakt) kommt die Schrift von Google Fonts statt aus dem App-Ordner. */
+function loadWebFont() {
+  let framed = true;
+  try {
+    framed = window.top !== window.self;
+  } catch {
+    /* fremder Rahmen */
+  }
+  if (!framed) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap';
+  document.head.append(l);
+}
+
 function start(data) {
+  loadWebFont();
   setSound(S.settings.sound);
   if (data && typeof data.tab === 'string' && TABS.some(([id]) => id === data.tab)) ui.tab = data.tab;
   render();
