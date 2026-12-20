@@ -1,11 +1,4 @@
 /* Kopfkapital – Stylesheet (mobile first, hell & dunkel) */
-@font-face {
-  font-family: 'Space Grotesk';
-  src: url('../fonts/space-grotesk-latin.woff2') format('woff2');
-  font-weight: 300 700;
-  font-display: swap;
-}
-
 :root {
   color-scheme: light;
   --bg: #ffffff;

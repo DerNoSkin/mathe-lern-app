@@ -5,6 +5,7 @@ const FILES = [
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
+  'css/font.css',
   'fonts/space-grotesk-latin.woff2',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',

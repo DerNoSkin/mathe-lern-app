@@ -1200,23 +1200,7 @@ function registerSW() {
   }
 }
 
-/** Eingebettet (z. B. als Claude-Artefakt) kommt die Schrift von Google Fonts statt aus dem App-Ordner. */
-function loadWebFont() {
-  let framed = true;
-  try {
-    framed = window.top !== window.self;
-  } catch {
-    /* fremder Rahmen */
-  }
-  if (!framed) return;
-  const l = document.createElement('link');
-  l.rel = 'stylesheet';
-  l.href = 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap';
-  document.head.append(l);
-}
-
 function start(data) {
-  loadWebFont();
   setSound(S.settings.sound);
   if (data && typeof data.tab === 'string' && TABS.some(([id]) => id === data.tab)) ui.tab = data.tab;
   render();

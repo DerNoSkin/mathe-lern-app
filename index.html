@@ -16,7 +16,32 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-    <link rel="preload" href="fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      // Schrift: als installierte App aus dem App-Ordner, eingebettet (z. B. als Claude-Artefakt) von Google Fonts.
+      (function () {
+        var framed = true;
+        try {
+          framed = window.top !== window.self;
+        } catch (e) {}
+        function add(rel, href, font) {
+          var l = document.createElement('link');
+          l.rel = rel;
+          l.href = href;
+          if (font) {
+            l.as = 'font';
+            l.type = 'font/woff2';
+            l.crossOrigin = 'anonymous';
+          }
+          document.head.appendChild(l);
+        }
+        if (framed) {
+          add('stylesheet', 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&display=swap');
+        } else {
+          add('preload', 'fonts/space-grotesk-latin.woff2', true);
+          add('stylesheet', 'css/font.css');
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="css/app.css" />
   </head>
   <body>
