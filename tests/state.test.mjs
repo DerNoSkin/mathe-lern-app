@@ -105,6 +105,20 @@ test('Zurücksetzen gewinnt gegen ältere Stände, nicht gegen neuere', () => {
   assert.deepEqual(Object.keys(St.merge(reset, newer).skills), ['sub']);
 });
 
+test('Neues Gerät übernimmt den Stand aus dem Konto unverändert (kein unnötiges Zurückschreiben)', () => {
+  const s = St.defaultState();
+  s.onboarded = true;
+  s.settings.goal = 30;
+  St.recordAnswer(s, 'add', true);
+  St.setSkillLevel(s, 'add', 1);
+  St.addDay(s, { xp: 15, n: 1, c: 8, t: 8, ms: 60000 });
+  s.ach.first = T;
+  s.updatedAt = 1000;
+  const json = JSON.stringify(s);
+  assert.equal(JSON.stringify(St.merge(St.defaultState(), JSON.parse(json))), json);
+  assert.equal(JSON.stringify(St.merge(JSON.parse(json), St.defaultState())), json);
+});
+
 test('Sicherungscode: hin und zurück, Umlaute bleiben erhalten', () => {
   const s = St.defaultState();
   s.onboarded = true;

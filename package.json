@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "test": "node --test tests/*.test.mjs",
-    "e2e": "node tools/e2e.mjs",
+    "e2e": "node tools/e2e.mjs && node tools/e2e-cloud.mjs",
     "icons": "node tools/icons.mjs"
   },
   "engines": {

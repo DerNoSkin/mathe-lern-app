@@ -17,6 +17,7 @@ export function defaultState() {
     perfect: 0,
     blitzBest: 0,
     ach: {}, // Erfolg-ID → Datum (gesehen)
+    resetAt: 0, // Zeitpunkt des letzten Zurücksetzens (ältere Stände anderer Geräte zählen dann nicht mehr)
   };
 }
 
@@ -252,6 +253,17 @@ function cloudSet(st) {
   cloud.onStatus?.(st);
 }
 
+// Fehler, nach denen in diesem Besuch kein Speichern im Konto mehr gelingt (z. B. nur Leserecht).
+const CLOUD_GONE = ['invalid_argument', 'revoked', 'not_granted', 'capability_disabled', 'capability_removed', 'transform_error'];
+
+/** Speicher im Konto für diesen Besuch aufgeben; der Fortschritt bleibt auf dem Gerät. */
+function cloudLost(e) {
+  if (!CLOUD_GONE.includes(e?.code)) return false;
+  cloud.ref = null;
+  cloudSet('local');
+  return true;
+}
+
 /**
  * Verbindet mit dem privaten Speicher des angemeldeten Nutzers (data/users/<id>/progress).
  * get(): aktueller Stand, apply(remote): fremden Stand einarbeiten, onStatus(s): Anzeige.
@@ -267,6 +279,11 @@ export async function initCloud({ get, apply, onStatus }) {
     const user = await c.use('user');
     const id = user ? await user.id() : null;
     if (!id) return;
+    // Nur Leserecht (z. B. als „Betrachter“ geteilt): dann bleibt der Fortschritt auf dem Gerät.
+    const may = await Promise.resolve()
+      .then(() => (typeof user.can === 'function' ? user.can('data.write') : null))
+      .catch(() => null);
+    if (may === false) return;
     cloud.ref = db.doc('data/users/' + id + '/progress');
     cloudSet('connecting');
     const timer = setTimeout(() => {
@@ -292,10 +309,12 @@ export async function initCloud({ get, apply, onStatus }) {
           setTimeout(() => pushCloud(), 0);
         }
       },
-      () => {
+      (e) => {
         clearTimeout(timer);
-        cloud.ref = null;
-        cloudSet('error');
+        if (!cloudLost(e)) {
+          cloud.ref = null;
+          cloudSet('error');
+        }
       },
     );
   } catch {
@@ -322,8 +341,8 @@ export async function pushCloud() {
       cloud.last = json;
     } while (cloud.again);
     cloudSet('synced');
-  } catch {
-    cloudSet('error');
+  } catch (e) {
+    if (!cloudLost(e)) cloudSet('error');
   } finally {
     cloud.busy = false;
   }

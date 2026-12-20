@@ -57,6 +57,7 @@ Voraussetzung: Node.js 18 oder neuer.
 npm start          # startet http://localhost:8080
 npm test           # prüft alle Aufgabengeneratoren und die Fortschrittslogik
 npm run e2e        # klickt die App im emulierten iPhone durch (braucht Playwright + Chromium)
+                   # und prüft die Speicherung im Claude-Konto mit nachgebauter Laufzeit
 ```
 
 `npm test` erzeugt für jede Fertigkeit und Stufe Hunderte Zufallsaufgaben und prüft unter anderem, dass das Ergebnis stimmt (unabhängig nachgerechnet), höchstens zwei Nachkommastellen hat, im Lösungsweg vorkommt und dass falsche Antworten abgelehnt werden. Mit `SAMPLES=2000 npm test` wird gründlicher geprüft.
@@ -68,6 +69,7 @@ npm run e2e        # klickt die App im emulierten iPhone durch (braucht Playwrig
 ```
 index.html               App-Gerüst (iPhone-Metadaten, Manifest, Schrift)
 css/app.css              Gestaltung (hell & dunkel, Safe Areas fürs iPhone)
+css/font.css             Schrift aus fonts/ (eingebettet lädt index.html sie von Google Fonts)
 js/app.js                Oberfläche: Lernpfad, Lektion, Training, Wissen, Profil, Onboarding
 js/engine.js             Aufgaben-Engine: Aufgabentypen, Lektionen zusammenstellen, prüfen
 js/state.js              Fortschritt: Speichern, Zusammenführen, Serie, Erfolge, Sicherungscode
@@ -75,7 +77,7 @@ js/curriculum/           Lerninhalte: eine Datei pro Einheit, helpers.js für L�
 js/icons.js, sound.js    Symbole, Maskottchen „Taler“, Töne
 sw.js, manifest.webmanifest, icons/   Offline-Betrieb und App-Symbol
 tests/                   Unit-Tests (node:test)
-tools/                   Entwicklungsserver, E2E-Test, Symbol-Generator
+tools/                   Entwicklungsserver, E2E-Tests (App, Konto-Speicher), Symbol-Generator
 ```
 
 ### Eine neue Fertigkeit hinzufügen
