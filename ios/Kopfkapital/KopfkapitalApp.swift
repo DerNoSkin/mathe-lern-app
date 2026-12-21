@@ -34,20 +34,28 @@ struct RootView: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
+        // Solange das Vollbild (Lektion, Lernkarte, Ergebnis) offen ist, bleibt der Inhalt darunter
+        // für VoiceOver verborgen – sonst ließe er sich hinter dem Ziffernblock ertasten.
+        let covered = store.screen != nil
         TabView(selection: $store.tab) {
             LearnView()
+                .accessibilityHidden(covered)
                 .tabItem { Label("Lernen", systemImage: "map.fill") }
                 .tag(Tab.learn)
             TrainView()
+                .accessibilityHidden(covered)
                 .tabItem { Label("Training", systemImage: "dumbbell.fill") }
                 .tag(Tab.train)
             KnowView()
+                .accessibilityHidden(covered)
                 .tabItem { Label("Wissen", systemImage: "book.fill") }
                 .tag(Tab.know)
             StatsView()
+                .accessibilityHidden(covered)
                 .tabItem { Label("Statistik", systemImage: "chart.bar.fill") }
                 .tag(Tab.stats)
             ProfileView()
+                .accessibilityHidden(covered)
                 .tabItem { Label("Profil", systemImage: "person.fill") }
                 .tag(Tab.profile)
         }
