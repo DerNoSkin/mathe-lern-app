@@ -83,6 +83,8 @@ jobs:
           fails=$(grep -E ": error: " test.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -40)
           if [ -n "$res" ]; then echo "::notice title=Oberflächentests::$(printf '%s\n' "$res" | enc)"; fi
           if [ -n "$fails" ]; then echo "::error title=Oberflächentests fehlgeschlagen::$(printf '%s\n' "$fails" | enc)"; fi
+          diag=$(grep -oE "KKDIAG .*" test.log | cut -c1-1500 | sort -u | head -12)
+          if [ -n "$diag" ]; then echo "::warning title=Nicht antippbar::$(printf '%s\n' "$diag" | enc)"; fi
           if [ $code -ne 0 ] && [ -z "$res" ]; then echo "::error title=Testlauf::$(tail -30 test.log | enc)"; fi
           exit $code
 

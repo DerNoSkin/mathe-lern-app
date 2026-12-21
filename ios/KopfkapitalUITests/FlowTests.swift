@@ -43,8 +43,29 @@ final class FlowTests: XCTestCase {
         if !scrolls && !(e.isHittable && e.isEnabled) {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: e)
             _ = XCTWaiter().wait(for: [ready], timeout: 5)
+            if !e.isHittable {
+                // Für die CI-Auswertung festhalten, was an der Stelle liegt, und direkt auf die Mitte tippen
+                let f = e.frame
+                let p = CGPoint(x: f.midX, y: f.midY)
+                print("KKDIAG \(what): nicht antippbar bei \(Int(p.x)),\(Int(p.y)) – \(elements(covering: p))")
+                e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
         }
         e.tap()
+    }
+
+    /// Zeilen der Elementbeschreibung, deren Rahmen den Punkt enthält (die letzten liegen meist obenauf).
+    private func elements(covering p: CGPoint) -> String {
+        var hits: [String] = []
+        for line in app.debugDescription.split(separator: "\n") {
+            guard let r = line.range(of: "{{") else { continue }
+            let nums = line[r.lowerBound...].split(whereSeparator: { !"0123456789.-".contains($0) }).prefix(4).compactMap { Double($0) }
+            guard nums.count == 4 else { continue }
+            let frame = CGRect(x: nums[0], y: nums[1], width: nums[2], height: nums[3])
+            if frame.contains(p) { hits.append(line.trimmingCharacters(in: .whitespaces)) }
+        }
+        return hits.suffix(10).joined(separator: " | ")
     }
 
     /// Wartet, bis `a` oder `b` erscheint, und meldet, ob es `a` war (ohne feste Pausen).
