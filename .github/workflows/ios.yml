@@ -1,0 +1,58 @@
+# Baut die iPhone-App auf einem macOS-Rechner von GitHub (Xcode) und prüft den Kern mit den Tests.
+# Compilerfehler erscheinen als Anmerkungen am Lauf.
+name: iOS-App
+
+on:
+  push:
+    branches: ['claude/**', 'main']
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E "iPhone" | head -5
+
+      - name: Kern testen (swift test)
+        working-directory: ios/KopfkapitalCore
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tail -25
+
+      - name: App bauen (Simulator)
+        working-directory: ios
+        run: |
+          set +e
+          xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1
+          code=$?
+          tail -5 build.log
+          enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
+          errs=$(grep -E ": error: " build.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -80)
+          warns=$(grep -E ": warning: " build.log | grep -v "/build/" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -60)
+          if [ -n "$errs" ]; then echo "::error title=Swift-Fehler ($(echo "$errs" | wc -l | tr -d ' '))::$(printf '%s\n' "$errs" | enc)"; fi
+          if [ -n "$warns" ]; then echo "::warning title=Swift-Warnungen ($(echo "$warns" | wc -l | tr -d ' '))::$(printf '%s\n' "$warns" | enc)"; fi
+          exit $code
+
+      - name: App für ein echtes iPhone bauen (ohne Signatur)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
