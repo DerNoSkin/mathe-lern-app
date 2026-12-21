@@ -89,30 +89,30 @@ public struct LessonSession {
 
     // MARK: Lektionen bauen
 
-    public static func skillLesson(_ id: String, state: AppState) -> LessonSession {
+    public static func skillLesson(_ id: String, state: AppState, now: Date = Date()) -> LessonSession {
         let sk = Curriculum.skill(id)
         let lv = min(state.skillLv(id) + 1, Curriculum.levels)
-        return LessonSession(kind: .skill, questions: Engine.skillLesson(id, lv, 8), skill: id, lv: lv, unit: sk.unit)
+        return LessonSession(kind: .skill, questions: Engine.skillLesson(id, lv, 8), skill: id, lv: lv, unit: sk.unit, now: now)
     }
 
-    public static func review(_ u: Int) -> LessonSession {
+    public static func review(_ u: Int, now: Date = Date()) -> LessonSession {
         let earlier = Curriculum.units.prefix(u).flatMap { $0.skills.map(\.id) }
-        return LessonSession(kind: .review, questions: Engine.reviewLesson(u, 10, Array(earlier)), unit: u)
+        return LessonSession(kind: .review, questions: Engine.reviewLesson(u, 10, Array(earlier)), unit: u, now: now)
     }
 
-    public static func practice(_ id: String, state: AppState) -> LessonSession {
+    public static func practice(_ id: String, state: AppState, now: Date = Date()) -> LessonSession {
         let lv = max(1, min(state.skillLv(id), Curriculum.levels))
-        return LessonSession(kind: .practice, questions: Engine.skillLesson(id, lv, 8), skill: id, unit: Curriculum.skill(id).unit)
+        return LessonSession(kind: .practice, questions: Engine.skillLesson(id, lv, 8), skill: id, unit: Curriculum.skill(id).unit, now: now)
     }
 
-    public static func jump(to target: Int, from: Int) -> LessonSession {
-        LessonSession(kind: .jump, questions: Engine.jumpLesson(min(from, target - 1), target, 12), target: target)
+    public static func jump(to target: Int, from: Int, now: Date = Date()) -> LessonSession {
+        LessonSession(kind: .jump, questions: Engine.jumpLesson(min(from, target - 1), target, 12), target: target, now: now)
     }
 
-    public static func daily(state: AppState, today: String = Day.str()) -> LessonSession? {
+    public static func daily(state: AppState, today: String = Day.str(), now: Date = Date()) -> LessonSession? {
         let pool = trainPool(state, today: today)
         guard !pool.isEmpty else { return nil }
-        return LessonSession(kind: .train, questions: Engine.mixedLesson(pool, 10))
+        return LessonSession(kind: .train, questions: Engine.mixedLesson(pool, 10), now: now)
     }
 
     public static func blitz(state: AppState, today: String = Day.str(), seconds: TimeInterval = blitzSeconds, now: Date = Date()) -> LessonSession? {
