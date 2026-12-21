@@ -1,0 +1,308 @@
+import Foundation
+
+// Ablauf einer Lektion (Port der Lektionslogik aus app.js): Eingabe, Prüfen, Wiederholen falscher Aufgaben,
+// Combo, Blitzrunde, Abschluss mit XP, Serie, Tagesziel und Erfolgen.
+
+public enum LessonKind: String, Codable {
+    case skill, review, practice, train, blitz, jump
+}
+
+public struct LessonSession {
+    public struct Item: Identifiable {
+        public let id = UUID()
+        public var q: Question
+        public var slot: Int
+    }
+
+    public enum Phase { case ask, feedback }
+
+    public enum Pick: Equatable {
+        case index(Int)
+        case bool(Bool)
+    }
+
+    public static let praise = ["Richtig!", "Stark!", "Genau!", "Sauber gerechnet!", "Perfekt!", "Klasse!", "Treffer!"]
+    public static let blitzSeconds: TimeInterval = 60
+
+    public let kind: LessonKind
+    public let skill: String?
+    public let lv: Int
+    public let unit: Int?
+    public let target: Int?
+    public let pool: [Engine.PoolItem]?
+
+    public private(set) var items: [Item]
+    public let slots: Int
+    public private(set) var i = 0
+    public private(set) var done = 0
+    public private(set) var right = 0
+    public private(set) var wrong = 0
+    public private(set) var retries = 0
+    public private(set) var combo = 0
+    public private(set) var best = 0
+    public private(set) var log: [(skill: String, ok: Bool)] = []
+    public private(set) var phase: Phase = .ask
+    public var input = ""
+    public private(set) var pick: Pick?
+    public private(set) var ok: Bool?
+    public private(set) var praiseText = ""
+    public let start: Date
+    public let maxErr: Int
+    public private(set) var failed = false
+    public let blitzEnd: Date?
+    public private(set) var score = 0
+
+    public init(kind: LessonKind, questions: [Question], skill: String? = nil, lv: Int = 0, unit: Int? = nil, target: Int? = nil,
+                pool: [Engine.PoolItem]? = nil, now: Date = Date())
+    {
+        self.kind = kind
+        self.skill = skill
+        self.lv = lv
+        self.unit = unit
+        self.target = target
+        self.pool = pool
+        items = questions.enumerated().map { Item(q: $1, slot: $0) }
+        slots = questions.count
+        start = now
+        maxErr = kind == .jump ? 2 : 0
+        blitzEnd = kind == .blitz ? now.addingTimeInterval(Self.blitzSeconds) : nil
+    }
+
+    // MARK: Lektionen bauen
+
+    public static func skillLesson(_ id: String, state: AppState) -> LessonSession {
+        let sk = Curriculum.skill(id)
+        let lv = min(state.skillLv(id) + 1, Curriculum.levels)
+        return LessonSession(kind: .skill, questions: Engine.skillLesson(id, lv, 8), skill: id, lv: lv, unit: sk.unit)
+    }
+
+    public static func review(_ u: Int) -> LessonSession {
+        let earlier = Curriculum.units.prefix(u).flatMap { $0.skills.map(\.id) }
+        return LessonSession(kind: .review, questions: Engine.reviewLesson(u, 10, Array(earlier)), unit: u)
+    }
+
+    public static func practice(_ id: String, state: AppState) -> LessonSession {
+        let lv = max(1, min(state.skillLv(id), Curriculum.levels))
+        return LessonSession(kind: .practice, questions: Engine.skillLesson(id, lv, 8), skill: id, unit: Curriculum.skill(id).unit)
+    }
+
+    public static func jump(to target: Int, from: Int) -> LessonSession {
+        LessonSession(kind: .jump, questions: Engine.jumpLesson(min(from, target - 1), target, 12), target: target)
+    }
+
+    public static func daily(state: AppState, today: String = Day.str()) -> LessonSession? {
+        let pool = trainPool(state, today: today)
+        guard !pool.isEmpty else { return nil }
+        return LessonSession(kind: .train, questions: Engine.mixedLesson(pool, 10))
+    }
+
+    public static func blitz(state: AppState, today: String = Day.str(), now: Date = Date()) -> LessonSession? {
+        let pool = trainPool(state, cap: 2, today: today)
+        guard !pool.isEmpty else { return nil }
+        return LessonSession(kind: .blitz, questions: Engine.mixedLesson(pool, 30, forceInput: true), pool: pool, now: now)
+    }
+
+    /// Gewichteter Pool fürs Training: Schwächen und lange nicht Geübtes kommen öfter dran.
+    public static func trainPool(_ s: AppState, cap: Int = Curriculum.levels, today: String = Day.str()) -> [Engine.PoolItem] {
+        let t = Day.parse(today)
+        return s.startedSkills.map { id in
+            let k = s.skills[id] ?? SkillProgress()
+            let acc = k.t > 0 ? Double(k.c) / Double(k.t) : 0.6
+            let days = k.last.isEmpty ? 7 : min(14, max(0, jsRound(t.timeIntervalSince(Day.parse(k.last)) / 86400)))
+            return Engine.PoolItem(id: id, lv: max(1, min(cap, k.lv)), w: 1 + 3 * (1 - acc) + days / 7)
+        }
+    }
+
+    // MARK: Zustand
+
+    public var current: Item { items[min(i, items.count - 1)] }
+    public var question: Question { current.q }
+    /// Wiederholung einer vorher falsch beantworteten Aufgabe?
+    public var isRetry: Bool { kind != .blitz && i >= slots }
+    public var progress: Double { slots > 0 ? Double(done) / Double(slots) : 0 }
+    public var canSubmit: Bool {
+        guard phase == .ask else { return false }
+        return question.type == .input ? !input.isEmpty : pick != nil
+    }
+
+    public func timeLeft(_ now: Date = Date()) -> TimeInterval { max(0, (blitzEnd ?? now).timeIntervalSince(now)) }
+
+    // MARK: Eingabe
+
+    /// Ziffernblock: "0"…"9", "," oder "del".
+    public mutating func key(_ k: String) {
+        guard phase == .ask, question.type == .input else { return }
+        var s = input
+        if k == "del" { if !s.isEmpty { s.removeLast() } }
+        else if k == "," {
+            if !s.contains(",") { s = (s.isEmpty ? "0" : s) + "," }
+        } else {
+            if s.replacingOccurrences(of: ",", with: "").count >= 10 { return }
+            if let comma = s.firstIndex(of: ","), s[s.index(after: comma)...].count >= 4 { return }
+            s = s == "0" ? k : s + k
+        }
+        input = s
+    }
+
+    public mutating func choose(_ p: Pick) {
+        guard phase == .ask else { return }
+        pick = p
+    }
+
+    public enum SubmitOutcome: Equatable {
+        /// Normale Lektion: Rückmeldung anzeigen
+        case feedback(ok: Bool)
+        /// Blitzrunde: sofort nächste Aufgabe, kurzer Hinweis
+        case blitz(ok: Bool, flash: String)
+    }
+
+    public mutating func submit() -> SubmitOutcome? {
+        guard phase == .ask else { return nil }
+        let q = question
+        let resp: Engine.Response
+        switch (q.type, pick) {
+        case (.input, _):
+            guard !input.isEmpty else { return nil }
+            resp = .text(input)
+        case let (_, .index(v)?): resp = .index(v)
+        case let (_, .bool(v)?): resp = .bool(v)
+        default: return nil
+        }
+        let good = Engine.check(q, resp)
+        log.append((q.skill, good))
+        if kind == .blitz { return blitzAnswer(q, good) }
+        ok = good
+        phase = .feedback
+        if good {
+            right += 1
+            done += 1
+            combo += 1
+            best = max(best, combo)
+            praiseText = KopfkapitalCore.pick(Self.praise)
+        } else {
+            wrong += 1
+            combo = 0
+            if kind == .jump {
+                done += 1
+                if wrong > maxErr { failed = true }
+            } else if retries < slots {
+                retries += 1
+                items.append(Item(q: Engine.makeQuestion(q.skill, q.level), slot: current.slot))
+            } else {
+                done += 1
+            }
+        }
+        return .feedback(ok: good)
+    }
+
+    private mutating func blitzAnswer(_ q: Question, _ good: Bool) -> SubmitOutcome {
+        if good {
+            score += 1
+            right += 1
+        } else {
+            wrong += 1
+        }
+        i += 1
+        input = ""
+        pick = nil
+        if i >= items.count - 2, let pool {
+            items += Engine.mixedLesson(pool, 20, forceInput: true).map { Item(q: $0, slot: 0) }
+        }
+        return .blitz(ok: good, flash: good ? "+1" : q.type == .tf ? q.answerText : "= \(q.answerText)")
+    }
+
+    /// Weiter nach der Rückmeldung. true = Lektion ist zu Ende.
+    public mutating func next() -> Bool {
+        guard phase == .feedback else { return false }
+        i += 1
+        phase = .ask
+        input = ""
+        pick = nil
+        ok = nil
+        return failed || i >= items.count
+    }
+
+    /// Text unter „Nicht ganz“ bzw. bei einer Combo.
+    public var feedbackSub: String {
+        let q = question
+        var sub = ""
+        if q.type == .tf { sub = (ok == true && q.correctBool == true) ? "" : q.answerText }
+        else if ok != true { sub = "Richtig ist: \(q.answerText)" }
+        if ok == true && combo >= 3 { sub = "\(combo) richtig in Folge!" + (sub.isEmpty ? "" : " " + sub) }
+        return sub
+    }
+
+    // MARK: Abschluss
+
+    public struct Result {
+        public let kind: LessonKind
+        public let xp: Int
+        public let perfect: Bool
+        public let right: Int
+        public let answered: Int
+        public let ms: Int
+        public let lv: Int
+        public let skill: String?
+        public let unit: Int?
+        public let target: Int?
+        public let failed: Bool
+        public let score: Int
+        public let record: Bool
+        public let blitzBest: Int
+        /// Erste Lektion des Tages → Serien-Bildschirm
+        public let streakStarted: Bool
+        /// Tagesziel gerade erreicht
+        public let goalReached: Bool
+        public let achievements: [Achievement]
+
+        public var accuracy: Int { answered > 0 ? Int(jsRound(100 * Double(right) / Double(answered))) : 0 }
+    }
+
+    /// Ergebnis in den Fortschritt übernehmen.
+    public func finish(into S: inout AppState, now: Date = Date(), today: String = Day.str()) -> Result {
+        let ms = max(0, Int((now.timeIntervalSince(start) * 1000).rounded()))
+        let answered = log.count
+        let rightN = log.filter(\.ok).count
+        let perfect = wrong == 0 && kind != .blitz && kind != .jump
+        for e in log { S.recordAnswer(e.skill, e.ok, today: today) }
+        let before = S.todayXP(today)
+        let goal = S.settings.goal
+        var xp = 0
+        var record = false
+        switch kind {
+        case .skill:
+            if let skill {
+                S.setSkillLevel(skill, lv)
+                S.skills[skill]?.seen = true
+            }
+            xp = 10
+        case .review:
+            if let unit { S.reviews[Curriculum.units[unit].id] = today }
+            xp = 15
+        case .train, .practice:
+            xp = 10
+        case .blitz:
+            xp = min(20, score)
+            record = score > S.blitzBest
+            S.blitzBest = max(S.blitzBest, score)
+        case .jump:
+            if !failed, let target {
+                S.completeUnitsBefore(target, today: today)
+                xp = 20
+            } else {
+                xp = 5
+            }
+        }
+        if perfect {
+            xp += 5
+            S.perfect += 1
+        }
+        S.addDay(xp: xp, n: 1, c: rightN, t: answered, ms: ms, today: today)
+        let after = S.todayXP(today)
+        let ach = S.newAchievements(today: today)
+        S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
+        return Result(kind: kind, xp: xp, perfect: perfect, right: rightN, answered: answered, ms: ms, lv: lv, skill: skill, unit: unit,
+                      target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest,
+                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, achievements: ach)
+    }
+}
