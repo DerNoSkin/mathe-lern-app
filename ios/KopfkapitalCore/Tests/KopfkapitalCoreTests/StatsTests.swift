@@ -247,6 +247,11 @@ final class StatsTests: XCTestCase {
         XCTAssertEqual(trends[0].secGain, 5, accuracy: 1e-9)
         XCTAssertEqual(s.strengths().map(\.id), ["add"])
         XCTAssertEqual(s.weaknesses().map(\.id), ["sub"])
+        // Quote aus den letzten 10 von 24 Antworten bzw. aus allen 10
+        XCTAssertEqual(s.strengths()[0].basis, 10)
+        XCTAssertEqual(s.strengths()[0].answers, 24)
+        XCTAssertEqual(s.weaknesses()[0].basis, 10)
+        XCTAssertEqual(s.weaknesses()[0].answers, 10)
         XCTAssertEqual(s.unitStats.count, Curriculum.units.count)
         XCTAssertEqual(s.unitStats[0].answers, 34)
     }

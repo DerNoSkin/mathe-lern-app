@@ -11,7 +11,7 @@ Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
 <img src="ios/screenshots/path.jpg" width="190" alt="Lernpfad">
 <img src="ios/screenshots/lesson.jpg" width="190" alt="Lektion mit Ziffernblock">
 <img src="ios/screenshots/feedback.jpg" width="190" alt="Rückmeldung mit Lösungsweg">
-<img src="ios/screenshots/profile.jpg" width="190" alt="Profil mit Statistik">
+<img src="ios/screenshots/stats-charts.jpg" width="190" alt="Statistik mit Lernzeit und Trefferquote">
 </p>
 
 ## Was die App kann

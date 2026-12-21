@@ -130,6 +130,8 @@ public struct SkillStat: Identifiable, Equatable {
     public let answers: Int
     /// Aktuelle Trefferquote 0…1 (die letzten Antworten, wenn es genug gibt)
     public let acc: Double
+    /// Auf wie vielen Antworten `acc` beruht (weniger als `answers`: nur die letzten)
+    public let basis: Int
     public let avgMs: Double?
 }
 
@@ -354,7 +356,8 @@ extension AppState {
     public func skillStats(minAnswers: Int = 8) -> [SkillStat] {
         Curriculum.allSkills.compactMap { sk -> SkillStat? in
             guard let k = skills[sk.id], k.t >= minAnswers, let acc = k.currentAcc else { return nil }
-            return SkillStat(id: sk.id, title: sk.title, unit: sk.unit, lv: k.lv, answers: k.t, acc: acc, avgMs: k.avgMs)
+            let basis = k.recent.count >= 5 ? min(k.recent.count, k.t) : k.t
+            return SkillStat(id: sk.id, title: sk.title, unit: sk.unit, lv: k.lv, answers: k.t, acc: acc, basis: basis, avgMs: k.avgMs)
         }
     }
 

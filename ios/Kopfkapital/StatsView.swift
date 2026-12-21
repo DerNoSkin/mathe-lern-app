@@ -925,12 +925,14 @@ private struct StatsSkillRow: View {
     let action: (() -> Void)?
 
     var body: some View {
-        let detail = "\(pct(s.acc)) richtig · \(fmt(Double(s.answers))) Aufgaben" + (s.avgMs.map { " · Ø \(seconds($0))" } ?? "")
+        // Beruht die Quote nur auf den letzten Antworten, steht „zuletzt“ davor (sonst passt sie nicht zur Anzahl)
+        let acc = (s.basis < s.answers ? "zuletzt " : "") + "\(pct(s.acc)) richtig"
+        let detail = "\(acc) · \(fmt(Double(s.answers))) Aufgaben" + (s.avgMs.map { " · Ø \(seconds($0))" } ?? "")
         HStack(spacing: 10) {
             Circle().fill(K.unit(s.unit)).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.title).font(rounded(15, .semibold)).foregroundColor(K.ink).lineLimit(1)
-                Text(detail).font(.system(size: 13)).foregroundColor(K.ink3).lineLimit(1).minimumScaleFactor(0.75)
+                Text(detail).font(.system(size: 13)).foregroundColor(K.ink3).lineLimit(2).minimumScaleFactor(0.9).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 6)
