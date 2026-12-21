@@ -106,6 +106,8 @@ struct TopBar: View {
                     Image(systemName: "flame.fill").foregroundColor(tx > 0 ? K.flame : K.lockInk)
                     Text("\(st)").font(rounded(16, .heavy)).foregroundColor(tx > 0 ? K.flame : K.ink2)
                 }
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 10)
                 .frame(height: 34)
                 .background(Capsule().fill(tx > 0 ? K.flame.opacity(0.13) : K.bg2))
@@ -117,6 +119,8 @@ struct TopBar: View {
                     Text("\(tx)").font(rounded(16, .heavy)).foregroundColor(K.ink)
                     Text("/\(goal) XP").font(rounded(12, .semibold)).foregroundColor(K.ink3)
                 }
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 10)
                 .frame(height: 34)
                 .background(Capsule().fill(K.bg2))

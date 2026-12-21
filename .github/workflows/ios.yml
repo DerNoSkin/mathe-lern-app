@@ -92,10 +92,10 @@ jobs:
           BIG=$(pick 'iPhone 16'); [ -z "$BIG" ] && BIG=$(pick 'iPhone 1[5-7]( Pro)?')
           SMALL=$(pick 'iPhone SE.*')
           echo "Geräte: $BIG / $SMALL"
-          shoot "$BIG" "" onboarding path intro lesson feedback choice result streak blitz card train know profile
+          shoot "$BIG" "" onboarding path sheet intro lesson feedback choice result streak goal ach blitz card train know profile
           xcrun simctl ui "$BIG" appearance dark
-          shoot "$BIG" dark- path lesson feedback profile
-          if [ -n "$SMALL" ]; then shoot "$SMALL" se- path lesson feedback choice; fi
+          shoot "$BIG" dark- path sheet lesson feedback result card profile
+          if [ -n "$SMALL" ]; then shoot "$SMALL" se- onboarding path lesson feedback choice result; fi
           rm -rf screenshots && mkdir screenshots
           for f in shots/*.png; do
             sips -s format jpeg -s formatOptions 78 -Z 1100 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null

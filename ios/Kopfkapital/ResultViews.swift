@@ -171,18 +171,22 @@ struct StreakScreen: View {
         let wd = (Day.weekday(t) + 6) % 7 // Montag = 0
         let days = (0 ..< 7).map { Day.add(t, $0 - wd) }
         ResultFrame(onNext: { store.nextFlow() }) {
-            ZStack {
+            VStack(spacing: -22) {
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 120))
+                    .font(.system(size: 110))
                     .foregroundStyle(LinearGradient(colors: [Color(hex: "#ffb340"), K.flame], startPoint: .top, endPoint: .bottom))
                     .scaleEffect(lit ? 1 : 0.4)
                 Text("\(st)")
-                    .font(rounded(44, .heavy))
-                    .foregroundColor(.white)
-                    .offset(y: 18)
+                    .font(rounded(30, .heavy))
+                    .foregroundColor(K.flame)
+                    .padding(.horizontal, 16)
+                    .frame(minWidth: 58, minHeight: 50)
+                    .background(Capsule().fill(K.bg))
+                    .overlay(Capsule().stroke(K.flame, lineWidth: 4))
+                    .scaleEffect(lit ? 1 : 0.2)
                     .opacity(lit ? 1 : 0)
             }
-            .frame(height: 150)
+            .frame(height: 170)
             .accessibilityHidden(true)
             Text(st == 1 ? "Serie gestartet!" : "\(st) Tage in Folge!")
                 .font(rounded(30))

@@ -399,6 +399,8 @@ private struct WeekChart: View {
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         Text("Tagesziel \(goal)").font(rounded(11, .heavy)).foregroundColor(K.goldInk)
+                            .padding(.horizontal, 4)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(K.bg2))
                     }
                     .accessibilityLabel("Tagesziel")
                     .accessibilityValue("\(goal) XP")

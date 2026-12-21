@@ -531,6 +531,7 @@ private struct FeedbackPanel: View {
         .padding(.bottom, 8)
         .background((ok ? K.okSoft : K.badSoft).ignoresSafeArea(edges: .bottom))
         .onAppear {
+            if !ok { showWay = true } // Bei Fehlern den Lösungsweg gleich zeigen
             UIAccessibility.post(notification: .announcement, argument: ok ? "Richtig" : "Nicht ganz. \(sub)")
         }
     }

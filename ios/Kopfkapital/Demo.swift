@@ -51,7 +51,8 @@ enum Demo {
         case "profile": store.tab = .profile
         case "card": store.showCard("zj")
         case "intro": store.startSkill(u1[2])
-        case "lesson", "feedback", "choice", "result", "streak":
+        case "sheet": store.demoSheet = store.state.currentNode
+        case "lesson", "feedback", "choice", "result", "streak", "goal", "ach":
             var qs: [Question] = []
             if scene == "choice" {
                 for _ in 0 ..< 300 {
@@ -66,8 +67,9 @@ enum Demo {
                 answer(&l, right: true, submit: false)
             case "feedback":
                 answer(&l, right: false, submit: true)
-            case "result", "streak":
+            case "result", "streak", "goal", "ach":
                 if scene == "streak" { store.state.days[Day.str()] = nil }
+                if scene == "ach" { store.state.perfect = 9 }
                 while true {
                     answer(&l, right: true, submit: true)
                     if l.next() { break }
@@ -76,9 +78,13 @@ enum Demo {
             }
             store.lesson = l
             store.screen = .lesson
-            if scene == "result" || scene == "streak" {
+            if ["result", "streak", "goal", "ach"].contains(scene) {
                 store.finishLesson()
-                if scene == "streak" { store.nextFlow() }
+                if scene == "streak" || scene == "goal" { store.nextFlow() }
+                if scene == "ach" {
+                    store.nextFlow()
+                    store.nextFlow()
+                }
             }
         case "blitz":
             if var l = LessonSession.blitz(state: store.state) {

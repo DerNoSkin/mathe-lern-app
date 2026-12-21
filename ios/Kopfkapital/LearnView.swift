@@ -50,7 +50,13 @@ struct LearnView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 TopBar(title: all ? "Alles geschafft" : Curriculum.units[curUnit].title)
             }
-            .onAppear { scroll(proxy, animated: false) }
+            .onAppear {
+                scroll(proxy, animated: false)
+                if let k = store.demoSheet {
+                    store.demoSheet = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sheet = .node(k) }
+                }
+            }
             .onChange(of: store.scrollToCurrent) { _ in scroll(proxy, animated: true) }
         }
         .sheet(item: $sheet, onDismiss: {

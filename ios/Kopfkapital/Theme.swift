@@ -103,21 +103,19 @@ private struct ChunkyBody: View {
 
     var body: some View {
         let pressed = configuration.isPressed && enabled
-        ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(enabled ? edge : K.lock2)
-                .offset(y: 4)
-            configuration.label
-                .font(rounded(17))
-                .foregroundColor(enabled ? fg : K.lockInk)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, minHeight: height)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(enabled ? color : K.lock))
-                .offset(y: pressed ? 4 : 0)
-        }
-        .padding(.bottom, 4)
-        .animation(.easeOut(duration: 0.08), value: pressed)
+        // Kante als Hintergrund (nicht als eigene Ebene), damit der Knopf nur so hoch wird wie sein Inhalt
+        configuration.label
+            .font(rounded(17))
+            .foregroundColor(enabled ? fg : K.lockInk)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: height)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(enabled ? color : K.lock))
+            .offset(y: pressed ? 4 : 0)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(enabled ? edge : K.lock2).offset(y: 4))
+            .padding(.bottom, 4)
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.08), value: pressed)
     }
 }
 

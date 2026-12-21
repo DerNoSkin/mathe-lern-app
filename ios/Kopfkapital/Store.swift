@@ -33,6 +33,8 @@ final class Store: ObservableObject {
     @Published var scrollToCurrent = UUID()
     /// Im Wissen-Tab aufzuklappende Einheit
     @Published var knowOpen: Int?
+    /// Vorführmodus: Blatt eines Knotens im Lernpfad öffnen
+    @Published var demoSheet: Int?
     /// Kurzer Hinweis unten (z. B. „Sicherungscode kopiert“)
     @Published var toast: String?
     private var toastTask: DispatchWorkItem?
