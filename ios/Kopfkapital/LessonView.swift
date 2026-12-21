@@ -452,7 +452,10 @@ private struct Keypad: View {
 
     private var keypadHeight: CGFloat {
         // Kleine iPhones (SE): etwas flacher, damit die Aufgabe sichtbar bleibt
-        UIScreen.main.bounds.height < 700 ? 4 * 46 + 3 * 8 : 4 * 54 + 3 * 8
+        // 4 Reihen à 46 bzw. 54 pt plus 3 Abstände à 8 pt
+        let small: CGFloat = 208
+        let normal: CGFloat = 240
+        return UIScreen.main.bounds.height < 700 ? small : normal
     }
 }
 
