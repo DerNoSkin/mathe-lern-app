@@ -927,12 +927,22 @@ private struct StatsSkillRow: View {
     var body: some View {
         // Beruht die Quote nur auf den letzten Antworten, steht „zuletzt“ davor (sonst passt sie nicht zur Anzahl)
         let acc = (s.basis < s.answers ? "zuletzt " : "") + "\(pct(s.acc)) richtig"
-        let detail = "\(acc) · \(fmt(Double(s.answers))) Aufgaben" + (s.avgMs.map { " · Ø \(seconds($0))" } ?? "")
+        let first = "\(acc) · \(fmt(Double(s.answers))) Aufgaben"
+        let speed: String? = s.avgMs.map { "Ø \(seconds($0)) pro Aufgabe" }
         HStack(spacing: 10) {
             Circle().fill(K.unit(s.unit)).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.title).font(rounded(15, .semibold)).foregroundColor(K.ink).lineLimit(1)
-                Text(detail).font(.system(size: 13)).foregroundColor(K.ink3).lineLimit(2).minimumScaleFactor(0.9).fixedSize(horizontal: false, vertical: true)
+                // Passt alles in eine Zeile, steht es in einer; sonst kommt das Tempo sauber in eine zweite Zeile
+                ViewThatFits(in: .horizontal) {
+                    Text(first + (s.avgMs.map { " · Ø \(seconds($0))" } ?? "")).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(first).lineLimit(1).minimumScaleFactor(0.8)
+                        if let speed { Text(speed).lineLimit(1).minimumScaleFactor(0.8) }
+                    }
+                }
+                .font(.system(size: 13))
+                .foregroundColor(K.ink3)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 6)
