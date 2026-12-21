@@ -1,0 +1,30 @@
+import Foundation
+
+/// Lehrplan: Einheiten → Fertigkeiten. Jede Fertigkeit hat 3 Stufen.
+public enum Curriculum {
+    public static let levels = 3
+
+    public static let units: [LearnUnit] = {
+        let us: [LearnUnit] = [U01.unit]
+        for (ui, u) in us.enumerated() {
+            u.index = ui
+            for (si, s) in u.skills.enumerated() {
+                s.unit = ui
+                s.index = si
+            }
+        }
+        return us
+    }()
+
+    /// Alle Fertigkeiten in Lernreihenfolge.
+    public static let allSkills: [Skill] = units.flatMap(\.skills)
+
+    public static let skills: [String: Skill] = Dictionary(uniqueKeysWithValues: allSkills.map { ($0.id, $0) })
+
+    /// Lernpfad: alle Knoten in Reihenfolge (Fertigkeiten + Tresor-Wiederholung je Einheit).
+    public static let nodes: [PathNode] = units.flatMap { u in
+        u.skills.map { PathNode.skill(unit: u.index, skill: $0.id) } + [PathNode.review(unit: u.index, id: u.id)]
+    }
+
+    public static func skill(_ id: String) -> Skill { skills[id]! }
+}
