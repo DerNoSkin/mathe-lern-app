@@ -180,6 +180,14 @@ final class FlowTests: XCTestCase {
         wait(element(beginningWith: "Lernserie: 7 Tage"), "Kachel Lernserie")
         tap(app.segmentedControls.buttons["50"], "Tagesziel 50", scrolls: true)
         wait(element(beginningWith: "Heute 10 von 50 XP"), "Kopfzeile mit neuem Tagesziel")
+
+        tap(app.tabBars.buttons["Statistik"], "Tab Statistik")
+        wait(element(beginningWith: "Lernzeit:"), "Kachel Lernzeit")
+        wait(element(beginningWith: "Ø Antwortzeit:"), "Kachel Antwortzeit")
+        tap(app.segmentedControls.buttons["30 Tage"], "Zeitraum 30 Tage")
+        wait(app.staticTexts["Pfeile: Vergleich mit den 30 Tagen davor."], "Vergleich mit dem Monat davor")
+        tap(app.segmentedControls.buttons["Gesamt"], "Zeitraum Gesamt")
+        wait(element(beginningWith: "Lerntage:"), "Kachel Lerntage")
     }
 
     /// Blitzrunde: drei richtige Antworten zählen als drei Punkte.

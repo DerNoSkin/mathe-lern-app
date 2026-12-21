@@ -9,7 +9,7 @@ enum Screen: Equatable {
     case onboarding
 }
 
-enum Tab: Hashable { case learn, train, know, profile }
+enum Tab: Hashable { case learn, train, know, stats, profile }
 
 /// Bildschirme nach einer Lektion
 enum FlowItem {

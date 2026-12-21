@@ -110,10 +110,10 @@ jobs:
               xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
             done
           }
-          shoot "$SIM_BIG" "" onboarding path sheet intro lesson feedback choice result streak goal ach blitz card train know profile
+          shoot "$SIM_BIG" "" onboarding path sheet intro lesson feedback choice result streak goal ach blitz card train know profile stats stats-progress stats-more
           xcrun simctl ui "$SIM_BIG" appearance dark
-          shoot "$SIM_BIG" dark- path sheet lesson feedback result card profile
-          if [ -n "$SIM_SMALL" ]; then shoot "$SIM_SMALL" se- onboarding path lesson feedback choice result; fi
+          shoot "$SIM_BIG" dark- path sheet lesson feedback result card profile stats stats-more
+          if [ -n "$SIM_SMALL" ]; then shoot "$SIM_SMALL" se- onboarding path lesson feedback choice result stats; fi
           rm -rf screenshots && mkdir screenshots
           for f in shots/*.png; do
             sips -s format jpeg -s formatOptions 78 -Z 1100 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null

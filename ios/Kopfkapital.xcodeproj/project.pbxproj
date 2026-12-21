@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2D2B2A303DAB85AA7303F5BC /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 594BE9F7C0F34188679BD89D /* StatsView.swift */; };
 		2E6860160EA2571DEE23B64F /* ResultViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACF69A887CE943AE239ACD8 /* ResultViews.swift */; };
 		4714999AC23076A4EE2D0BC1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6BF783257DA171D9477E6129 /* Assets.xcassets */; };
 		696459891F29092134557B27 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8ABD4D73E49193DF3DC247 /* OnboardingView.swift */; };
@@ -44,6 +45,7 @@
 		2C7B0AD14D8993CABCC4FA8F /* KopfkapitalCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KopfkapitalCore; path = KopfkapitalCore; sourceTree = SOURCE_ROOT; };
 		3B17C40BC571197646DC2B4D /* LessonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonView.swift; sourceTree = "<group>"; };
 		57F0932BA3DC3862A0A2A729 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		594BE9F7C0F34188679BD89D /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
 		5B454E5E473C7DF1805F7C66 /* KopfkapitalUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KopfkapitalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B48E854373DA19939CF45A0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5EEA648AA81185A9CA83033F /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
@@ -87,6 +89,7 @@
 				CD61C13ED815F0F8CEEFAF06 /* ProfileView.swift */,
 				6ACF69A887CE943AE239ACD8 /* ResultViews.swift */,
 				D51CB1BDA1AECF76A5D94883 /* Services.swift */,
+				594BE9F7C0F34188679BD89D /* StatsView.swift */,
 				123B006BCA2453F4E9733CF3 /* Store.swift */,
 				57F0932BA3DC3862A0A2A729 /* Theme.swift */,
 				5EEA648AA81185A9CA83033F /* TrainView.swift */,
@@ -248,6 +251,7 @@
 				EA06C9B114DC89FA8C99D90C /* ProfileView.swift in Sources */,
 				2E6860160EA2571DEE23B64F /* ResultViews.swift in Sources */,
 				78E0752B6FE93CDD98F96274 /* Services.swift in Sources */,
+				2D2B2A303DAB85AA7303F5BC /* StatsView.swift in Sources */,
 				B419AC849BB347997F000396 /* Store.swift in Sources */,
 				71CF9BD9281F742846215E19 /* Theme.swift in Sources */,
 				A1071414E9CD670BC9D69477 /* TrainView.swift in Sources */,

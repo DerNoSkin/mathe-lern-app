@@ -85,6 +85,26 @@ func rounded(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
     .system(size: size, weight: weight, design: .rounded)
 }
 
+// MARK: Bewegung
+
+/// Gemeinsame Bewegungen im Stil von iOS: Federn ohne Nachwippen für Wechsel und Übergänge,
+/// ein wenig Federung nur für Antippen und Belohnungen. Entspricht .smooth, .snappy und .bouncy aus iOS 17.
+enum Motion {
+    /// Wechsel von Zuständen, Ein- und Ausblenden, Übergänge (ohne Nachschwingen)
+    static let smooth = Animation.spring(response: 0.42, dampingFraction: 1)
+    /// Reaktion auf Antippen, Auswahl, kleine Sprünge (kaum Nachschwingen)
+    static let snappy = Animation.spring(response: 0.32, dampingFraction: 0.86)
+    /// Belohnungen (Erfolg, Freischalten): lebendig, aber ohne Wackeln
+    static let bouncy = Animation.spring(response: 0.5, dampingFraction: 0.74)
+    /// Werte und Balken, die wachsen
+    static let grow = Animation.spring(response: 0.6, dampingFraction: 1)
+    /// Reine Überblendung (auch für „Bewegung reduzieren“)
+    static let fade = Animation.easeInOut(duration: 0.2)
+
+    /// Bei „Bewegung reduzieren“ nur überblenden
+    static func pick(_ a: Animation, _ reduceMotion: Bool) -> Animation { reduceMotion ? fade : a }
+}
+
 // MARK: Knöpfe
 
 /// Gemeinsame Bewegung der Knöpfe: Eindrücken sofort, Loslassen mit kleiner Feder

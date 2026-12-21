@@ -12,10 +12,20 @@ enum Demo {
         return a[i + 1]
     }()
 
-    /// Lernstand: Einheit 1 fertig, Einheit 2 halb, eine Woche Lernserie
+    /// Abschnitt der Statistik, zu dem die Szene springt
+    static var statsAnchor: String? {
+        switch scene {
+        case "stats-progress": return "progress"
+        case "stats-more": return "calendar"
+        default: return nil
+        }
+    }
+
+    /// Lernstand: Einheit 1 fertig, Einheit 2 halb, eine Woche Lernserie, davor fünf Wochen mit Lücken
+    /// (anfangs langsamer und unsicherer, zuletzt schneller und sicherer – für die Statistik)
     static func state() -> AppState {
         let today = Day.str()
-        var s = AppState(today: Day.add(today, -12))
+        var s = AppState(today: Day.add(today, -40))
         s.onboarded = scene != "onboarding"
         guard s.onboarded else { return s }
         s.completeUnitsBefore(1, today: Day.add(today, -6))
@@ -28,10 +38,28 @@ enum Demo {
             s.skills[id]?.t = 12 + k
             s.skills[id]?.c = k % 4 == 1 ? 7 : 11 + k
             s.skills[id]?.last = Day.add(today, -(k % 5))
+            // Verlauf: die ersten Antworten langsamer und unsicherer als die letzten
+            for i in 0 ..< 24 {
+                let ok = i < 12 ? (i + k) % 3 != 0 : (i + k) % 8 != 0
+                s.skills[id]?.addTimed(ok: ok, ms: (i < 12 ? 9200 : 5600) + 170 * ((i * 7 + k) % 11))
+            }
+        }
+        for back in stride(from: 36, through: 8, by: -1) where back % 3 != 0 || back % 7 == 1 {
+            let xp = [20, 15, 25, 30, 20][back % 5]
+            let t = xp / 2 + 4
+            let c = Int(Double(t) * (0.7 + 0.006 * Double(36 - back)))
+            let avg = 9800 - 105 * (36 - back)
+            s.addDay(xp: xp, n: xp / 10, c: c, t: t, ms: t * (avg + 2600), rt: t * avg, rn: t, p: max(1, xp / 10 - 1),
+                     today: Day.add(today, -back))
         }
         for (k, xp) in [0, 25, 30, 15, 40, 20, 35, 10].enumerated() where xp > 0 {
-            s.addDay(xp: xp, n: xp / 10, c: xp / 2, t: xp / 2 + 2, ms: 240_000, today: Day.add(today, k - 7))
+            let t = xp / 2 + 2
+            let avg = 6900 - 70 * k
+            s.addDay(xp: xp, n: xp / 10, c: xp / 2, t: t, ms: t * (avg + 2600), rt: t * avg, rn: t, p: max(1, xp / 10 - 1),
+                     today: Day.add(today, k - 7))
         }
+        for (h, n) in [(7, 5), (8, 3), (12, 4), (18, 6), (19, 11), (20, 8), (21, 4), (23, 1)] { s.hours[h] = n }
+        s.comboBest = 18
         s.perfect = 6
         s.blitzBest = 14
         _ = s.newAchievements(today: today)
@@ -49,6 +77,7 @@ enum Demo {
             store.tab = .know
             store.knowOpen = 6
         case "profile": store.tab = .profile
+        case "stats", "stats-progress", "stats-more": store.tab = .stats
         case "card": store.showCard("zj")
         case "intro": store.startSkill(u1[2])
         case "sheet": store.demoSheet = store.state.currentNode

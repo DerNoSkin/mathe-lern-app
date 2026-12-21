@@ -44,6 +44,9 @@ struct RootView: View {
             KnowView()
                 .tabItem { Label("Wissen", systemImage: "book.fill") }
                 .tag(Tab.know)
+            StatsView()
+                .tabItem { Label("Statistik", systemImage: "chart.bar.fill") }
+                .tag(Tab.stats)
             ProfileView()
                 .tabItem { Label("Profil", systemImage: "person.fill") }
                 .tag(Tab.profile)

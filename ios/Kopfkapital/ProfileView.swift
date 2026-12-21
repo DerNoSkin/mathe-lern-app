@@ -42,6 +42,10 @@ struct ProfileView: View {
                 ProfileWeekChart(today: today, xps: week, goal: s.settings.goal)
                     .equatable()
                     .padding(.top, 4)
+                Button { store.tab = .stats } label: {
+                    Label("Alle Statistiken ansehen", systemImage: "chart.bar.fill")
+                }
+                .buttonStyle(GhostButtonStyle(fg: K.pri))
 
                 SectionTitle(text: "Einheiten")
                 ProfileUnits(progress: units)
