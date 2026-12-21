@@ -12,8 +12,8 @@ final class FlowTests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private func launch(_ scene: String) {
-        app.launchArguments = ["-kkDemo", scene]
+    private func launch(_ scene: String, blitz seconds: Int? = nil) {
+        app.launchArguments = ["-kkDemo", scene] + (seconds.map { ["-kkBlitz", String($0)] } ?? [])
         app.launch()
     }
 
@@ -45,7 +45,7 @@ final class FlowTests: XCTestCase {
         // Außerhalb des Bildschirms (Liste) scrollt e.tap() selbst hin – dafür nicht erst warten.
         if !scrolls && app.frame.contains(p) && !(e.isHittable && e.isEnabled) {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: e)
-            _ = XCTWaiter().wait(for: [ready], timeout: 5)
+            _ = XCTWaiter().wait(for: [ready], timeout: 2)
             // Sichtbar auf dem Bildschirm, laut XCTest aber verdeckt: festhalten, was dort liegt (für die
             // CI-Auswertung), und direkt auf die Mitte tippen.
             if !e.isHittable {
@@ -190,9 +190,9 @@ final class FlowTests: XCTestCase {
         wait(element(beginningWith: "Lerntage:"), "Kachel Lerntage")
     }
 
-    /// Blitzrunde: drei richtige Antworten zählen als drei Punkte.
+    /// Blitzrunde: drei richtige Antworten zählen als drei Punkte. (Lange Runde: Der Simulator tippt langsam.)
     func testBlitz() {
-        launch("path")
+        launch("path", blitz: 300)
         tap(app.tabBars.buttons["Training"], "Tab Training")
         tap(button(containing: "Blitzrunde"), "Blitzrunde")
         for _ in 0 ..< 3 {
@@ -201,6 +201,16 @@ final class FlowTests: XCTestCase {
         }
         wait(element(beginningWith: "Punkte: 3"), "3 Punkte")
         quitLesson()
+    }
+
+    /// Blitzrunde: Nach Ablauf der Zeit kommt das Ergebnis von selbst, danach geht es zurück ins Training.
+    func testBlitzEnds() {
+        launch("path", blitz: 8)
+        tap(app.tabBars.buttons["Training"], "Tab Training")
+        tap(button(containing: "Blitzrunde"), "Blitzrunde")
+        wait(app.staticTexts["Zeit um!"], "Ergebnis nach Ablauf der Zeit", timeout: 30)
+        tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
+        wait(button(containing: "Tagestraining"), "zurück im Training")
     }
 
     /// Sicherung: Code kopieren, ungültigen Code ablehnen.

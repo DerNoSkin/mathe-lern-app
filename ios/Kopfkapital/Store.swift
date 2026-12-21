@@ -146,7 +146,7 @@ final class Store: ObservableObject {
     }
 
     func startBlitz() {
-        if let s = LessonSession.blitz(state: state) { open(s) }
+        if let s = LessonSession.blitz(state: state, seconds: Demo.blitzSeconds) { open(s) }
     }
 
     // MARK: Lernkarte

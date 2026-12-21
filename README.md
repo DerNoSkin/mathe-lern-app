@@ -62,7 +62,7 @@ Die native App liegt in `ios/`. Du brauchst einen **Mac mit Xcode** (kostenlos i
 cd ios && ./install-iphone.sh
 ```
 
-Das Skript sucht das iPhone und dein persönliches Team, baut die App, signiert sie mit deiner Apple-ID, installiert und startet sie. Am Ende steht, bis wann die App läuft. Geht etwas schief, sagt es, was zu tun ist. Falls Apple die Bundle-ID ablehnt: `BUNDLE_ID=de.kopfkapital.app.k7q2.meins ./install-iphone.sh`.
+Das Skript sucht das iPhone und dein persönliches Team, baut die App, signiert sie mit deiner Apple-ID, installiert und startet sie. Am Ende steht, bis wann die App läuft. Fragt der Mac dabei, ob „codesign“ auf den Schlüsselbund zugreifen darf, gib dein Mac-Passwort ein und wähle „Immer erlauben“. Geht etwas schief, sagt das Skript, was zu tun ist. Falls Apple die Bundle-ID ablehnt: `BUNDLE_ID=de.kopfkapital.app.k7q2.meins ./install-iphone.sh`.
 
 **Oder von Hand in Xcode:**
 
@@ -104,7 +104,7 @@ cd ios/KopfkapitalCore && swift test
 RAW=40 Q=30 node tools/ios-fixtures.mjs /tmp/gross.json && KK_FIXTURES=/tmp/gross.json swift test
 ```
 
-Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf einem Mac mit Xcode 27 für Simulator und iPhone, führt die Tests aus und probiert das Installationsskript mit einem vorgetäuschten iPhone durch. Steht `[screens]` in der Commit-Nachricht, werden außerdem Bildschirmfotos im Simulator aufgenommen und unter `ios/screenshots` abgelegt; mit `[alt]` wird zusätzlich mit einem älteren Xcode gebaut.
+Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf einem Mac mit Xcode 27 für Simulator und iPhone und führt die Tests aus. Stichwörter in der Commit-Nachricht starten weitere Schritte: `[screens]` nimmt Bildschirmfotos im Simulator auf und legt sie unter `ios/screenshots` ab, `[alt]` baut zusätzlich mit einem älteren Xcode, `[skript]` probiert das Installationsskript mit einem vorgetäuschten iPhone durch.
 
 ## Web-App aufs iPhone bringen
 

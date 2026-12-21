@@ -12,6 +12,14 @@ enum Demo {
         return a[i + 1]
     }()
 
+    /// Dauer der Blitzrunde – in den Oberflächentests über „-kkBlitz <Sekunden>“ wählbar (der Simulator tippt langsam)
+    static let blitzSeconds: TimeInterval = {
+        let a = ProcessInfo.processInfo.arguments
+        guard scene != nil, let i = a.firstIndex(of: "-kkBlitz"), i + 1 < a.count, let s = TimeInterval(a[i + 1])
+        else { return LessonSession.blitzSeconds }
+        return s
+    }()
+
     /// Abschnitt der Statistik, zu dem die Szene springt
     static var statsAnchor: String? {
         switch scene {

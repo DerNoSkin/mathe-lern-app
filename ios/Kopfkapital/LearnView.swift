@@ -85,8 +85,6 @@ struct LearnView: View {
                 }
             }
             .environmentObject(store)
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
     }
 
@@ -346,14 +344,14 @@ private struct PathNodeView: View, Equatable {
         let status = st == .done ? "geschafft" : st == .lock ? "gesperrt" : sk != nil ? "Stufe \(n.lv) von \(Curriculum.levels)" : "bereit"
         let face: Color = st == .done ? K.gold : st == .lock ? K.lock : K.unit(n.unit)
         let edge: Color = st == .done ? K.gold2 : st == .lock ? K.lock2 : K.unitEdge(n.unit)
-        let fg: Color = st == .done ? K.goldInk : st == .lock ? K.lockInk : .white
+        let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         ZStack {
             if st == .cur {
-                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unit(n.unit))
+                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unitInk(n.unit))
                     .transition(accentTransition)
             }
             if sk != nil && st != .lock {
-                LevelRing(lv: st == .done ? Curriculum.levels : n.lv, color: st == .done ? K.gold : K.unit(n.unit))
+                LevelRing(lv: st == .done ? Curriculum.levels : n.lv, color: st == .done ? K.gold : K.unitInk(n.unit))
                     .frame(width: 100, height: 100)
                     .transition(.opacity)
             }
@@ -589,6 +587,30 @@ private struct Finale: View {
 
 // MARK: Blätter
 
+/// Rahmen eines Blatts: nur so hoch wie sein Inhalt (wie bei Apple), auf kleinen iPhones scrollbar
+private struct FittedSheet<Content: View>: View {
+    /// Gemessene Höhe des Inhalts; der Startwert passt schon fast, damit sich beim Öffnen nichts sichtbar anpasst
+    @State private var height: CGFloat = 290
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) { content }
+                .padding(20)
+                .padding(.top, 8)
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { height = g.size.height }
+                        .onChange(of: g.size.height) { h in height = h }
+                })
+        }
+        .softBounce()
+        .background(K.bg)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 /// Kopf eines Blatts: Münze + Einheit + Titel + Beschreibung
 private struct SheetHead<Icon: View>: View {
     let color: Color
@@ -655,73 +677,68 @@ struct NodeSheet: View {
         let st: NodeState = s.nodeDone(n) ? .done : k == s.currentNode ? .cur : .lock
         let u = Curriculum.units[n.unit]
         let coinColor: Color = st == .done ? K.gold : st == .lock ? K.lock : K.unit(n.unit)
-        let fg: Color = st == .done ? K.goldInk : st == .lock ? K.lockInk : .white
+        let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         let uc = K.unit(n.unit)
         let ue = K.unitEdge(n.unit)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                switch n {
-                case let .skill(_, id):
-                    let sk = Curriculum.skill(id)
-                    let lv = min(s.skillLv(id), Curriculum.levels)
-                    let seen = s.skills[id]?.seen == true
-                    SheetHead(color: coinColor, small: "Einheit \(n.unit + 1) · \(u.title)", title: sk.title, desc: sk.desc) {
-                        SkillSymbol(skill: sk, size: 26, color: fg)
+        FittedSheet {
+            switch n {
+            case let .skill(_, id):
+                let sk = Curriculum.skill(id)
+                let lv = min(s.skillLv(id), Curriculum.levels)
+                let seen = s.skills[id]?.seen == true
+                SheetHead(color: coinColor, small: "Einheit \(n.unit + 1) · \(u.title)", title: sk.title, desc: sk.desc) {
+                    SkillSymbol(skill: sk, size: 26, color: fg)
+                }
+                HStack(spacing: 10) {
+                    Pips(lv: st == .done ? Curriculum.levels : lv, gold: st == .done, color: K.unitInk(n.unit))
+                    Text(st == .done ? "Gemeistert" : "Stufe \(lv) von \(Curriculum.levels)")
+                        .font(rounded(14, .semibold)).foregroundColor(K.ink2)
+                }
+                .accessibilityElement(children: .combine)
+                switch st {
+                case .cur:
+                    Button { run { store.startNode(k) } } label: {
+                        HStack { Text(seen ? "Lektion \(lv + 1) starten" : "Mit der Lernkarte starten"); XPTag(xp: 10) }
                     }
-                    HStack(spacing: 10) {
-                        Pips(lv: st == .done ? Curriculum.levels : lv, gold: st == .done, color: uc)
-                        Text(st == .done ? "Gemeistert" : "Stufe \(lv) von \(Curriculum.levels)")
-                            .font(rounded(14, .semibold)).foregroundColor(K.ink2)
-                    }
-                    .accessibilityElement(children: .combine)
-                    switch st {
-                    case .cur:
-                        Button { run { store.startNode(k) } } label: {
-                            HStack { Text(seen ? "Lektion \(lv + 1) starten" : "Mit der Lernkarte starten"); XPTag(xp: 10) }
-                        }
-                        .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
-                        if seen {
-                            Button { run { store.showCard(id) } } label: { Label("Lernkarte ansehen", systemImage: "book.fill") }
-                                .buttonStyle(GhostButtonStyle(fg: K.ink2))
-                        }
-                    case .done:
-                        Button { run { store.practice(id) } } label: {
-                            HStack { Label("Nochmal üben", systemImage: "arrow.clockwise"); XPTag(xp: 10) }
-                        }
-                        .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
+                    .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
+                    if seen {
                         Button { run { store.showCard(id) } } label: { Label("Lernkarte ansehen", systemImage: "book.fill") }
                             .buttonStyle(GhostButtonStyle(fg: K.ink2))
-                    case .lock:
-                        Note(icon: "lock.fill", text: "Schließe zuerst die vorherigen Lektionen ab – oder überspringe Einheiten mit dem Einstufungstest.")
-                        Button { run { store.showCard(id) } } label: { Label("Lernkarte vorab lesen", systemImage: "book.fill") }
-                            .buttonStyle(GhostButtonStyle(fg: K.ink2))
                     }
-                case .review:
-                    SheetHead(color: coinColor, small: "Einheit \(n.unit + 1) · \(u.title)", title: "Tresor: \(u.title)",
-                              desc: "Gemischte Wiederholung der ganzen Einheit – plus ein paar Aufgaben aus früheren Einheiten.") {
-                        Image(systemName: st == .lock ? "lock.fill" : "lock.shield.fill").font(.system(size: 26, weight: .bold)).foregroundColor(fg)
+                case .done:
+                    Button { run { store.practice(id) } } label: {
+                        HStack { Label("Nochmal üben", systemImage: "arrow.clockwise"); XPTag(xp: 10) }
                     }
-                    switch st {
-                    case .cur:
-                        Button { run { store.startNode(k) } } label: { HStack { Text("Tresor öffnen"); XPTag(xp: 15) } }
-                            .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
-                    case .done:
-                        if let d = s.reviews[u.id], d.count == 10 {
-                            Note(icon: "checkmark", text: "Geknackt am \(Day.long(d)).")
-                        }
-                        Button { run { store.startReview(n.unit) } } label: {
-                            HStack { Label("Nochmal wiederholen", systemImage: "arrow.clockwise"); XPTag(xp: 15) }
-                        }
+                    .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
+                    Button { run { store.showCard(id) } } label: { Label("Lernkarte ansehen", systemImage: "book.fill") }
+                        .buttonStyle(GhostButtonStyle(fg: K.ink2))
+                case .lock:
+                    Note(icon: "lock.fill", text: "Schließe zuerst die vorherigen Lektionen ab – oder überspringe Einheiten mit dem Einstufungstest.")
+                    Button { run { store.showCard(id) } } label: { Label("Lernkarte vorab lesen", systemImage: "book.fill") }
+                        .buttonStyle(GhostButtonStyle(fg: K.ink2))
+                }
+            case .review:
+                SheetHead(color: coinColor, small: "Einheit \(n.unit + 1) · \(u.title)", title: "Tresor: \(u.title)",
+                          desc: "Gemischte Wiederholung der ganzen Einheit – plus ein paar Aufgaben aus früheren Einheiten.") {
+                    Image(systemName: st == .lock ? "lock.fill" : "lock.shield.fill").font(.system(size: 26, weight: .bold)).foregroundColor(fg)
+                }
+                switch st {
+                case .cur:
+                    Button { run { store.startNode(k) } } label: { HStack { Text("Tresor öffnen"); XPTag(xp: 15) } }
                         .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
-                    case .lock:
-                        Note(icon: "lock.fill", text: "Der Tresor öffnet sich, wenn alle Lektionen dieser Einheit geschafft sind.")
+                case .done:
+                    if let d = s.reviews[u.id], d.count == 10 {
+                        Note(icon: "checkmark", text: "Geknackt am \(Day.long(d)).")
                     }
+                    Button { run { store.startReview(n.unit) } } label: {
+                        HStack { Label("Nochmal wiederholen", systemImage: "arrow.clockwise"); XPTag(xp: 15) }
+                    }
+                    .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
+                case .lock:
+                    Note(icon: "lock.fill", text: "Der Tresor öffnet sich, wenn alle Lektionen dieser Einheit geschafft sind.")
                 }
             }
-            .padding(20)
-            .padding(.top, 8)
         }
-        .background(K.bg)
     }
 }
 
@@ -735,20 +752,15 @@ struct JumpSheet: View {
         let from = store.state.currentUnit
         let u = Curriculum.units[target]
         let range = from + 1 == target ? "Einheit \(from + 1)" : "den Einheiten \(from + 1) bis \(target)"
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                SheetHead(color: K.unit(target), small: "Einstufungstest", title: "Direkt zu „\(u.title)“",
-                          desc: "Aufgaben aus \(range). Mit höchstens 2 Fehlern wird alles davor freigeschaltet.") {
-                    Image(systemName: "bolt.fill").font(.system(size: 26, weight: .bold)).foregroundColor(.white)
-                }
-                Button { run { store.startJump(target) } } label: { HStack { Text("Test starten"); XPTag(xp: 20) } }
-                    .buttonStyle(ChunkyButtonStyle(color: K.unit(target), edge: K.unitEdge(target)))
-                Button("Abbrechen") { dismiss() }
-                    .buttonStyle(GhostButtonStyle(fg: K.ink2))
+        FittedSheet {
+            SheetHead(color: K.unit(target), small: "Einstufungstest", title: "Direkt zu „\(u.title)“",
+                      desc: "Aufgaben aus \(range). Mit höchstens 2 Fehlern wird alles davor freigeschaltet.") {
+                Image(systemName: "bolt.fill").font(.system(size: 26, weight: .bold)).foregroundColor(.white)
             }
-            .padding(20)
-            .padding(.top, 8)
+            Button { run { store.startJump(target) } } label: { HStack { Text("Test starten"); XPTag(xp: 20) } }
+                .buttonStyle(ChunkyButtonStyle(color: K.unit(target), edge: K.unitEdge(target)))
+            Button("Abbrechen") { dismiss() }
+                .buttonStyle(GhostButtonStyle(fg: K.ink2))
         }
-        .background(K.bg)
     }
 }

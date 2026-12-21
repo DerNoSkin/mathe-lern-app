@@ -71,7 +71,7 @@ public struct LessonSession {
     public private(set) var activeMs = 0
 
     public init(kind: LessonKind, questions: [Question], skill: String? = nil, lv: Int = 0, unit: Int? = nil, target: Int? = nil,
-                pool: [Engine.PoolItem]? = nil, now: Date = Date())
+                pool: [Engine.PoolItem]? = nil, seconds: TimeInterval = LessonSession.blitzSeconds, now: Date = Date())
     {
         self.kind = kind
         self.skill = skill
@@ -84,7 +84,7 @@ public struct LessonSession {
         start = now
         askedAt = now
         maxErr = kind == .jump ? 2 : 0
-        blitzEnd = kind == .blitz ? now.addingTimeInterval(Self.blitzSeconds) : nil
+        blitzEnd = kind == .blitz ? now.addingTimeInterval(seconds) : nil
     }
 
     // MARK: Lektionen bauen
@@ -115,10 +115,10 @@ public struct LessonSession {
         return LessonSession(kind: .train, questions: Engine.mixedLesson(pool, 10))
     }
 
-    public static func blitz(state: AppState, today: String = Day.str(), now: Date = Date()) -> LessonSession? {
+    public static func blitz(state: AppState, today: String = Day.str(), seconds: TimeInterval = blitzSeconds, now: Date = Date()) -> LessonSession? {
         let pool = trainPool(state, cap: 2, today: today)
         guard !pool.isEmpty else { return nil }
-        return LessonSession(kind: .blitz, questions: Engine.mixedLesson(pool, 30, forceInput: true), pool: pool, now: now)
+        return LessonSession(kind: .blitz, questions: Engine.mixedLesson(pool, 30, forceInput: true), pool: pool, seconds: seconds, now: now)
     }
 
     /// Gewichteter Pool fürs Training: Schwächen und lange nicht Geübtes kommen öfter dran.
@@ -264,7 +264,7 @@ public struct LessonSession {
 
     /// Aktive Lernzeit der Lektion bis `now`. Blitzrunde: die gespielte Zeit (höchstens 60 s).
     public func activeTime(_ now: Date = Date()) -> Int {
-        if kind == .blitz { return Self.span(start, now, cap: Int(Self.blitzSeconds * 1000)) }
+        if let end = blitzEnd { return Self.span(start, now, cap: Int(end.timeIntervalSince(start) * 1000)) }
         let reading = phase == .feedback ? answeredAt.map { Self.span($0, now, cap: Self.dwellCapMs) } ?? 0 : 0
         return activeMs + reading
     }

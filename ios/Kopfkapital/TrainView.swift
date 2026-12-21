@@ -218,7 +218,7 @@ private struct TrainSkillRowBody: View, Equatable {
                 CoinBadge(skill: sk, size: 40, color: uc)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(sk.title).font(rounded(16)).foregroundColor(K.ink).lineLimit(2)
-                    Meter(value: rate, color: uc, height: 8)
+                    Meter(value: rate, color: K.unitInk(sk.unit), height: 8)
                 }
                 Text(accText)
                     .font(rounded(15).monospacedDigit())

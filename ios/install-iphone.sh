@@ -164,6 +164,7 @@ echo "     Team $TEAM"
 
 # --- 3. Bauen und signieren --------------------------------------------------------------------------
 step "3/4  Baue Kopfkapital ($CONFIG) – beim ersten Mal dauert das ein paar Minuten …"
+echo "     Fragt der Mac, ob „codesign“ auf den Schlüsselbund zugreifen darf: Mac-Passwort eingeben und „Immer erlauben“."
 build() {
     xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration "$CONFIG" \
         -destination "id=$UDID" -derivedDataPath build/device \
@@ -181,7 +182,11 @@ if ! build; then
     fi
 fi
 if [ $BUILT = no ]; then
-    grep -E "error:" "$TMP/build.log" | sort -u | head -15 >&2 || true
+    # Fehlerzeilen zeigen – ohne die lange Liste unpassender Simulatoren
+    grep -E "error:" "$TMP/build.log" | grep -v "{ platform:" | sort -u | head -15 >&2 || true
+    # Stört Xcode etwas an diesem iPhone, steht es in der Liste der Ziele: { platform:iOS, id:…, name:…, error:… }
+    REASON=$(grep -F "{ platform:iOS," "$TMP/build.log" | grep -F "id:$UDID" | sed -n 's/.*error:\(.*[^ ]\) *}.*/\1/p' | head -1 || true)
+    [ -z "$REASON" ] || printf '  Xcode meldet zu deinem iPhone: %s\n' "$REASON" >&2
     if grep -qiE "cannot be registered to your development team|Failed Registering Bundle Identifier" "$TMP/build.log"; then
         fail "Apple hat die Bundle-ID $BUNDLE_ID abgelehnt (schon vergeben)." \
             "Mit eigener Kennung erneut starten, z. B.:  BUNDLE_ID=$BUNDLE_ID.$(whoami | tr -cd 'a-z0-9' | cut -c1-8) ./install-iphone.sh"
@@ -194,14 +199,20 @@ if [ $BUILT = no ]; then
         fail "Mit der kostenlosen Apple-ID lassen sich höchstens 10 neue App-Kennungen pro Woche anlegen." \
             "Ein paar Tage warten oder die bisherige BUNDLE_ID weiterverwenden."
     fi
+    if grep -qE "errSecInternalComponent|User interaction is not allowed" "$TMP/build.log"; then
+        fail "Der Mac hat das Signieren nicht erlaubt (Schlüsselbund)." \
+            "Skript erneut starten und im Fenster „codesign möchte … zugreifen“ das Mac-Passwort eingeben → „Immer erlauben“." \
+            "Erscheint kein Fenster: im Terminal  security unlock-keychain  ausführen und dort das Mac-Passwort eingeben."
+    fi
     if grep -qiE "No Account|no accounts|sign in" "$TMP/build.log"; then
         fail "Xcode konnte sich nicht mit deiner Apple-ID anmelden." "Xcode → Einstellungen → Accounts: Apple-ID prüfen bzw. neu anmelden."
     fi
-    if grep -qiE "Unable to find a destination|is not installed|not supported by this version|Developer Disk Image|device support" "$TMP/build.log"; then
-        fail "Xcode kann für die iOS-Version deines iPhones nicht bauen." \
-            "Xcode im Mac App Store aktualisieren bzw. unter Xcode → Einstellungen → Components die iOS-Plattform laden" \
-            "(oder im Terminal: xcodebuild -downloadPlatform iOS)." \
-            "Danach Xcode einmal öffnen, das iPhone verbunden lassen und warten, bis „Preparing …“ fertig ist."
+    if grep -qiE "Unable to find a (destination|device)|is not installed|not supported by this version|Developer Disk Image|device support" "$TMP/build.log"; then
+        fail "Xcode kann für dieses iPhone gerade nicht bauen." \
+            "1. iPhone entsperren und das Kabel prüfen, dann das Skript erneut starten." \
+            "2. Hilft das nicht: Xcode im Mac App Store aktualisieren und unter Xcode → Einstellungen → Components" \
+            "   die iOS-Plattform laden (oder im Terminal: xcodebuild -downloadPlatform iOS)." \
+            "3. Danach Xcode einmal öffnen, das iPhone verbunden lassen und warten, bis „Preparing …“ fertig ist."
     fi
     if grep -qiE "No profiles for|requires a provisioning profile|Provisioning profile .* doesn't" "$TMP/build.log"; then
         fail "Xcode konnte kein Signierprofil anlegen." \

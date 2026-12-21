@@ -24,6 +24,8 @@ private struct LessonStage: View {
     /// Einmaliger Zeitgeber für das Ende der Blitzrunde (statt eines Dauer-Takts für die ganze Lektion)
     @State private var clock = LessonClock()
     @State private var keyHaptic = LessonKeyHaptic()
+    /// Der Ziffernblock blendet nach der Rückmeldung gerade wieder ein (siehe `settle`)
+    @State private var settling = false
 
     struct Flash: Equatable {
         let id = UUID()
@@ -64,7 +66,7 @@ private struct LessonStage: View {
                 controls(l)
                     .opacity(fb ? 0 : 1)
                     .allowsHitTesting(!fb)
-                    .accessibilityHidden(fb)
+                    .accessibilityHidden(fb || settling)
                 if fb {
                     FeedbackPanel(l: l, onNext: { next() })
                         .id(l.current.id)
@@ -279,10 +281,16 @@ private struct LessonStage: View {
         // jeder weitere Tipp meldet wieder „fertig“; finishLesson() wirkt nur, solange die Lektion angezeigt wird.
         var finished = false
         withAnimation(stepAnimation) { finished = model.session?.next() ?? true }
-        if finished {
-            store.finishLesson()
-        } else if UIAccessibility.isVoiceOverRunning {
-            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        if finished { store.finishLesson() } else { settle() }
+    }
+
+    /// Für VoiceOver gälte sonst der Stand vom Beginn der Überblendung weiter („unsichtbar“), bis die erste Taste gedrückt
+    /// ist. Deshalb wird der Ziffernblock erst danach freigegeben und die neue Aufgabe gemeldet. Tippen geht sofort.
+    private func settle() {
+        settling = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            settling = false
+            if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
         }
     }
 
@@ -342,17 +350,6 @@ private final class LessonKeyHaptic {
         generator = g
         g.impactOccurred()
         g.prepare()
-    }
-}
-
-private extension View {
-    /// Kurze Inhalte sollen nicht federn (ab iOS 16.4).
-    @ViewBuilder func softBounce() -> some View {
-        if #available(iOS 16.4, *) {
-            self.scrollBounceBehavior(.basedOnSize)
-        } else {
-            self
-        }
     }
 }
 

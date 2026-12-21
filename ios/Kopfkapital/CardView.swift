@@ -49,7 +49,7 @@ struct CardView: View {
                     }
                     .padding(.bottom, 4)
                     ForEach(skill.card.indices, id: \.self) { k in
-                        CardBlockView(block: skill.card[k], color: uc)
+                        CardBlockView(block: skill.card[k], color: K.unitInk(skill.unit))
                             .modifier(CardViewAppear(shown: shown, index: k, reduceMotion: reduceMotion))
                     }
                 }

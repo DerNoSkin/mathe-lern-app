@@ -93,7 +93,9 @@ jobs:
       # Das Installationsskript mit dem Bash und den Werkzeugen eines echten Macs: einmal ohne iPhone und einmal
       # mit einem vorgetäuschten iPhone samt fast abgelaufenem Signierprofil. Das Bauen muss dann am Gerät
       # scheitern, und das beiseitegelegte Profil muss danach wieder an seinem Platz liegen.
+      # Dauert rund 2 Minuten (Xcode wartet auf das Gerät), daher nur auf Wunsch: [skript] oder manueller Start.
       - name: Installationsskript prüfen
+        if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[skript]') }}
         working-directory: ios
         run: |
           set +e
@@ -120,7 +122,8 @@ jobs:
           PATH="$PWD/shim:$PATH" TEAM_ID=TEAM000000 ./install-iphone.sh > mit.log 2>&1
           code=$?
           cat mit.log
-          grep -q "noch einmal mit dem bisherigen Signierprofil" mit.log && [ $code -ne 0 ] && [ -f "$DIR/test.mobileprovision" ] \
+          grep -q "noch einmal mit dem bisherigen Signierprofil" mit.log && grep -q "kann für dieses iPhone gerade nicht bauen" mit.log \
+            && [ $code -ne 0 ] && [ -f "$DIR/test.mobileprovision" ] \
             || { echo "::error title=Installationsskript::Mit Test-iPhone: Code $code, $(tail -6 mit.log | tr '\n' ' ')"; exit 1; }
           echo "::notice title=Installationsskript::$(tail -5 mit.log | tr '\n' ' ')"
           rm -rf "$DIR/test.mobileprovision" shim ohne.log mit.log build/device

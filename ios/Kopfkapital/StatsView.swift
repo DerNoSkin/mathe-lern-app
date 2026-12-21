@@ -862,7 +862,7 @@ private struct StatsTrendRow: View {
         let v = verdict
         let detail = "\(pct(t.early.acc)) → \(pct(t.recent.acc)) · \(seconds(t.early.ms)) → \(seconds(t.recent.ms))"
         HStack(spacing: 10) {
-            Circle().fill(K.unit(t.unit)).frame(width: 10, height: 10)
+            Circle().fill(K.unitInk(t.unit)).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(t.title).font(rounded(15, .semibold)).foregroundColor(K.ink).lineLimit(1)
                 Text(detail).font(.system(size: 13).monospacedDigit()).foregroundColor(K.ink3).lineLimit(1).minimumScaleFactor(0.75)
@@ -932,7 +932,7 @@ private struct StatsSkillRow: View {
         let first = "\(acc) · \(fmt(Double(s.answers))) Aufgaben"
         let speed: String? = s.avgMs.map { "Ø \(seconds($0)) pro Aufgabe" }
         HStack(spacing: 10) {
-            Circle().fill(K.unit(s.unit)).frame(width: 10, height: 10)
+            Circle().fill(K.unitInk(s.unit)).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(s.title).font(rounded(15, .semibold)).foregroundColor(K.ink).lineLimit(1)
                 // Passt alles in eine Zeile, steht es in einer; sonst kommt das Tempo sauber in eine zweite Zeile
@@ -977,7 +977,7 @@ private struct StatsUnits: View {
                             Spacer(minLength: 6)
                             Text(acc).font(rounded(15, .heavy).monospacedDigit()).foregroundColor(K.ink)
                         }
-                        Meter(value: u.acc ?? 0, color: K.unit(u.id), height: 8)
+                        Meter(value: u.acc ?? 0, color: K.unitInk(u.id), height: 8)
                         Text(detail).font(.system(size: 12)).foregroundColor(K.ink3)
                     }
                     .accessibilityElement(children: .ignore)

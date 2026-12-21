@@ -39,6 +39,8 @@ enum K {
     static let gold = Color(hex: "#f5b400")
     static let gold2 = Color(hex: "#c08700")
     static let goldInk = Color.dyn("#6e4a00", "#f5c842")
+    /// Schrift und Symbole auf goldener Fläche – in beiden Darstellungen dunkel (goldInk ist im Dunkelmodus hell)
+    static let onGold = Color(hex: "#6e4a00")
     static let goldSoft = Color.dyn("#fff4cf", "#33290b")
     // Dunkelmodus: Grün und Rot etwas tiefer, damit weiße Schrift auf „Prüfen“, „Weiter“ und „Verstanden“
     // lesbar bleibt (vorher 2,3:1 bzw. 2,9:1, jetzt über 3:1); auf dem dunklen Grund bleiben beide kräftig.
@@ -58,10 +60,21 @@ enum K {
     /// Einheitsfarben einmal umgerechnet (sie werden in vielen Ansichten bei jedem Neuaufbau abgefragt)
     private static let unitFaces: [Color] = Curriculum.units.map { Color(hex: $0.color) }
     private static let unitEdges: [Color] = Curriculum.units.map { Color(uiColor: UIColor(hex: $0.color).shaded(-0.32)) }
+    private static let unitInks: [Color] = Curriculum.units.map { u in
+        let base = UIColor(hex: u.color)
+        let bright = base.shaded(0.4)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? bright : base })
+    }
 
-    /// Farbe einer Einheit
+    /// Farbe einer Einheit (für Flächen mit weißer Schrift)
     static func unit(_ i: Int) -> Color {
         unitFaces.indices.contains(i) ? unitFaces[i] : pri
+    }
+
+    /// Einheitsfarbe für Schrift, Linien und Balken: im Dunkelmodus aufgehellt, damit sie sich vom dunklen Grund abhebt
+    /// (über 5:1 statt teils nur 2:1).
+    static func unitInk(_ i: Int) -> Color {
+        unitInks.indices.contains(i) ? unitInks[i] : pri
     }
 
     /// Dunklere Kante einer Einheit (für 3D-Knöpfe)
@@ -356,5 +369,16 @@ struct SectionTitle: View {
         }
         .padding(.top, 18)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    /// Kurze Inhalte sollen nicht federn (ab iOS 16.4).
+    @ViewBuilder func softBounce() -> some View {
+        if #available(iOS 16.4, *) {
+            self.scrollBounceBehavior(.basedOnSize)
+        } else {
+            self
+        }
     }
 }

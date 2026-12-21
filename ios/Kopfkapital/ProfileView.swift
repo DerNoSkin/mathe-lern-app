@@ -501,7 +501,7 @@ private struct ProfileUnits: View, Equatable {
                         .background(Circle().fill(K.unit(i)))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(title).font(rounded(15)).foregroundColor(K.ink)
-                        Meter(value: v, color: K.unit(i), height: 8)
+                        Meter(value: v, color: K.unitInk(i), height: 8)
                     }
                     Text(pct)
                         .font(rounded(14).monospacedDigit())
