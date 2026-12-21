@@ -5,11 +5,11 @@ import UIKit
 // Farben und Formen wie in der Web-Version (Kobaltblau + Gold), mit eigenem Dunkelmodus.
 
 extension UIColor {
+    /// "#rrggbb" → Farbe (ohne den seit iOS 13 veralteten Scanner)
     convenience init(hex: String) {
         var s = hex.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("#") { s.removeFirst() }
-        var v: UInt64 = 0
-        Scanner(string: s).scanHexInt64(&v)
+        let v = UInt64(s, radix: 16) ?? 0
         self.init(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 }
@@ -17,9 +17,11 @@ extension UIColor {
 extension Color {
     init(hex: String) { self.init(uiColor: UIColor(hex: hex)) }
 
-    /// Farbe mit eigenem Wert für den Dunkelmodus.
+    /// Farbe mit eigenem Wert für den Dunkelmodus. Beide Werte werden einmal umgerechnet, nicht bei jedem Zeichnen.
     static func dyn(_ light: String, _ dark: String) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+        let l = UIColor(hex: light)
+        let d = UIColor(hex: dark)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? d : l })
     }
 }
 
@@ -38,11 +40,13 @@ enum K {
     static let gold2 = Color(hex: "#c08700")
     static let goldInk = Color.dyn("#6e4a00", "#f5c842")
     static let goldSoft = Color.dyn("#fff4cf", "#33290b")
-    static let ok = Color.dyn("#0e9f6e", "#29c287")
-    static let ok2 = Color.dyn("#087a53", "#18936a")
+    // Dunkelmodus: Grün und Rot etwas tiefer, damit weiße Schrift auf „Prüfen“, „Weiter“ und „Verstanden“
+    // lesbar bleibt (vorher 2,3:1 bzw. 2,9:1, jetzt über 3:1); auf dem dunklen Grund bleiben beide kräftig.
+    static let ok = Color.dyn("#0e9f6e", "#1fa673")
+    static let ok2 = Color.dyn("#087a53", "#167450")
     static let okInk = Color.dyn("#066343", "#5fe0ad")
     static let okSoft = Color.dyn("#e1f5ec", "#0f2c22")
-    static let bad = Color.dyn("#e5484d", "#ff6267")
+    static let bad = Color.dyn("#e5484d", "#f0545a")
     static let bad2 = Color.dyn("#b8333a", "#c7434a")
     static let badInk = Color.dyn("#a32c33", "#ff9a9d")
     static let badSoft = Color.dyn("#fdeceb", "#3a1618")
@@ -51,16 +55,18 @@ enum K {
     static let lockInk = Color.dyn("#8b92ad", "#6c7395")
     static let flame = Color(hex: "#ff7a1a")
 
+    /// Einheitsfarben einmal umgerechnet (sie werden in vielen Ansichten bei jedem Neuaufbau abgefragt)
+    private static let unitFaces: [Color] = Curriculum.units.map { Color(hex: $0.color) }
+    private static let unitEdges: [Color] = Curriculum.units.map { Color(uiColor: UIColor(hex: $0.color).shaded(-0.32)) }
+
     /// Farbe einer Einheit
     static func unit(_ i: Int) -> Color {
-        guard Curriculum.units.indices.contains(i) else { return pri }
-        return Color(hex: Curriculum.units[i].color)
+        unitFaces.indices.contains(i) ? unitFaces[i] : pri
     }
 
     /// Dunklere Kante einer Einheit (für 3D-Knöpfe)
     static func unitEdge(_ i: Int) -> Color {
-        guard Curriculum.units.indices.contains(i) else { return pri2 }
-        return Color(uiColor: UIColor(hex: Curriculum.units[i].color).shaded(-0.32))
+        unitEdges.indices.contains(i) ? unitEdges[i] : pri2
     }
 }
 
@@ -81,7 +87,17 @@ func rounded(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
 
 // MARK: Knöpfe
 
-/// Großer 3D-Knopf wie bei Lern-Apps: farbige Fläche mit dunklerer Kante, gibt beim Drücken nach.
+/// Gemeinsame Bewegung der Knöpfe: Eindrücken sofort, Loslassen mit kleiner Feder
+/// (bei „Bewegung reduzieren“ ohne Nachschwingen).
+private enum ThemeMotion {
+    static func press(_ down: Bool, _ reduceMotion: Bool) -> Animation {
+        if down { return .easeOut(duration: 0.05) }
+        return reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55)
+    }
+}
+
+/// Großer 3D-Knopf wie bei Lern-Apps: farbige Fläche mit dunklerer Kante. Gibt beim Antippen sofort nach,
+/// federt beim Loslassen zurück und blendet beim Aktivieren/Deaktivieren weich in die neue Farbe über.
 struct ChunkyButtonStyle: ButtonStyle {
     var color: Color = K.pri
     var edge: Color = K.pri2
@@ -100,94 +116,205 @@ private struct ChunkyBody: View {
     let fg: Color
     let height: CGFloat
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let pressed = configuration.isPressed && enabled
-        // Kante als Hintergrund (nicht als eigene Ebene), damit der Knopf nur so hoch wird wie sein Inhalt
+        let depth: CGFloat = 4
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        // Kante als Hintergrund (nicht als eigene Ebene), damit der Knopf nur so hoch wird wie sein Inhalt.
+        // Der senkrechte Innenabstand wirkt nur, wenn die Beschriftung zweizeilig wird.
         configuration.label
             .font(rounded(17))
             .foregroundColor(enabled ? fg : K.lockInk)
             .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(enabled ? color : K.lock))
-            .offset(y: pressed ? 4 : 0)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(enabled ? edge : K.lock2).offset(y: 4))
-            .padding(.bottom, 4)
+            .background(shape.fill(enabled ? color : K.lock))
+            .offset(y: pressed ? depth : 0)
+            .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
+            .background(shape.fill(enabled ? edge : K.lock2).offset(y: depth))
+            .padding(.bottom, depth)
             .contentShape(Rectangle())
-            .animation(.easeOut(duration: 0.08), value: pressed)
+            .animation(.easeInOut(duration: 0.2), value: enabled)
     }
 }
 
-/// Zurückhaltender Knopf mit Rahmen.
+/// Zurückhaltender Knopf mit Rahmen: wird beim Drücken eine Stufe dunkler (im Dunkelmodus heller) und federt.
 struct GhostButtonStyle: ButtonStyle {
     var fg: Color = K.pri
 
     func makeBody(configuration: Configuration) -> some View {
+        ThemeGhostBody(configuration: configuration, fg: fg)
+    }
+}
+
+private struct ThemeGhostBody: View {
+    let configuration: ButtonStyleConfiguration
+    let fg: Color
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let pressed = configuration.isPressed && enabled
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         configuration.label
             .font(rounded(16))
-            .foregroundColor(fg)
+            .foregroundColor(enabled ? fg : K.lockInk)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 50)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(K.line, lineWidth: 2))
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .background(shape.fill(pressed ? K.bg3 : K.bg2))
+            .overlay(shape.stroke(K.line, lineWidth: 2))
+            .contentShape(Rectangle())
+            .scaleEffect(pressed ? 0.97 : 1)
+            .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
     }
 }
 
-/// Kachel, die beim Antippen leicht nachgibt.
+/// Kachel, die beim Antippen federnd nachgibt und leicht gedimmt wird.
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+        ThemePressBody(configuration: configuration)
     }
 }
 
-/// XP-Abzeichen „+10 XP“ in Knöpfen
+private struct ThemePressBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .scaleEffect(pressed ? 0.97 : 1)
+            .opacity(pressed ? 0.85 : 1)
+            .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
+    }
+}
+
+/// XP-Abzeichen „+10 XP“ in Knöpfen. Bricht nie um; die dunkle Unterlage hält weiße Schrift
+/// auf allen Knopffarben gut lesbar (auch im Dunkelmodus).
 struct XPTag: View {
     let xp: Int
     var body: some View {
         Text("+\(xp) XP")
             .font(rounded(13, .heavy))
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(Capsule().fill(Color.white.opacity(0.22)))
+            .background(Capsule().fill(Color.black.opacity(0.16)))
     }
 }
 
 // MARK: Balken
 
+/// Fortschrittsbalken wie bei Duolingo: weiche Feder beim Füllen, heller Glanzstreifen oben und ein kurzes
+/// Aufleuchten, wenn er wächst. Werte außerhalb 0…1 werden begrenzt.
+/// `animation` bestimmt die Bewegung bei Wertänderungen (z. B. `.linear(duration: 0.2)` für einen ablaufenden
+/// Zeitbalken); `nil` schaltet sie ab. Bei „Bewegung reduzieren“ und mit `Transaction.disablesAnimations`
+/// springt der Balken direkt auf den neuen Wert.
 struct Meter: View {
     var value: Double
-    var color: Color = K.pri
-    var height: CGFloat = 10
+    var color: Color
+    var height: CGFloat
+    var animation: Animation?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Zuletzt gezeigter Wert – daran erkennt der Balken, ob er wächst
+    @State private var shown: Double
+    @State private var glow = false
+    @State private var glowRun = 0
+
+    init(value: Double, color: Color = K.pri, height: CGFloat = 10,
+         animation: Animation? = .spring(response: 0.45, dampingFraction: 0.8)) {
+        self.value = value
+        self.color = color
+        self.height = height
+        self.animation = animation
+        _shown = State(initialValue: Meter.clamp(value))
+    }
 
     var body: some View {
+        let v = Meter.clamp(value)
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(K.bg3)
-                Capsule().fill(color)
-                    .frame(width: max(value > 0 ? height : 0, g.size.width * CGFloat(min(1, max(0, value)))))
+                ThemeMeterBar(color: color, width: Meter.fillWidth(v, total: g.size.width, height: height), height: height, glow: glow)
             }
         }
         .frame(height: height)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: value)
+        .clipShape(Capsule())
+        .animation(reduceMotion ? nil : animation, value: v)
+        .onChange(of: v) { nv in
+            let up = nv > shown + 0.0005
+            shown = nv
+            if up { flash() }
+        }
+    }
+
+    private static func clamp(_ v: Double) -> Double {
+        v.isNaN ? 0 : min(1, max(0, v))
+    }
+
+    /// Breite der Füllung: 0 bleibt leer, kleine Werte zeigen einen runden Punkt, nie breiter als die Bahn
+    private static func fillWidth(_ v: Double, total: CGFloat, height: CGFloat) -> CGFloat {
+        guard v > 0, total > 0 else { return 0 }
+        let raw: CGFloat = total * CGFloat(v)
+        let least: CGFloat = min(height, total)
+        return min(total, max(least, raw))
+    }
+
+    /// Kurz aufleuchten und wieder abklingen (schnelle Folgen verlängern das Leuchten, statt zu flackern)
+    private func flash() {
+        let run = glowRun + 1
+        glowRun = run
+        withAnimation(.easeOut(duration: 0.12)) { glow = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            guard glowRun == run else { return }
+            withAnimation(.easeOut(duration: 0.45)) { glow = false }
+        }
     }
 }
 
-/// Karte mit Hintergrund und Rand
+/// Gefüllter Teil des Balkens mit Glanzstreifen (wie in der Web-Version: oben, eingerückt, 35 % Weiß)
+private struct ThemeMeterBar: View {
+    let color: Color
+    let width: CGFloat
+    let height: CGFloat
+    let glow: Bool
+
+    var body: some View {
+        let inset: CGFloat = height * 0.5
+        let shineW: CGFloat = max(0, width - 2 * inset)
+        let shineH: CGFloat = max(1.5, height * 0.25)
+        let shineTop: CGFloat = height * 0.25
+        Capsule()
+            .fill(color)
+            .overlay(alignment: .topLeading) {
+                Capsule()
+                    .fill(Color.white.opacity(shineW > 1 ? 0.35 : 0))
+                    .frame(width: shineW, height: shineH)
+                    .offset(x: inset, y: shineTop)
+            }
+            .overlay(Capsule().fill(Color.white.opacity(glow ? 0.3 : 0)))
+            .clipShape(Capsule())
+            .frame(width: width, height: height)
+    }
+}
+
+/// Karte mit Hintergrund und Rand (Rand innen, damit nichts über den Rahmen ragt)
 struct CardBox<Content: View>: View {
     var padding: CGFloat = 16
     @ViewBuilder var content: Content
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(K.bg2))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(K.line, lineWidth: 1))
+            .background(shape.fill(K.bg2))
+            .overlay(shape.strokeBorder(K.line, lineWidth: 1))
     }
 }
 
@@ -195,10 +322,11 @@ struct SectionTitle: View {
     let text: String
     var trailing: String?
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(text).font(rounded(20)).foregroundColor(K.ink)
-            Spacer()
-            if let trailing { Text(trailing).font(rounded(13, .semibold)).foregroundColor(K.ink3) }
+            Spacer(minLength: 8)
+            // ink2 statt ink3: kleine Schrift braucht im hellen Modus mehr Kontrast (vorher 3,6:1)
+            if let trailing { Text(trailing).font(rounded(13, .semibold)).foregroundColor(K.ink2).lineLimit(1) }
         }
         .padding(.top, 18)
         .accessibilityAddTraits(.isHeader)
