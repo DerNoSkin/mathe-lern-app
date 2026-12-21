@@ -19,13 +19,24 @@ enum FlowItem {
     case achievement(Achievement)
 }
 
+/// Zustand der laufenden Lektion. Ein eigenes Objekt, damit ein Tastendruck nur die Lektion neu zeichnet –
+/// und nicht alles, was den Store beobachtet (Lernpfad, Profil, Kopfzeile unter dem Vollbild).
+final class LessonModel: ObservableObject {
+    @Published var session: LessonSession?
+}
+
 /// Zentrale Daten der App: Fortschritt laden und speichern, Lektionen starten und abschließen.
 /// Wird nur vom Hauptthread aus benutzt (alle Aufrufe kommen aus der Oberfläche).
 final class Store: ObservableObject {
     @Published var state: AppState
     @Published var tab: Tab = .learn
     @Published var screen: Screen?
-    @Published var lesson: LessonSession?
+    /// Laufende Lektion; die Lektionsansicht beobachtet `lessonModel` direkt.
+    let lessonModel = LessonModel()
+    var lesson: LessonSession? {
+        get { lessonModel.session }
+        set { lessonModel.session = newValue }
+    }
     @Published var flow: [FlowItem] = []
     /// Zählt die Bildschirme nach einer Lektion (jeder bekommt so frische Animationen und Töne)
     @Published var flowStep = 0
@@ -172,6 +183,8 @@ final class Store: ObservableObject {
 
     /// Nächster Bildschirm nach der Lektion. Der letzte bleibt stehen, bis das Vollbild ausgeblendet ist.
     func nextFlow() {
+        // Doppeltipp auf den letzten Knopf: Das Vollbild schließt schon, nichts mehr tun
+        guard screen == .results else { return }
         if flow.count > 1 {
             flow.removeFirst()
             flowStep += 1

@@ -1,10 +1,13 @@
 import KopfkapitalCore
 import SwiftUI
+import UIKit
 
 // Bildschirme nach einer Lektion: Ergebnis, Lernserie, Tagesziel, neuer Erfolg.
+// Jeder Bildschirm hat einen kurzen eigenen Auftritt; „Weiter“/„Super“ sind sofort antippbar.
 
 struct ResultFlowView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -17,52 +20,89 @@ struct ResultFlowView: View {
             }
         }
         .id(store.flowStep)
-        .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+        .transition(screenTransition)
         .animation(.easeInOut(duration: 0.25), value: store.flowStep)
+    }
+
+    /// Der neue Bildschirm kommt von rechts. Der alte blendet aus und ist dabei sofort nicht mehr antippbar
+    /// (sonst gäbe es kurz zwei „Weiter“-Knöpfe).
+    private var screenTransition: AnyTransition {
+        let removal = AnyTransition.opacity.combined(with: .resultLeaving)
+        let insertion: AnyTransition = reduceMotion ? .opacity : AnyTransition.move(edge: .trailing).combined(with: .opacity)
+        return .asymmetric(insertion: insertion, removal: removal)
     }
 }
 
-/// Gemeinsamer Rahmen: Inhalt mittig, Knopf unten
+/// Gemeinsamer Rahmen: Inhalt mittig, Knopf unten (sofort antippbar, reagiert nur auf den ersten Tipp)
 private struct ResultFrame<Content: View>: View {
     var button = "Weiter"
     var gold = false
     let onNext: () -> Void
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
+    @State private var tapped = false
 
     var body: some View {
+        let scale: CGFloat = shown || reduceMotion ? 1 : 0.94
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 14) { content }
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 24)
                     .padding(.top, 40)
-                    .scaleEffect(shown ? 1 : 0.92)
+                    .padding(.bottom, 16)
+                    .scaleEffect(scale)
                     .opacity(shown ? 1 : 0)
             }
-            Button(button, action: onNext)
+            Button(button, action: { next() })
                 .buttonStyle(gold ? ChunkyButtonStyle(color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00")) : ChunkyButtonStyle())
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
         }
         .background(K.bg.ignoresSafeArea())
         .onAppear {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { shown = true }
+            let anim: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.75)
+            withAnimation(anim) { shown = true }
+            // VoiceOver: neuer Bildschirm im selben Vollbild
+            UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
     }
+
+    private func next() {
+        guard !tapped else { return }
+        tapped = true
+        onNext()
+    }
 }
+
+// MARK: Ergebnis
 
 struct ResultScreen: View {
     @EnvironmentObject var store: Store
     let r: LessonSession.Result
-    @State private var pop = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var go = false
 
     var body: some View {
         let t = texts
+        let on = go || reduceMotion
+        let happy = t.mood == .cheer || t.mood == .happy
+        let hop: CGFloat = happy && !reduceMotion ? 18 : 0
+        let phase: CGFloat = go ? 1 : 0
+        let talerScale: CGFloat = on ? 1 : 0.5
+        let talerTurn: Double = on ? 0 : -10
+        let talerDrop: CGFloat = on ? 0 : -30
+        let badgeScale: CGFloat = on ? 1 : 0.4
         ResultFrame(onNext: { store.nextFlow() }) {
+            // Auftritt: Taler fällt federnd herein und hüpft vor Freude
             Taler(mood: t.mood, size: 150)
-                .scaleEffect(pop ? 1 : 0.6)
-                .rotationEffect(.degrees(pop ? 0 : -8))
+                .modifier(ResultHop(amount: hop, animatableData: phase))
+                .animation(.linear(duration: 0.7).delay(0.4), value: go)
+                .scaleEffect(talerScale)
+                .rotationEffect(.degrees(talerTurn))
+                .offset(y: talerDrop)
+                .animation(appear(0.05), value: go)
             Text(t.title)
                 .font(rounded(30))
                 .foregroundColor(K.ink)
@@ -80,29 +120,57 @@ struct ResultScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(K.goldSoft))
+                    .scaleEffect(badgeScale)
+                    .opacity(on ? 1 : 0)
+                    .animation(appear(0.3), value: go)
             }
             HStack(spacing: 10) {
-                ResultTile(label: "XP", gold: true) {
+                ResultTile(label: "XP", spoken: "+\(r.xp)", gold: true, index: 0, go: go) {
                     HStack(spacing: 4) {
                         Coin(size: 20)
-                        Text("+\(r.xp)")
+                        count(Double(r.xp), .plus, 0)
                     }
                 }
                 if r.kind == .blitz {
-                    ResultTile(label: "Punkte") { Text("\(r.score)") }
+                    ResultTile(label: "Punkte", spoken: "\(r.score)", index: 1, go: go) {
+                        count(Double(r.score), .plain, 1)
+                    }
                 } else {
-                    ResultTile(label: "Treffer") { Text("\(r.accuracy)\u{00A0}%") }
+                    ResultTile(label: "Treffer", spoken: "\(r.accuracy) Prozent", index: 1, go: go) {
+                        count(Double(r.accuracy), .percent, 1)
+                    }
                 }
-                ResultTile(label: "Zeit") { Text(mmss(Double(r.ms))) }
+                ResultTile(label: "Zeit", spoken: mmss(Double(r.ms)), index: 2, go: go) {
+                    count(Double(r.ms), .time, 2)
+                }
             }
             .padding(.top, 10)
+        }
+        .overlay(alignment: .top) {
+            // Konfetti läuft gut 2 s im Bildtakt – nicht bei „Bewegung reduzieren“ und nicht im Vorführmodus
+            // (XCUITest wartet vor jeder Aktion, bis die App zur Ruhe kommt)
+            if r.perfect && !reduceMotion && Demo.scene == nil { ResultConfetti() }
         }
         .onAppear {
             let failed = r.kind == .jump && r.failed
             SoundPlayer.shared.play(failed ? .tap : .done)
             if failed { Haptics.bump() } else { Haptics.success() }
-            withAnimation(.spring(response: 0.55, dampingFraction: 0.55).delay(0.05)) { pop = true }
+            go = true
         }
+    }
+
+    /// Auftritt eines Elements: federnd und verzögert; bei „Bewegung reduzieren“ nur kurz überblenden
+    private func appear(_ delay: Double) -> Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.58).delay(delay)
+    }
+
+    /// Hochzählender Wert in einer Kachel
+    private func count(_ target: Double, _ style: ResultCount.Style, _ index: Int) -> some View {
+        let delay: Double = 0.45 + 0.1 * Double(index)
+        let anim: Animation? = reduceMotion ? nil : .easeOut(duration: 0.8).delay(delay)
+        let value: Double = go || reduceMotion ? target : 0
+        return ResultCount(value: value, style: style)
+            .animation(anim, value: go)
     }
 
     private var texts: (title: String, sub: String, mood: Taler.Mood) {
@@ -136,12 +204,20 @@ struct ResultScreen: View {
     }
 }
 
+/// Kachel mit Wert; erscheint gestaffelt. VoiceOver hört gleich den Endwert, nicht das Hochzählen.
 private struct ResultTile<V: View>: View {
     let label: String
+    let spoken: String
     var gold = false
+    let index: Int
+    let go: Bool
     @ViewBuilder var value: V
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let scale: CGFloat = go || reduceMotion ? 1 : 0.6
+        let delay: Double = 0.3 + 0.1 * Double(index)
+        let anim: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.62).delay(delay)
         VStack(spacing: 6) {
             Text(label.uppercased())
                 .font(rounded(12, .heavy))
@@ -156,12 +232,140 @@ private struct ResultTile<V: View>: View {
         .padding(.vertical, 14)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(gold ? K.goldSoft : K.bg2))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(gold ? K.gold : K.line, lineWidth: 2))
-        .accessibilityElement(children: .combine)
+        .scaleEffect(scale)
+        .opacity(go ? 1 : 0)
+        .animation(anim, value: go)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(spoken)
     }
 }
 
+/// Zahl, die beim Animieren hochzählt (XP, Treffer, Zeit, Punkte)
+private struct ResultCount: View, Animatable {
+    enum Style { case plus, percent, time, plain }
+
+    var value: Double
+    let style: Style
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        Text(text).monospacedDigit()
+    }
+
+    private var text: String {
+        let n = Int(value.rounded())
+        switch style {
+        case .plus: return "+\(n)"
+        case .percent: return "\(n)\u{00A0}%"
+        case .time: return mmss(value)
+        case .plain: return "\(n)"
+        }
+    }
+}
+
+// MARK: Konfetti
+
+/// Konfetti bei fehlerfreier Lektion: gut 2 Sekunden, danach verschwindet die Zeitleiste ganz.
+private struct ResultConfetti: View {
+    @State private var start = Date()
+    @State private var done = false
+
+    var body: some View {
+        if !done {
+            TimelineView(.animation) { ctx in
+                let t = ctx.date.timeIntervalSince(start)
+                Canvas { gc, size in
+                    ResultConfettiPainter.draw(&gc, size: size, t: t)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onAppear {
+                start = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + ResultConfettiPainter.duration) { done = true }
+            }
+        }
+    }
+}
+
+private struct ResultConfettiBit {
+    let dx: Double
+    let vx: Double
+    let vy: Double
+    let spin: Double
+    let flip: Double
+    let phase: Double
+    let w: Double
+    let h: Double
+    let color: Int
+    let delay: Double
+}
+
+private enum ResultConfettiPainter {
+    static let duration: Double = 2.2
+    private static let colors: [Color] = ["#f5b400", "#1f5cff", "#0e9f6e", "#e5484d", "#ff7a1a", "#8b5cf6", "#38bdf8"].map { Color(hex: $0) }
+    /// 56 Teilchen, immer gleich verteilt (fester Startwert)
+    private static let bits: [ResultConfettiBit] = makeBits(56)
+
+    static func draw(_ gc: inout GraphicsContext, size: CGSize, t: Double) {
+        guard t >= 0, t < duration else { return }
+        let fade: Double = t > duration - 0.5 ? max(0, (duration - t) / 0.5) : 1
+        let ox = Double(size.width) / 2
+        let oy = Double(size.height) * 0.2
+        let fall: Double = 520
+        for b in bits {
+            let lt: Double = t - b.delay
+            if lt <= 0 { continue }
+            // Luftwiderstand: erst schnell nach außen, dann langsam nach unten trudeln
+            let ease: Double = (1 - exp(-2 * lt)) / 2
+            let x: Double = ox + b.dx + b.vx * ease
+            let y: Double = oy + (b.vy - fall) * ease + fall * lt
+            if y > Double(size.height) + 20 { continue }
+            let turn: Double = abs(cos(b.flip * lt + b.phase))
+            let w: Double = b.w * max(0.2, turn)
+            let rect = CGRect(x: -w / 2, y: -b.h / 2, width: w, height: b.h)
+            let m = CGAffineTransform(translationX: CGFloat(x), y: CGFloat(y)).rotated(by: CGFloat(b.spin * lt))
+            let path = Path(roundedRect: rect, cornerRadius: 1.5).applying(m)
+            gc.fill(path, with: .color(colors[b.color].opacity(fade)))
+        }
+    }
+
+    private static func makeBits(_ n: Int) -> [ResultConfettiBit] {
+        var seed: UInt64 = 0x2545_F491_4F6C_DD1D
+        func rnd() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Double(seed >> 11) / 9_007_199_254_740_992
+        }
+        var out: [ResultConfettiBit] = []
+        for _ in 0 ..< n {
+            let side: Double = rnd() < 0.5 ? -1 : 1
+            let dx: Double = (rnd() - 0.5) * 60
+            let vx: Double = side * (80 + rnd() * 520)
+            let vy: Double = -(380 + rnd() * 560)
+            let spin: Double = (rnd() - 0.5) * 14
+            let flip: Double = 6 + rnd() * 10
+            let phase: Double = rnd() * 6.28
+            let w: Double = 7 + rnd() * 5
+            let h: Double = 4 + rnd() * 3
+            let color: Int = Int(rnd() * 7) % 7
+            let delay: Double = rnd() * 0.18
+            out.append(ResultConfettiBit(dx: dx, vx: vx, vy: vy, spin: spin, flip: flip, phase: phase, w: w, h: h, color: color, delay: delay))
+        }
+        return out
+    }
+}
+
+// MARK: Lernserie
+
 struct StreakScreen: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lit = false
 
     var body: some View {
@@ -170,21 +374,36 @@ struct StreakScreen: View {
         let t = Day.str()
         let wd = (Day.weekday(t) + 6) % 7 // Montag = 0
         let days = (0 ..< 7).map { Day.add(t, $0 - wd) }
+        let on = lit || reduceMotion
+        // Die Zahl rollt vom alten auf den neuen Stand
+        let shown = on ? st : max(0, st - 1)
+        let phase: CGFloat = lit && !reduceMotion ? 1 : 0
+        let flameScale: CGFloat = on ? 1 : 0.3
+        let badgeScale: CGFloat = on ? 1 : 0.2
+        let roll: Animation? = reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.75).delay(0.5)
         ResultFrame(onNext: { store.nextFlow() }) {
             VStack(spacing: -22) {
                 Image(systemName: "flame.fill")
                     .font(.system(size: 110))
                     .foregroundStyle(LinearGradient(colors: [Color(hex: "#ffb340"), K.flame], startPoint: .top, endPoint: .bottom))
-                    .scaleEffect(lit ? 1 : 0.4)
-                Text("\(st)")
+                    .modifier(ResultFlicker(animatableData: phase))
+                    .animation(.linear(duration: 0.9).delay(0.45), value: lit)
+                    .modifier(ResultHop(amount: 16, animatableData: phase))
+                    .animation(.linear(duration: 0.65).delay(0.2), value: lit)
+                    .scaleEffect(flameScale, anchor: .bottom)
+                    .animation(appear(0), value: lit)
+                Text("\(shown)")
                     .font(rounded(30, .heavy))
                     .foregroundColor(K.flame)
+                    .contentTransition(.numericText())
+                    .animation(roll, value: lit)
                     .padding(.horizontal, 16)
                     .frame(minWidth: 58, minHeight: 50)
                     .background(Capsule().fill(K.bg))
                     .overlay(Capsule().stroke(K.flame, lineWidth: 4))
-                    .scaleEffect(lit ? 1 : 0.2)
-                    .opacity(lit ? 1 : 0)
+                    .scaleEffect(badgeScale)
+                    .opacity(on ? 1 : 0)
+                    .animation(appear(0.15), value: lit)
             }
             .frame(height: 170)
             .accessibilityHidden(true)
@@ -196,22 +415,33 @@ struct StreakScreen: View {
                 .font(.system(size: 17))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
+            // Wochentage füllen sich nacheinander
             HStack(spacing: 6) {
-                ForEach(days, id: \.self) { d in
-                    let on = (s.days[d]?.xp ?? 0) > 0
+                ForEach(days.indices, id: \.self) { i in
+                    let d = days[i]
+                    let learned = (s.days[d]?.xp ?? 0) > 0
+                    let filled = learned && on
+                    let check: CGFloat = filled ? 1 : 0.2
+                    let dot: CGFloat = learned && !on ? 0.85 : 1
                     VStack(spacing: 6) {
                         Text(Day.weekdays[Day.weekday(d)])
                             .font(rounded(13, d == t ? .heavy : .semibold))
                             .foregroundColor(d == t ? K.flame : K.ink3)
                         ZStack {
-                            Circle().fill(on ? K.flame : K.bg3)
-                            if on { Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy)).foregroundColor(.white) }
+                            Circle().fill(filled ? K.flame : K.bg3)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 14, weight: .heavy))
+                                .foregroundColor(.white)
+                                .scaleEffect(check)
+                                .opacity(filled ? 1 : 0)
                         }
                         .frame(width: 34, height: 34)
+                        .scaleEffect(dot)
+                        .animation(dayAnimation(i), value: lit)
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(Day.weekdays[Day.weekday(d)]): \(on ? "gelernt" : "nicht gelernt")")
+                    .accessibilityLabel("\(Day.weekdays[Day.weekday(d)]): \(learned ? "gelernt" : "nicht gelernt")")
                 }
             }
             .padding(14)
@@ -221,20 +451,53 @@ struct StreakScreen: View {
         .onAppear {
             SoundPlayer.shared.play(.combo)
             Haptics.success()
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.5)) { lit = true }
+            lit = true
         }
+    }
+
+    private func appear(_ delay: Double) -> Animation {
+        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.55).delay(delay)
+    }
+
+    private func dayAnimation(_ i: Int) -> Animation {
+        let delay: Double = 0.55 + 0.08 * Double(i)
+        return reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.55).delay(delay)
     }
 }
 
+// MARK: Tagesziel
+
 struct GoalScreen: View {
     @EnvironmentObject var store: Store
-    @State private var fill = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var go = false
 
     var body: some View {
         let g = store.state.settings.goal
         let x = store.state.todayXP()
+        let fill: CGFloat = go || reduceMotion ? 1 : 0
+        // Kurzer Jubel, sobald der Ring voll ist
+        let cheer: CGFloat = go && !reduceMotion ? 1 : 0
+        let fillAnimation: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.9).delay(0.2)
         ResultFrame(gold: true, onNext: { store.nextFlow() }) {
-            Taler(mood: .cheer, size: 150)
+            ZStack {
+                Circle().stroke(K.bg3, lineWidth: 14)
+                Circle()
+                    .trim(from: 0, to: fill)
+                    .stroke(K.gold, style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(fillAnimation, value: go)
+                ResultBurst(progress: cheer)
+                    .fill(K.gold)
+                    .animation(.easeOut(duration: 0.7).delay(1.05), value: go)
+                Taler(mood: .cheer, size: 112)
+                    .modifier(ResultHop(amount: 16, animatableData: cheer))
+                    .animation(.linear(duration: 0.7).delay(1.0), value: go)
+            }
+            .frame(width: 176, height: 176)
+            .modifier(ResultPulse(amount: 0.08, animatableData: cheer))
+            .animation(.linear(duration: 0.5).delay(1.05), value: go)
+            .accessibilityHidden(true)
             Text("Tagesziel erreicht!")
                 .font(rounded(30))
                 .foregroundColor(K.ink)
@@ -243,39 +506,59 @@ struct GoalScreen: View {
                 .font(.system(size: 17))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
-            VStack(spacing: 8) {
-                Meter(value: fill, color: K.gold, height: 16)
-                HStack(spacing: 6) {
-                    Coin(size: 20)
-                    Text("\(x) / \(g) XP").font(rounded(17)).foregroundColor(K.goldInk)
-                }
+            HStack(spacing: 6) {
+                Coin(size: 20)
+                Text("\(x) / \(g) XP").font(rounded(17)).foregroundColor(K.goldInk)
             }
-            .padding(.top, 10)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(K.goldSoft))
+            .accessibilityElement(children: .combine)
         }
         .onAppear {
             SoundPlayer.shared.play(.goal)
             Haptics.success()
-            withAnimation(.easeOut(duration: 0.8).delay(0.15)) { fill = 1 }
+            go = true
         }
     }
 }
 
+// MARK: Erfolg
+
 struct AchievementScreen: View {
     @EnvironmentObject var store: Store
     let a: Achievement
-    @State private var spin = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var go = false
 
     var body: some View {
+        let on = go || reduceMotion
+        let spin: Double = on ? 0 : 200
+        let scale: CGFloat = on ? 1 : 0.2
+        let burst: CGFloat = go && !reduceMotion ? 1 : 0
+        let pop: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.7, dampingFraction: 0.62)
         ResultFrame(button: "Super", gold: true, onNext: { store.nextFlow() }) {
+            // Abzeichen dreht sich federnd herein, dann huscht ein Glanz darüber
             ZStack {
-                Circle().fill(K.goldSoft)
-                Circle().strokeBorder(K.gold, lineWidth: 6)
-                Image(systemName: sf(a.icon))
-                    .font(.system(size: 64, weight: .bold))
-                    .foregroundColor(K.gold2)
+                ResultBurst(progress: burst)
+                    .fill(K.gold)
+                    .animation(.easeOut(duration: 0.7).delay(0.45), value: go)
+                ZStack {
+                    Circle().fill(K.goldSoft)
+                    Circle().strokeBorder(K.gold, lineWidth: 6)
+                    Image(systemName: sf(a.icon))
+                        .font(.system(size: 64, weight: .bold))
+                        .foregroundColor(K.gold2)
+                    ResultShine(on: go && !reduceMotion)
+                        .animation(.easeInOut(duration: 0.8).delay(0.6), value: go)
+                }
+                .clipShape(Circle())
+                .rotation3DEffect(.degrees(spin), axis: (x: 0, y: 1, z: 0))
+                .scaleEffect(scale)
+                .opacity(on ? 1 : 0)
+                .animation(pop, value: go)
             }
             .frame(width: 150, height: 150)
-            .rotation3DEffect(.degrees(spin ? 0 : 180), axis: (x: 0, y: 1, z: 0))
             .accessibilityHidden(true)
             Text("Neuer Erfolg!")
                 .font(rounded(30))
@@ -289,7 +572,120 @@ struct AchievementScreen: View {
         .onAppear {
             SoundPlayer.shared.play(.combo)
             Haptics.success()
-            withAnimation(.spring(response: 0.8, dampingFraction: 0.6)) { spin = true }
+            go = true
         }
+    }
+}
+
+// MARK: Effekte
+
+/// Hüpfer: zwei kleiner werdende Sprünge, während `animatableData` von 0 auf 1 läuft
+private struct ResultHop: GeometryEffect {
+    var amount: CGFloat
+    var animatableData: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let p: CGFloat = animatableData - animatableData.rounded(.down)
+        let fade: CGFloat = 1 - p
+        let wave: CGFloat = abs(sin(p * .pi * 2))
+        let y: CGFloat = -amount * fade * wave
+        return ProjectionTransform(CGAffineTransform(translationX: 0, y: y))
+    }
+}
+
+/// Flackern einer Flamme: kurzes Strecken und Wiegen um den Fußpunkt
+private struct ResultFlicker: GeometryEffect {
+    var animatableData: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let p: CGFloat = animatableData - animatableData.rounded(.down)
+        let fade: CGFloat = 1 - p
+        let wave: CGFloat = sin(p * .pi * 6)
+        let sway: CGFloat = sin(p * .pi * 4)
+        let sy: CGFloat = 1 + 0.08 * wave * fade
+        let sx: CGFloat = 1 - 0.04 * wave * fade
+        let tilt: CGFloat = 0.06 * sway * fade
+        let ax: CGFloat = size.width / 2
+        let ay: CGFloat = size.height
+        let t = CGAffineTransform(translationX: ax, y: ay).rotated(by: tilt).scaledBy(x: sx, y: sy).translatedBy(x: -ax, y: -ay)
+        return ProjectionTransform(t)
+    }
+}
+
+/// Federndes Pulsieren um die Mitte
+private struct ResultPulse: GeometryEffect {
+    var amount: CGFloat
+    var animatableData: CGFloat
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let p: CGFloat = animatableData - animatableData.rounded(.down)
+        let fade: CGFloat = (1 - p) * (1 - p)
+        let wave: CGFloat = sin(p * .pi * 2.5)
+        let s: CGFloat = 1 + amount * fade * wave
+        let cx: CGFloat = size.width / 2
+        let cy: CGFloat = size.height / 2
+        let t = CGAffineTransform(translationX: cx, y: cy).scaledBy(x: s, y: s).translatedBy(x: -cx, y: -cy)
+        return ProjectionTransform(t)
+    }
+}
+
+/// Funken, die einmal nach außen springen und dabei verschwinden (unsichtbar bei 0 und 1)
+private struct ResultBurst: Shape {
+    var progress: CGFloat
+    private static let dots = 10
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        guard progress > 0, progress < 1 else { return p }
+        let r0: CGFloat = min(rect.width, rect.height) / 2
+        let dist: CGFloat = r0 * (0.9 + 0.45 * progress)
+        let dot: CGFloat = 8 * sin(progress * .pi)
+        for i in 0 ..< Self.dots {
+            let a: CGFloat = CGFloat(i) / CGFloat(Self.dots) * 2 * .pi
+            let x: CGFloat = rect.midX + cos(a) * dist
+            let y: CGFloat = rect.midY + sin(a) * dist
+            p.addEllipse(in: CGRect(x: x - dot / 2, y: y - dot / 2, width: dot, height: dot))
+        }
+        return p
+    }
+}
+
+/// Glanzstreifen, der einmal über das Abzeichen huscht
+private struct ResultShine: View {
+    let on: Bool
+
+    var body: some View {
+        GeometryReader { g in
+            let w: CGFloat = g.size.width
+            let x: CGFloat = on ? w * 1.1 : -w * 0.6
+            LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.75), Color.white.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: w * 0.35, height: w * 1.6)
+                .rotationEffect(.degrees(22))
+                .offset(x: x, y: -w * 0.3)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Ausblendender Bildschirm: sofort nicht mehr antippbar und für VoiceOver (und Tests) weg
+private struct ResultLeaving: ViewModifier {
+    let gone: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .allowsHitTesting(!gone)
+            .accessibilityHidden(gone)
+    }
+}
+
+private extension AnyTransition {
+    static var resultLeaving: AnyTransition {
+        .modifier(active: ResultLeaving(gone: true), identity: ResultLeaving(gone: false))
     }
 }
