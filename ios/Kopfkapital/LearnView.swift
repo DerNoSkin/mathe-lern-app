@@ -9,9 +9,17 @@ enum NodeState { case done, cur, lock }
 
 struct LearnView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheet: PathSheet?
     /// Wird ausgeführt, sobald das Blatt ganz geschlossen ist (sonst kann das Vollbild nicht erscheinen).
     @State private var pending: (() -> Void)?
+    /// Stand, den der Pfad zeigt, solange das Vollbild offen ist. Beim Zurückkehren wird er mit Feder
+    /// durch den aktuellen ersetzt: Ringe füllen sich, Farben wechseln, der neue Knoten ploppt auf.
+    @State private var frozen: AppState?
+    /// Zähler je Knoten – jede Erhöhung lässt den Knoten einmal aufploppen
+    @State private var pops: [Int: Int] = [:]
+    /// Planungsdaten (Klasse: Änderungen lösen kein Neuzeichnen aus)
+    @State private var plan = PathPlan()
 
     enum PathSheet: Identifiable {
         case node(Int), jump(Int)
@@ -24,23 +32,29 @@ struct LearnView: View {
     }
 
     var body: some View {
-        let s = store.state
+        let s = frozen ?? store.state
         let cur = s.currentNode
         let all = cur >= Curriculum.nodes.count
         let curUnit = all ? Curriculum.units.count : Curriculum.nodes[cur].unit
+        let units = PathUnitInfo.all(s, pops: pops)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(Curriculum.units.indices, id: \.self) { i in
-                        UnitSection(i: i, cur: cur, locked: i > curUnit,
-                                    onNode: { sheet = .node($0) },
-                                    onJump: { sheet = .jump(i) },
+                    ForEach(units, id: \.i) { u in
+                        UnitSection(u: u,
+                                    onNode: { k in sheet = .node(k) },
+                                    onJump: { sheet = .jump(u.i) },
                                     onGuide: {
-                                        store.knowOpen = i
+                                        store.knowOpen = u.i
                                         store.tab = .know
                                     })
+                            .equatable()
                     }
-                    if all { Finale().id("finale") }
+                    if all {
+                        Finale()
+                            .id("finale")
+                            .transition(.opacity)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
@@ -50,14 +64,14 @@ struct LearnView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 TopBar(title: all ? "Alles geschafft" : Curriculum.units[curUnit].title)
             }
-            .onAppear {
-                scroll(proxy, animated: false)
-                if let k = store.demoSheet {
-                    store.demoSheet = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sheet = .node(k) }
-                }
+            .onAppear { appear(proxy) }
+            .onChange(of: store.screen) { scr in
+                if scr != nil { freezeIfCovered() } else { scheduleReveal(proxy, delay: 0.45) }
             }
-            .onChange(of: store.scrollToCurrent) { _ in scroll(proxy, animated: true) }
+            .onChange(of: store.scrollToCurrent) { _ in
+                // Während des Vollbilds übernimmt das Zurückkehren (reveal) das Scrollen
+                if store.screen == nil { scheduleReveal(proxy, delay: frozen == nil ? 0.05 : 0.45) }
+            }
         }
         .sheet(item: $sheet, onDismiss: {
             let p = pending
@@ -81,36 +95,155 @@ struct LearnView: View {
         sheet = nil
     }
 
-    private func scroll(_ proxy: ScrollViewProxy, animated: Bool) {
-        let cur = store.state.currentNode
-        let id = cur >= Curriculum.nodes.count ? "finale" : "node-\(cur)"
-        DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.35 : 0.05)) {
-            if animated {
-                withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(id, anchor: .center) }
-            } else {
-                proxy.scrollTo(id, anchor: .center)
+    /// Erstes Erscheinen: ohne Animation zum aktuellen Knoten. Beim Zurückwechseln auf den Tab bleibt die Position.
+    private func appear(_ proxy: ScrollViewProxy) {
+        freezeIfCovered()
+        if !plan.appeared {
+            plan.appeared = true
+            let t = store.state.currentNode
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { scroll(proxy, to: t, animated: false) }
+        }
+        if let k = store.demoSheet {
+            store.demoSheet = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { sheet = .node(k) }
+        }
+    }
+
+    /// Vollbild geht auf: sichtbaren Stand festhalten, damit der neue Fortschritt später sichtbar animiert.
+    private func freezeIfCovered() {
+        if store.screen != nil && frozen == nil { frozen = store.state }
+    }
+
+    /// Mehrere Auslöser (Vollbild zu, scrollToCurrent) laufen zu einem einzigen Zurückkehren zusammen.
+    private func scheduleReveal(_ proxy: ScrollViewProxy, delay: Double) {
+        plan.generation += 1
+        let gen = plan.generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard plan.generation == gen, store.screen == nil else { return }
+            reveal(proxy)
+        }
+    }
+
+    /// Zurück im Pfad: nur wenn sich der aktuelle Knoten geändert hat, weich hinscrollen; danach den neuen Stand zeigen.
+    private func reveal(_ proxy: ScrollViewProxy) {
+        let live = store.state
+        let target = live.currentNode
+        let pop: [Int] = frozen.map { PathUnitInfo.popNodes(old: $0, new: live) } ?? []
+        let move = plan.scrolledTo != target
+        // Das Finale entsteht erst beim Auftauen – dorthin erst danach scrollen
+        let scrollFirst = move && target < Curriculum.nodes.count
+        if scrollFirst { scroll(proxy, to: target, animated: true) }
+        let wait: Double = scrollFirst ? 0.55 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            guard store.screen == nil else { return }
+            thaw(pop)
+            if move && !scrollFirst {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { scroll(proxy, to: target, animated: true) }
             }
+        }
+    }
+
+    /// Festgehaltenen Stand freigeben; neu freie oder gestiegene Knoten ploppen nacheinander auf.
+    private func thaw(_ pop: [Int]) {
+        guard frozen != nil else { return }
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.25)) { frozen = nil }
+            return
+        }
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { frozen = nil }
+        if !pop.isEmpty { Haptics.bump() }
+        for (n, k) in pop.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15 * Double(n)) {
+                withAnimation(.linear(duration: 0.55)) { pops[k, default: 0] += 1 }
+            }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy, to k: Int, animated: Bool) {
+        plan.scrolledTo = k
+        let id = k >= Curriculum.nodes.count ? "finale" : "node-\(k)"
+        if animated && !reduceMotion {
+            withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(id, anchor: .center) }
+        } else {
+            proxy.scrollTo(id, anchor: .center)
         }
     }
 }
 
-private struct UnitSection: View {
-    @EnvironmentObject var store: Store
+/// Planungsdaten des Pfads. Als Klasse in @State: Änderungen zeichnen nichts neu.
+private final class PathPlan {
+    var appeared = false
+    var generation = 0
+    var scrolledTo: Int?
+}
+
+/// Ein Knoten, wie ihn der Pfad zeichnet – nur einfache Werte, damit SwiftUI unveränderte Knoten überspringt.
+private struct PathNodeInfo: Equatable {
+    let k: Int
+    let unit: Int
+    /// Fertigkeit (nil = Tresor)
+    let skill: String?
+    let state: NodeState
+    let lv: Int
+    /// Zähler fürs Aufploppen
+    let pop: Int
+
+    static func level(_ s: AppState, _ n: PathNode) -> Int {
+        n.skillId.map { min(s.skillLv($0), Curriculum.levels) } ?? 0
+    }
+}
+
+/// Eine Einheit des Pfads als einfache Werte.
+private struct PathUnitInfo: Equatable {
     let i: Int
-    let cur: Int
+    let done: Bool
     let locked: Bool
+    let nodes: [PathNodeInfo]
+
+    static func all(_ s: AppState, pops: [Int: Int]) -> [PathUnitInfo] {
+        let cur = s.currentNode
+        let curUnit = cur >= Curriculum.nodes.count ? Curriculum.units.count : Curriculum.nodes[cur].unit
+        var byUnit: [[PathNodeInfo]] = Array(repeating: [], count: Curriculum.units.count)
+        for (k, n) in Curriculum.nodes.enumerated() {
+            let st: NodeState = s.nodeDone(n) ? .done : (k == cur ? .cur : .lock)
+            let info = PathNodeInfo(k: k, unit: n.unit, skill: n.skillId, state: st, lv: PathNodeInfo.level(s, n), pop: pops[k] ?? 0)
+            byUnit[n.unit].append(info)
+        }
+        return Curriculum.units.indices.map { i in
+            PathUnitInfo(i: i, done: byUnit[i].allSatisfy { $0.state == .done }, locked: i > curUnit, nodes: byUnit[i])
+        }
+    }
+
+    /// Knoten, die beim Zurückkehren aufploppen: der gerade fertig gewordene und der neu freie bzw. gestiegene.
+    static func popNodes(old: AppState, new: AppState) -> [Int] {
+        let count = Curriculum.nodes.count
+        let oc = old.currentNode
+        let nc = new.currentNode
+        var out: [Int] = []
+        if oc != nc && oc < count && new.nodeDone(Curriculum.nodes[oc]) { out.append(oc) }
+        if nc < count {
+            let n = Curriculum.nodes[nc]
+            if oc != nc || PathNodeInfo.level(new, n) > PathNodeInfo.level(old, n) { out.append(nc) }
+        }
+        return out
+    }
+}
+
+/// Eine Einheit: Banner, ggf. Einstufungstest, Knoten im Zickzack, Maskottchen.
+/// Nur einfache Werte als Eingabe (Equatable ohne die Aktionen) – unveränderte Einheiten werden übersprungen.
+private struct UnitSection: View, Equatable {
+    let u: PathUnitInfo
     let onNode: (Int) -> Void
     let onJump: () -> Void
     let onGuide: () -> Void
 
+    nonisolated static func == (a: UnitSection, b: UnitSection) -> Bool { a.u == b.u }
+
     var body: some View {
-        let u = Curriculum.units[i]
-        let done = store.state.unitDone(i)
-        let side: CGFloat = i % 2 == 1 ? -1 : 1
-        let ks = Curriculum.nodes.indices.filter { Curriculum.nodes[$0].unit == i }
+        let side: CGFloat = u.i % 2 == 1 ? -1 : 1
         VStack(spacing: 0) {
-            UnitBanner(i: i, done: done, locked: locked, onGuide: onGuide)
-            if locked {
+            UnitBanner(i: u.i, done: u.done, locked: u.locked, onGuide: onGuide)
+            if u.locked {
                 Button(action: onJump) {
                     Label("Einstufungstest: direkt hierher springen", systemImage: "bolt.fill")
                         .font(rounded(15, .semibold))
@@ -121,19 +254,22 @@ private struct UnitSection: View {
                 }
                 .buttonStyle(PressableStyle())
                 .padding(.top, 12)
+                .transition(.opacity)
             }
             ZStack(alignment: side > 0 ? .leading : .trailing) {
                 VStack(spacing: 22) {
-                    ForEach(Array(ks.enumerated()), id: \.element) { j, k in
-                        PathNodeView(k: k, cur: cur, onTap: { onNode(k) })
+                    ForEach(u.nodes.indices, id: \.self) { j in
+                        let n = u.nodes[j]
+                        PathNodeView(n: n, onTap: { onNode(n.k) })
+                            .equatable()
                             .offset(x: OFFS[j % OFFS.count] * side * 46)
-                            .id("node-\(k)")
+                            .id("node-\(n.k)")
                     }
                 }
                 .frame(maxWidth: .infinity)
-                Taler(mood: done ? .cheer : locked ? .think : .happy, size: 104)
-                    .opacity(locked ? 0.45 : 1)
-                    .saturation(locked ? 0.3 : 1)
+                Taler(mood: u.done ? .cheer : u.locked ? .think : .happy, size: 104)
+                    .opacity(u.locked ? 0.45 : 1)
+                    .saturation(u.locked ? 0.3 : 1)
                     .padding(.horizontal, 4)
                     .allowsHitTesting(false)
             }
@@ -141,7 +277,7 @@ private struct UnitSection: View {
             .padding(.bottom, 30)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Einheit \(i + 1): \(u.title)")
+        .accessibilityLabel("Einheit \(u.i + 1): \(Curriculum.units[u.i].title)")
     }
 }
 
@@ -195,32 +331,31 @@ private struct UnitBanner: View {
     }
 }
 
-/// Ein Knoten im Pfad (Münze mit Stufenring)
-private struct PathNodeView: View {
-    @EnvironmentObject var store: Store
-    let k: Int
-    let cur: Int
+/// Ein Knoten im Pfad (Münze mit Stufenring). Equatable ohne die Aktion – unveränderte Knoten werden übersprungen.
+private struct PathNodeView: View, Equatable {
+    let n: PathNodeInfo
     let onTap: () -> Void
-    @State private var bob = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    nonisolated static func == (a: PathNodeView, b: PathNodeView) -> Bool { a.n == b.n }
 
     var body: some View {
-        let n = Curriculum.nodes[k]
-        let s = store.state
-        let done = s.nodeDone(n)
-        let st: NodeState = done ? .done : k == cur ? .cur : .lock
-        let sk: Skill? = n.skillId.map { Curriculum.skill($0) }
-        let lv = sk.map { min(s.skillLv($0.id), Curriculum.levels) } ?? 0
+        let st = n.state
+        let sk: Skill? = n.skill.map { Curriculum.skill($0) }
         let name = sk?.title ?? "Tresor: \(Curriculum.units[n.unit].title)"
-        let status = st == .done ? "geschafft" : st == .lock ? "gesperrt" : sk != nil ? "Stufe \(lv) von \(Curriculum.levels)" : "bereit"
+        let status = st == .done ? "geschafft" : st == .lock ? "gesperrt" : sk != nil ? "Stufe \(n.lv) von \(Curriculum.levels)" : "bereit"
         let face: Color = st == .done ? K.gold : st == .lock ? K.lock : K.unit(n.unit)
         let edge: Color = st == .done ? K.gold2 : st == .lock ? K.lock2 : K.unitEdge(n.unit)
         let fg: Color = st == .done ? K.goldInk : st == .lock ? K.lockInk : .white
-
         ZStack {
+            if st == .cur {
+                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unit(n.unit))
+                    .transition(accentTransition)
+            }
             if sk != nil && st != .lock {
-                LevelRing(lv: done ? Curriculum.levels : lv, color: st == .done ? K.gold : K.unit(n.unit))
+                LevelRing(lv: st == .done ? Curriculum.levels : n.lv, color: st == .done ? K.gold : K.unit(n.unit))
                     .frame(width: 100, height: 100)
-                    .offset(y: 0)
+                    .transition(.opacity)
             }
             Button(action: {
                 Haptics.tap()
@@ -239,49 +374,137 @@ private struct PathNodeView: View {
             }
             .buttonStyle(NodeButtonStyle(face: face, edge: edge, ring: st != .lock))
             .accessibilityLabel("\(name) – \(status)")
-            if st == .cur {
-                Text(lv > 0 ? "Weiter" : "Start")
-                    .font(rounded(15))
-                    .foregroundColor(K.unit(n.unit))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(BubbleShape().fill(K.bg))
-                    .overlay(BubbleShape().stroke(K.line, lineWidth: 2))
-                    .fixedSize()
-                    .offset(y: -78 + (bob ? -5 : 0))
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                    .onAppear {
-                        withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { bob = true }
-                    }
-            }
         }
         .frame(width: 100, height: 100)
+        .modifier(PathPopModifier(count: CGFloat(n.pop), color: st == .done ? K.gold : K.unit(n.unit)))
+    }
+
+    /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom (sonst nur Überblendung)
+    private var accentTransition: AnyTransition {
+        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.5).combined(with: .opacity)
     }
 }
 
-/// Runder 3D-Knopf für die Knoten
+/// Hervorhebung des aktuellen Knotens: sanft atmender Schein und wippende Sprechblase.
+/// Beides hängt an einer einzigen Endlos-Animation. Sie läuft nur, solange der Knoten angezeigt wird,
+/// und steht bei „Bewegung reduzieren“ und im Vorführmodus (Oberflächentests warten sonst auf Leerlauf) still.
+private struct PathCurrentAccent: View {
+    let text: String
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var up = false
+
+    var body: some View {
+        let moving = up && !reduceMotion && Demo.scene == nil
+        ZStack {
+            Circle()
+                .fill(color.opacity(0.16))
+                .frame(width: 118, height: 118)
+                .scaleEffect(moving ? 1.05 : 0.92)
+            Text(text)
+                .font(rounded(15))
+                .foregroundColor(color)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(BubbleShape().fill(K.bg))
+                .overlay(BubbleShape().stroke(K.line, lineWidth: 2))
+                .fixedSize()
+                .offset(y: moving ? -83 : -78)
+        }
+        .animation(breath(moving), value: moving)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        // Erst nach dem ersten Layout starten, damit die Endlos-Animation nicht auf die Position übergreift
+        .onAppear { DispatchQueue.main.async { up = true } }
+        .onDisappear { up = false }
+    }
+
+    private func breath(_ on: Bool) -> Animation {
+        on ? .easeInOut(duration: 1.0).repeatForever(autoreverses: true) : .easeOut(duration: 0.2)
+    }
+}
+
+/// Einmaliges Aufploppen mit Glanzring; jede Erhöhung von `count` spielt es einmal ab.
+/// Die Zeit läuft linear, Überschwingen und Nachwippen stecken in der Kurve.
+private struct PathPopModifier: ViewModifier, Animatable {
+    var count: CGFloat
+    let color: Color
+
+    var animatableData: CGFloat {
+        get { count }
+        set { count = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(scale)
+            .overlay {
+                Circle()
+                    .stroke(color, lineWidth: 4)
+                    .frame(width: 86, height: 86)
+                    .scaleEffect(ringScale)
+                    .opacity(ringOpacity)
+                    .allowsHitTesting(false)
+            }
+    }
+
+    /// Fortschritt der laufenden Animation (in Ruhe 0)
+    private var t: Double {
+        let c = Double(count)
+        return c - c.rounded(.down)
+    }
+
+    private var scale: CGFloat {
+        let rest = 1 - t
+        let wave = sin(t * Double.pi * 2.5) * rest * rest
+        return CGFloat(1 + 0.2 * wave)
+    }
+
+    private var ringScale: CGFloat { CGFloat(1 + 0.55 * t) }
+
+    private var ringOpacity: Double { t > 0.001 ? 0.85 * (1 - t) : 0 }
+}
+
+/// Runder 3D-Knopf für die Knoten: sinkt beim Drücken sofort in seine Kante und federt beim Loslassen zurück.
 private struct NodeButtonStyle: ButtonStyle {
     let face: Color
     let edge: Color
     let ring: Bool
 
     func makeBody(configuration: Configuration) -> some View {
+        PathNodeButtonBody(configuration: configuration, face: face, edge: edge, ring: ring)
+    }
+}
+
+private struct PathNodeButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let face: Color
+    let edge: Color
+    let ring: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         let p = configuration.isPressed
         ZStack {
             Circle().fill(edge).frame(width: 76, height: 76).offset(y: 7)
             configuration.label
                 .background(Circle().fill(face))
                 .overlay(Circle().strokeBorder(Color.white.opacity(ring ? 0.22 : 0), lineWidth: 5))
-                .offset(y: p ? 5 : 0)
+                .offset(y: p ? 6 : 0)
         }
         .frame(width: 76, height: 83, alignment: .top)
         .offset(y: 3.5)
-        .animation(.easeOut(duration: 0.06), value: p)
+        .animation(press(p), value: p)
+    }
+
+    private func press(_ down: Bool) -> Animation {
+        if down { return .easeOut(duration: 0.05) }
+        if reduceMotion { return .easeOut(duration: 0.12) }
+        return .spring(response: 0.3, dampingFraction: 0.52)
     }
 }
 
-/// Ring aus drei Bögen für die Stufen einer Fertigkeit
+/// Ring aus drei Bögen für die Stufen einer Fertigkeit; neue Stufen füllen sich animiert.
 struct LevelRing: View {
     let lv: Int
     let color: Color
@@ -289,17 +512,45 @@ struct LevelRing: View {
 
     var body: some View {
         let n = Curriculum.levels
-        let gap = 0.04
+        let style = StrokeStyle(lineWidth: lineWidth, lineCap: .round)
         ZStack {
-            ForEach(0 ..< n, id: \.self) { k in
-                Circle()
-                    .trim(from: Double(k) / Double(n) + gap / 2, to: Double(k + 1) / Double(n) - gap / 2)
-                    .stroke(k < lv ? color : K.bg3, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
+            LevelArcs(fill: CGFloat(n), count: n).stroke(K.bg3, style: style)
+            LevelArcs(fill: CGFloat(min(max(lv, 0), n)), count: n).stroke(color, style: style)
         }
         .padding(lineWidth / 2)
+        .animation(.easeOut(duration: 0.6), value: lv)
         .accessibilityHidden(true)
+    }
+}
+
+/// Bögen eines Stufenrings bis `fill` (0 … count, auch Bruchteile) – animierbar.
+private struct LevelArcs: Shape {
+    var fill: CGFloat
+    let count: Int
+
+    var animatableData: CGFloat {
+        get { fill }
+        set { fill = newValue }
+    }
+
+    func path(in r: CGRect) -> Path {
+        let n = max(1, count)
+        let gap: CGFloat = 0.04
+        let circle = Circle().path(in: r)
+        var p = Path()
+        for k in 0 ..< n {
+            let part: CGFloat = min(1, max(0, fill - CGFloat(k)))
+            if part < 0.001 { continue }
+            let a0: CGFloat = CGFloat(k) / CGFloat(n) + gap / 2
+            let a1: CGFloat = CGFloat(k + 1) / CGFloat(n) - gap / 2
+            let end: CGFloat = a0 + (a1 - a0) * part
+            p.addPath(circle.trimmedPath(from: a0, to: end))
+        }
+        // Wie Circle().trim(…).rotationEffect(-90°): Start oben, im Uhrzeigersinn
+        let turn = CGAffineTransform(translationX: r.midX, y: r.midY)
+            .rotated(by: -CGFloat.pi / 2)
+            .translatedBy(x: -r.midX, y: -r.midY)
+        return p.applying(turn)
     }
 }
 
