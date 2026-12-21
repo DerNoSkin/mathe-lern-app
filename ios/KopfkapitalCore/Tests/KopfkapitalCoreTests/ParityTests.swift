@@ -166,6 +166,7 @@ final class ParityTests: XCTestCase {
             if !d.isEmpty { failures.append("\(e.skill) Stufe \(e.lv) Seed \(e.seed):\n  " + d.joined(separator: "\n  ")) }
         }
         XCTAssertGreaterThan(checked, 0)
+        print("Parität geprüft für:", Set(fx.raw.map(\.skill).filter { Curriculum.skills[$0] != nil }).sorted().joined(separator: " "), "(\(checked) Rohaufgaben)")
         XCTAssert(failures.isEmpty, "\(failures.count) von \(checked) Rohaufgaben weichen ab:\n" + failures.prefix(15).joined(separator: "\n"))
     }
 
