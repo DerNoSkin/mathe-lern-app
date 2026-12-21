@@ -314,73 +314,46 @@ enum Haptics {
     }
 }
 
-/// Tägliche Erinnerung: Mitteilungen für die nächsten 7 Tage (iOS behält je App höchstens 64 geplante – 7 genügen,
-/// denn bei jedem Öffnen und Speichern wird neu geplant). Heute nur, solange das Tagesziel offen ist; wer heute schon
-/// geübt hat, bekommt den Rest bis zum Ziel genannt statt einer Serien-Warnung.
+/// Trägt die geplanten Erinnerungen (siehe `ReminderPlan`) beim System ein. iOS behält je App höchstens 64 geplante
+/// Mitteilungen – 7 genügen, denn bei jedem Öffnen und Speichern wird neu geplant.
 enum Reminder {
     static let prefix = "kk.reminder."
-    private static let days = 7
     /// Alle Kennungen, auch die älterer Fassungen, damit nie etwas doppelt ansteht
     private static let ids: [String] = (0 ..< 16).map { Reminder.prefix + String($0) }
-
-    private static let titles = ["Zeit fürs Kopfrechnen", "Kurze Runde?", "Kopfkapital"]
-    private static let texts = [
-        "Fünf Minuten Kopfrechnen – dein Kopfkapital wartet.",
-        "Prozente, Zinsen, Devisen: Eine kurze Lektion hält dich fit.",
-        "Taler freut sich auf eine Runde mit dir!",
-        "Ein paar Aufgaben am Tag machen den Unterschied.",
-        "Dreisatz oder Zinsrechnung? Heute ist ein guter Tag zum Üben.",
-        "Bleib im Kopf beweglich – eine Lektion dauert nur ein paar Minuten.",
-        "Kleine Übung, große Wirkung: Rechne heute eine Lektion.",
-        "Dein Tagesziel wartet. Los geht’s!",
-    ]
-
-    static func requestPermission() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
-    }
 
     static func reschedule(_ s: AppState, now: Date = Date()) {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ids)
         // Zugestellte Erinnerungen haben sich erledigt, sobald die App wieder benutzt wird
         center.removeDeliveredNotifications(withIdentifiers: ids)
-        guard s.settings.reminder else { return }
-        let today = Day.str(now)
-        let xp = s.todayXP(today)
-        let goal = max(1, s.settings.goal)
-        let streak = s.streak(today)
-        let cal = Calendar.current
-        for k in 0 ..< days {
-            guard let day = cal.date(byAdding: .day, value: k, to: now) else { continue }
-            var dc = cal.dateComponents([.year, .month, .day], from: day)
-            dc.hour = min(23, max(0, s.settings.reminderHour))
-            dc.minute = min(59, max(0, s.settings.reminderMinute))
-            guard let when = cal.date(from: dc), when > now else { continue }
-            if k == 0 && xp >= goal { continue } // Tagesziel schon erreicht: heute nicht mehr stören
+        for e in ReminderPlan.entries(s, now: now, expires: Installation.expires) {
             let c = UNMutableNotificationContent()
-            if k == 0 && xp > 0 {
-                c.title = "Fast geschafft!"
-                c.body = "Noch \(goal - xp) XP bis zu deinem Tagesziel – eine kurze Lektion genügt."
-            } else if k == 0 && streak > 0 {
-                c.title = streak == 1 ? "Bleib dran!" : "\(streak) Tage in Folge"
-                c.body = streak == 1 ? "Gestern ging’s los – lerne heute weiter, damit deine Serie wächst." : "Halte deine Serie! Ein paar Minuten Kopfrechnen genügen."
-            } else if k == 1 && xp > 0 {
-                c.title = "Deine Serie: \(streak) \(streak == 1 ? "Tag" : "Tage")"
-                c.body = "Mach heute weiter, damit sie wächst!"
-            } else if k == days - 1 {
-                // Kommt nur an, wenn die App fast eine Woche nicht geöffnet wurde
-                c.title = "Lange nicht gesehen"
-                c.body = "Taler vermisst dich! Eine kurze Lektion bringt dich wieder in Schwung."
-            } else {
-                // Text hängt vom Kalendertag ab: wechselt täglich durch alle Texte und bleibt beim Neuplanen gleich
-                let n = Int(when.timeIntervalSince1970 / 86_400)
-                c.title = titles[n % titles.count]
-                c.body = texts[n % texts.count]
-            }
+            c.title = e.title
+            c.body = e.body
             c.sound = .default
             c.threadIdentifier = "kk.reminder"
-            let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: false)
-            center.add(UNNotificationRequest(identifier: prefix + String(k), content: c, trigger: trigger))
+            let when = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: e.when)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
+            center.add(UNNotificationRequest(identifier: prefix + String(e.offset), content: c, trigger: trigger))
         }
     }
+}
+
+/// Laufzeit dieser Installation. Mit der kostenlosen Apple-ID stellt Apple ein Profil für 7 Tage aus; danach startet
+/// die App erst wieder, wenn sie vom Mac neu aufgespielt wurde.
+enum Installation {
+    /// Ablaufdatum aus dem eingebetteten Signierprofil (nil im Simulator)
+    static let expires: Date? = {
+        // Vorführmodus: so sieht die letzte Nacht vor dem Ablauf aus
+        if Demo.scene == "expiry" { return Date().addingTimeInterval(20 * 3600) }
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return InstallationTerm.expiration(inProfile: data)
+    }()
+
+    /// Hinweis fürs Profil (nil bei langer oder unbekannter Laufzeit)
+    static var info: InstallationTerm.Info? { InstallationTerm.info(expires: expires) }
+
+    /// Version der App, z. B. „1.1“
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
 }

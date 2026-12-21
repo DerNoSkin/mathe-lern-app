@@ -14,8 +14,8 @@
 #           DEVICE="iPhone von …"  bestimmtes iPhone, wenn mehrere verbunden sind
 #           CONFIG=Debug           Debug statt Release bauen
 #
-# Mit der kostenlosen Apple-ID läuft die App 7 Tage. Danach das Skript einfach erneut starten –
-# der Lernfortschritt bleibt erhalten.
+# Mit der kostenlosen Apple-ID läuft die App 7 Tage. Danach (oder schon vorher) das Skript einfach erneut starten –
+# der Lernfortschritt bleibt erhalten. Bis wann die App läuft, steht am Ende der Ausgabe und in der App im Profil.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -43,9 +43,54 @@ XCODE_VERSION=$(xcodebuild -version 2>/dev/null | head -1 || true)
     "(oder im Terminal: sudo xcodebuild -license accept)."
 XCODE_MAJOR=$(echo "$XCODE_VERSION" | awk '{split($2, v, "."); print v[1]}')
 [ "${XCODE_MAJOR:-0}" -ge 15 ] || fail "$XCODE_VERSION ist zu alt – nötig ist Xcode 15 oder neuer."
-TMP=$(mktemp -d -t kopfkapital)
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/kopfkapital.XXXXXX")
 PY="xcrun python3"
 $PY -c 'import json, plistlib' 2>/dev/null || PY="python3"
+
+# Signierprofil lesen: Ablauf (Sekunden seit 1970) und App-Kennung, getrennt durch ein Leerzeichen
+profile_info() {
+    $PY - "$1" 2>/dev/null <<'PY' || true
+import plistlib, sys
+from datetime import timezone
+raw = open(sys.argv[1], "rb").read()
+a, b = raw.find(b"<plist"), raw.find(b"</plist>")
+if 0 <= a < b:
+    d = plistlib.loads(raw[a:b + 8])
+    end = d["ExpirationDate"].replace(tzinfo=timezone.utc)
+    print(int(end.timestamp()), (d.get("Entitlements") or {}).get("application-identifier", ""))
+PY
+}
+
+# Ein noch gültiges Profil verwendet Xcode einfach weiter – auch wenn es morgen abläuft. Läuft das Profil dieser App
+# in weniger als 6 Tagen ab, kommt es deshalb vor dem Bauen beiseite, damit Xcode bei Apple ein neues holt.
+set_profiles_aside() {
+    local f end app n=0 now
+    now=$(date +%s)
+    mkdir -p "$TMP/profile"
+    for f in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision \
+             "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision; do
+        [ -f "$f" ] || continue
+        read -r end app <<<"$(profile_info "$f")" || true
+        case "${app:-}" in *".$BUNDLE_ID") ;; *) continue ;; esac
+        [ $((end - now)) -lt $((6 * 86400)) ] || continue
+        n=$((n + 1))
+        printf '%s\n' "$f" >"$TMP/profile/$n.path"
+        mv "$f" "$TMP/profile/$n.profile"
+    done
+}
+
+# Beiseitegelegte Profile zurücklegen; meldet Erfolg, wenn es welche gab
+restore_profiles() {
+    local p back=1
+    for p in "$TMP"/profile/*.path; do
+        [ -f "$p" ] || continue
+        if [ -f "${p%.path}.profile" ] && mv "${p%.path}.profile" "$(cat "$p")"; then back=0; fi
+        rm -f "$p"
+    done
+    return $back
+}
+# Auch bei Abbruch (Strg-C) oder Fehler geht kein Profil verloren
+trap 'restore_profiles || true' EXIT
 
 # --- 1. iPhone finden ------------------------------------------------------------------------------
 step "1/4  Suche das iPhone …"
@@ -119,15 +164,23 @@ echo "     Team $TEAM"
 
 # --- 3. Bauen und signieren --------------------------------------------------------------------------
 step "3/4  Baue Kopfkapital ($CONFIG) – beim ersten Mal dauert das ein paar Minuten …"
-set +e
-xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration "$CONFIG" \
-    -destination "id=$UDID" -derivedDataPath build/device \
-    -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
-    DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" CODE_SIGN_STYLE=Automatic \
-    build >"$TMP/build.log" 2>&1
-CODE=$?
-set -e
-if [ $CODE -ne 0 ] || ! grep -q "BUILD SUCCEEDED" "$TMP/build.log"; then
+build() {
+    xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration "$CONFIG" \
+        -destination "id=$UDID" -derivedDataPath build/device \
+        -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+        DEVELOPMENT_TEAM="$TEAM" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" CODE_SIGN_STYLE=Automatic \
+        build >"$TMP/build.log" 2>&1 && grep -q "BUILD SUCCEEDED" "$TMP/build.log"
+}
+set_profiles_aside
+BUILT=yes
+if ! build; then
+    BUILT=no
+    if restore_profiles; then
+        echo "     Das hat nicht geklappt – ich versuche es noch einmal mit dem bisherigen Signierprofil …"
+        if build; then BUILT=yes; fi
+    fi
+fi
+if [ $BUILT = no ]; then
     grep -E "error:" "$TMP/build.log" | sort -u | head -15 >&2 || true
     if grep -qiE "cannot be registered to your development team|Failed Registering Bundle Identifier" "$TMP/build.log"; then
         fail "Apple hat die Bundle-ID $BUNDLE_ID abgelehnt (schon vergeben)." \
@@ -146,7 +199,8 @@ if [ $CODE -ne 0 ] || ! grep -q "BUILD SUCCEEDED" "$TMP/build.log"; then
     fi
     if grep -qiE "Unable to find a destination|is not installed|not supported by this version|Developer Disk Image|device support" "$TMP/build.log"; then
         fail "Xcode kann für die iOS-Version deines iPhones nicht bauen." \
-            "Xcode im Mac App Store aktualisieren bzw. unter Xcode → Einstellungen → Components die iOS-Plattform laden." \
+            "Xcode im Mac App Store aktualisieren bzw. unter Xcode → Einstellungen → Components die iOS-Plattform laden" \
+            "(oder im Terminal: xcodebuild -downloadPlatform iOS)." \
             "Danach Xcode einmal öffnen, das iPhone verbunden lassen und warten, bis „Preparing …“ fertig ist."
     fi
     if grep -qiE "No profiles for|requires a provisioning profile|Provisioning profile .* doesn't" "$TMP/build.log"; then
@@ -158,6 +212,12 @@ if [ $CODE -ne 0 ] || ! grep -q "BUILD SUCCEEDED" "$TMP/build.log"; then
 fi
 APP="build/device/Build/Products/$CONFIG-iphoneos/Kopfkapital.app"
 [ -d "$APP" ] || fail "Die fertige App wurde nicht gefunden ($APP)."
+rm -rf "$TMP/profile" # Das neue Profil gilt – die beiseitegelegten braucht es nicht mehr
+read -r END _ <<<"$(profile_info "$APP/embedded.mobileprovision")" || true
+UNTIL=""
+if [ -n "${END:-}" ]; then
+    UNTIL=$($PY -c 'import sys, time; print(time.strftime("%d.%m.%Y um %H:%M Uhr", time.localtime(int(sys.argv[1]))))' "$END" || true)
+fi
 
 # --- 4. Installieren und starten ---------------------------------------------------------------------
 step "4/4  Installiere auf „$DEV_NAME“ …"
@@ -171,5 +231,9 @@ else
     echo "  Einstellungen → Allgemein → VPN & Geräteverwaltung → deine Apple-ID → „Vertrauen“"
     echo "Danach Kopfkapital über das Symbol auf dem Home-Bildschirm starten."
 fi
-echo "Hinweis: Mit der kostenlosen Apple-ID läuft die App 7 Tage. Dann dieses Skript erneut starten –"
+if [ -n "$UNTIL" ]; then
+    echo "Die App läuft bis $UNTIL. Vorher oder danach dieses Skript erneut starten –"
+else
+    echo "Hinweis: Mit der kostenlosen Apple-ID läuft die App 7 Tage. Dann dieses Skript erneut starten –"
+fi
 echo "der Lernfortschritt bleibt erhalten."

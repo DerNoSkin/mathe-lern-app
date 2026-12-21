@@ -128,4 +128,61 @@ final class RobustnessTests: XCTestCase {
             XCTAssertEqual(singular(same), same)
         }
     }
+
+    /// Ein einzelner beschädigter Eintrag im Sicherungscode verwarf den ganzen Fortschritt der Fertigkeiten bzw. alle Tage.
+    func testOneDamagedEntryDoesNotDropTheOthers() throws {
+        let json = #"{"v":1,"createdAt":"kaputt","skills":{"add":{"lv":2,"c":9,"t":8},"sub":"kaputt","mul":{"lv":1,"c":-4,"t":-1}},"reviews":{"u1":"2026-01-02","u2":7},"days":{"2026-01-03":{"xp":20,"n":2},"2026-01-02":{"xp":-5,"n":1},"2026-01-04":[],"gestern":{"xp":99}},"ach":{"first":"2026-01-02","xp500":null},"perfect":-3}"#
+        let s = try AppState.importCode(code(json))
+        XCTAssertEqual(s.skills.keys.sorted(), ["add", "mul"])
+        XCTAssertEqual(s.skillLv("add"), 2)
+        XCTAssertEqual(s.skills["add"]?.currentAcc, 1, "nie mehr als 100 %")
+        XCTAssertEqual(s.skills["mul"]?.t, 0)
+        XCTAssertEqual(s.reviews, ["u1": "2026-01-02"])
+        XCTAssertEqual(s.days.keys.sorted(), ["2026-01-02", "2026-01-03"])
+        XCTAssertEqual(s.totalXP, 20)
+        XCTAssertEqual(s.ach, ["first": "2026-01-02"])
+        XCTAssertEqual(s.perfect, 0)
+        XCTAssertEqual(s.createdAt, "2026-01-02", "unlesbares Startdatum: der erste Lerntag")
+    }
+
+    /// Tagesziel 0 oder negativ: Der Ring wäre immer voll und „Tagesziel erreicht“ käme nie.
+    func testInvalidGoalFallsBackToDefault() throws {
+        for (g, want) in [("0", 20), ("-10", 20), ("100000", 20), ("30", 30), ("\"50\"", 50)] {
+            XCTAssertEqual(try AppState.importCode(code(#"{"v":1,"settings":{"goal":\#(g)}}"#)).settings.goal, want, g)
+        }
+    }
+
+    /// Training richtet sich nach den letzten Antworten: Wer eine Schwäche aufgeholt hat, übt bald anderes.
+    func testTrainingFollowsRecentAnswers() {
+        var s = AppState(today: "2026-03-01")
+        s.setSkillLevel("add", 3)
+        for _ in 0 ..< 20 { s.recordAnswer("add", false, ms: 9000, today: "2026-03-02") }
+        let weak = LessonSession.trainPool(s, today: "2026-03-02")[0].w
+        XCTAssertEqual(weak, 4, accuracy: 1e-9)
+        for _ in 0 ..< 10 { s.recordAnswer("add", true, ms: 4000, today: "2026-03-02") }
+        XCTAssertEqual(LessonSession.trainPool(s, today: "2026-03-02")[0].w, 1, accuracy: 1e-9)
+    }
+
+    /// Schnelle Datumsrechnung: Tag für Tag dasselbe Ergebnis wie der Kalender (1900–2150, auch Schaltjahre).
+    func testDayNumbersMatchTheCalendar() {
+        let cal = Day.calendar
+        var date = Day.parse("1900-01-01")
+        let first = Day.number("1900-01-01")!
+        XCTAssertEqual(Day.number("1970-01-01"), 0)
+        for k in 0 ..< 91_676 {
+            let c = cal.dateComponents([.year, .month, .day, .weekday], from: date)
+            let two = { (v: Int) in v < 10 ? "0\(v)" : "\(v)" }
+            let s = "\(c.year!)-\(two(c.month!))-\(two(c.day!))"
+            guard Day.number(s) == first + k, Day.string(first + k) == s, Day.weekday(s) == c.weekday! - 1 else {
+                return XCTFail("Abweichung am \(s): \(Day.number(s) ?? -1), \(Day.string(first + k))")
+            }
+            date = cal.date(byAdding: .day, value: 1, to: date)!
+        }
+        XCTAssertEqual(Day.str(date), "2151-01-01")
+        for bad in ["", "2026-1-05", "2026-13-01", "2026-02-29", "2026-04-31", "2026-00-10", "abcd-ef-gh", "2026/01/05", "2026-01-05 "] {
+            XCTAssertNil(Day.number(bad), bad)
+        }
+        XCTAssertEqual(Day.add("2028-02-28", 1), "2028-02-29")
+        XCTAssertEqual(Day.add("2027-01-01", -1), "2026-12-31")
+    }
 }

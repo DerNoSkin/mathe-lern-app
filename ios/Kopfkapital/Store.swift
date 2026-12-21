@@ -11,6 +11,13 @@ enum Screen: Equatable {
 
 enum Tab: Hashable { case learn, train, know, stats, profile }
 
+/// Kurzer Hinweis am unteren Rand
+struct Toast: Equatable {
+    let text: String
+    /// Warnung statt Bestätigung (anderes Symbol)
+    var warning = false
+}
+
 /// Bildschirme nach einer Lektion
 enum FlowItem {
     case result(LessonSession.Result)
@@ -47,7 +54,7 @@ final class Store: ObservableObject {
     /// Vorführmodus: Blatt eines Knotens im Lernpfad öffnen
     @Published var demoSheet: Int?
     /// Kurzer Hinweis unten (z. B. „Sicherungscode kopiert“)
-    @Published var toast: String?
+    @Published var toast: Toast?
     private var toastTask: DispatchWorkItem?
     /// Lernkarte: Was passiert nach „Los geht’s“
     private var afterCard: (() -> Void)?
@@ -201,14 +208,15 @@ final class Store: ObservableObject {
         }
     }
 
-    func showToast(_ text: String) {
+    func showToast(_ text: String, warning: Bool = false) {
         toastTask?.cancel()
-        withAnimation(Motion.snappy) { toast = text }
+        withAnimation(Motion.snappy) { toast = Toast(text: text, warning: warning) }
         let t = DispatchWorkItem { [weak self] in
             withAnimation(Motion.smooth) { self?.toast = nil }
         }
         toastTask = t
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: t)
+        // Eine Warnung bleibt etwas länger stehen
+        DispatchQueue.main.asyncAfter(deadline: .now() + (warning ? 4 : 2.4), execute: t)
     }
 
     // MARK: Einstellungen & Sicherung

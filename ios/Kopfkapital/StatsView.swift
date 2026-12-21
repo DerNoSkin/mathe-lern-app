@@ -397,7 +397,7 @@ private struct StatsTimeChart: View, Equatable {
                     ForEach(points) { p in
                         BarMark(x: .value("Zeitraum", p.id), y: .value("Minuten", grown ? Double(p.stats.ms) / 60000 : 0),
                                 width: .ratio(ratio))
-                            .foregroundStyle(color(p))
+                            .foregroundStyle(color(p, picked?.id))
                             .cornerRadius(corner)
                             .accessibilityLabel(p.detail)
                             .accessibilityValue(duration(p.stats.ms))
@@ -427,8 +427,10 @@ private struct StatsTimeChart: View, Equatable {
         .onAppear { grow() }
     }
 
-    private func color(_ p: StatPoint) -> Color {
-        if let s = sel.id { return p.id == s ? K.pri : K.pri.opacity(0.3) }
+    /// Gewählter Balken kräftig, die anderen blass; ohne Auswahl ist der laufende Abschnitt kräftig.
+    /// (Die Auswahl zählt nur, wenn es sie im aktuellen Zeitraum gibt – sonst wären nach dem Umschalten alle blass.)
+    private func color(_ p: StatPoint, _ picked: String?) -> Color {
+        if let picked { return p.id == picked ? K.pri : K.pri.opacity(0.3) }
         return p.current ? K.pri : K.pri.opacity(0.45)
     }
 

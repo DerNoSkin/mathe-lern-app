@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Aktuelles Xcode: So sieht die App auch aus, wenn sie auf einem Mac mit neuem Xcode gebaut wird
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -26,19 +27,38 @@ jobs:
 
       - name: Xcode und Simulatoren
         run: |
-          xcodebuild -version
-          pick() {
-            xcrun simctl list devices available -j | python3 -c "
-          import json, sys, re
-          devs = [x for k, v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v]
-          m = [x for x in devs if re.fullmatch(sys.argv[1], x['name'])]
-          print(m[-1]['udid'] if m else '')" "$1"
-          }
-          BIG=$(pick 'iPhone 16'); [ -z "$BIG" ] && BIG=$(pick 'iPhone 1[5-7]( Pro)?')
-          SMALL=$(pick 'iPhone SE.*')
-          echo "Simulatoren: $BIG / $SMALL"
-          echo "SIM_BIG=$BIG" >> "$GITHUB_ENV"
-          echo "SIM_SMALL=$SMALL" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          def sim(*a):
+              return subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True)
+
+          info = json.loads(sim("list", "-j").stdout)
+          runtimes = [r for r in info["runtimes"] if r.get("isAvailable") and ".SimRuntime.iOS-" in r["identifier"]]
+          rt = max(runtimes, key=lambda r: [int(x) for x in r["version"].split(".")])
+          devs = [d for d in info["devices"].get(rt["identifier"], []) if d.get("isAvailable")]
+
+          def pick(*names):
+              for n in names:
+                  for d in devs:
+                      if re.fullmatch(n, d["name"]):
+                          return d["udid"], d["name"]
+              # Nicht vorhanden: anlegen, falls diese iOS-Version das Gerät kennt
+              for n in names:
+                  for t in rt.get("supportedDeviceTypes", []):
+                      if re.fullmatch(n, t["name"]):
+                          r = sim("create", t["name"], t["identifier"], rt["identifier"])
+                          if r.returncode == 0:
+                              return r.stdout.strip(), t["name"]
+              return "", "–"
+
+          big = pick("iPhone 17", "iPhone 18", "iPhone 16", r"iPhone 1\d( Pro)?")
+          small = pick(r"iPhone SE \(3rd generation\)", "iPhone SE.*", "iPhone 13 mini", "iPhone 12 mini")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"SIM_BIG={big[0]}\nSIM_SMALL={small[0]}\n")
+          xcode = subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True).stdout.replace("\n", " ").strip()
+          print(f"::notice title=Umgebung::{xcode}; iOS {rt['version']}; {big[1]}; {small[1]}")
+          PY
 
       - name: Kern testen (swift test)
         working-directory: ios/KopfkapitalCore
@@ -69,6 +89,41 @@ jobs:
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
+
+      # Das Installationsskript mit dem Bash und den Werkzeugen eines echten Macs: einmal ohne iPhone und einmal
+      # mit einem vorgetäuschten iPhone samt fast abgelaufenem Signierprofil. Das Bauen muss dann am Gerät
+      # scheitern, und das beiseitegelegte Profil muss danach wieder an seinem Platz liegen.
+      - name: Installationsskript prüfen
+        working-directory: ios
+        run: |
+          set +e
+          ./install-iphone.sh > ohne.log 2>&1
+          cat ohne.log
+          grep -q "Kein iPhone gefunden" ohne.log || { echo "::error title=Installationsskript::Ohne iPhone: $(tail -4 ohne.log | tr '\n' ' ')"; exit 1; }
+          mkdir -p shim
+          cat > shim/xcrun <<'SH'
+          #!/bin/bash
+          if [ "$1 $2 $3" = "devicectl list devices" ]; then
+            echo '{"result":{"devices":[{"identifier":"DEV-1","hardwareProperties":{"platform":"iOS","udid":"00000000-0000000000000000"},"deviceProperties":{"name":"Test-iPhone","developerModeStatus":"enabled"},"connectionProperties":{"transportType":"wired","pairingState":"paired"}}]}}' > "$5"
+            exit 0
+          fi
+          exec /usr/bin/xcrun "$@"
+          SH
+          chmod +x shim/xcrun
+          DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$DIR"
+          python3 -c '
+          import datetime, plistlib, sys
+          end = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None, microsecond=0) + datetime.timedelta(hours=20)
+          d = {"ExpirationDate": end, "Entitlements": {"application-identifier": "TEAM000000.de.kopfkapital.app.k7q2"}}
+          open(sys.argv[1], "wb").write(b"0\x82" + plistlib.dumps(d) + b"\xa0\x00")' "$DIR/test.mobileprovision"
+          PATH="$PWD/shim:$PATH" TEAM_ID=TEAM000000 ./install-iphone.sh > mit.log 2>&1
+          code=$?
+          cat mit.log
+          grep -q "noch einmal mit dem bisherigen Signierprofil" mit.log && [ $code -ne 0 ] && [ -f "$DIR/test.mobileprovision" ] \
+            || { echo "::error title=Installationsskript::Mit Test-iPhone: Code $code, $(tail -6 mit.log | tr '\n' ' ')"; exit 1; }
+          echo "::notice title=Installationsskript::$(tail -5 mit.log | tr '\n' ' ')"
+          rm -rf "$DIR/test.mobileprovision" shim ohne.log mit.log build/device
 
       - name: Oberflächentests im Simulator
         working-directory: ios
@@ -110,10 +165,10 @@ jobs:
               xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
             done
           }
-          shoot "$SIM_BIG" "" onboarding path sheet intro lesson feedback choice result streak goal ach blitz card train know profile stats stats-charts stats-progress stats-skills stats-more stats-records
+          shoot "$SIM_BIG" "" onboarding path sheet intro lesson feedback feedback-long choice result streak goal ach blitz card train know profile expiry stats stats-charts stats-progress stats-skills stats-more stats-records
           xcrun simctl ui "$SIM_BIG" appearance dark
-          shoot "$SIM_BIG" dark- path sheet lesson feedback result card profile stats stats-more
-          if [ -n "$SIM_SMALL" ]; then shoot "$SIM_SMALL" se- onboarding path lesson feedback choice result stats; fi
+          shoot "$SIM_BIG" dark- path sheet lesson feedback result card train profile stats stats-more
+          if [ -n "$SIM_SMALL" ]; then shoot "$SIM_SMALL" se- onboarding path lesson feedback feedback-long choice result stats; fi
           rm -rf screenshots && mkdir screenshots
           for f in shots/*.png; do
             sips -s format jpeg -s formatOptions 78 -Z 1100 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null
@@ -127,3 +182,26 @@ jobs:
             git push -q origin "HEAD:$GITHUB_REF_NAME"
             echo "::notice title=Bildschirmfotos::$(ls screenshots | tr '\n' ' ')"
           fi
+
+  # Zusätzlich mit einem älteren Xcode bauen (falls auf dem Mac kein neues läuft) –
+  # nur auf Wunsch: [alt] in der Commit-Nachricht oder manueller Start.
+  aelter:
+    if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[alt]') }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mit älterem Xcode bauen
+        working-directory: ios
+        run: |
+          set +e
+          xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build-device \
+            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1
+          code=$?
+          tail -5 build.log
+          enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
+          msgs=$(grep -E ": (error|warning): " build.log | grep -v "/build-device/" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -60)
+          if [ -n "$msgs" ]; then echo "::warning title=Älteres Xcode::$(printf '%s\n' "$msgs" | enc)"; fi
+          echo "::notice title=Älteres Xcode::$(xcodebuild -version | tr '\n' ' ') – Code $code"
+          exit $code

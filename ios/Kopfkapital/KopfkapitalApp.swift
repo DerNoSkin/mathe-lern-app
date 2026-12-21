@@ -8,6 +8,8 @@ struct KopfkapitalApp: App {
     @Environment(\.scenePhase) private var phase
     /// Tag der letzten Aktivierung – nur an einem neuen Tag muss alles neu gezeichnet werden
     @State private var day = Day.str()
+    /// Auf den nahen Ablauf der Installation wird je Start einmal hingewiesen
+    @State private var warned = false
 
     var body: some Scene {
         WindowGroup {
@@ -22,10 +24,21 @@ struct KopfkapitalApp: App {
                             store.objectWillChange.send()
                         }
                         store.applySettings()
+                        warnBeforeExpiry()
                     } else if p == .background {
                         store.save()
                     }
                 }
+        }
+    }
+
+    /// Kostenlose Apple-ID: Läuft die Installation heute oder morgen ab, kurz darauf hinweisen (Näheres steht im Profil)
+    private func warnBeforeExpiry() {
+        guard !warned, let i = Installation.info, i.urgent else { return }
+        warned = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            guard store.screen == nil else { return }
+            store.showToast("Die App läuft \(i.days == 0 ? "heute" : "morgen") ab – siehe Profil", warning: true)
         }
     }
 }
@@ -290,8 +303,9 @@ struct ToastView: View {
     var body: some View {
         if let t = store.toast {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill").foregroundColor(K.ok)
-                Text(t).font(rounded(15, .semibold)).foregroundColor(.white)
+                Image(systemName: t.warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                    .foregroundColor(t.warning ? K.gold : K.ok)
+                Text(t.text).font(rounded(15, .semibold)).foregroundColor(.white)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
@@ -300,7 +314,7 @@ struct ToastView: View {
             .transition(toastTransition)
             .accessibilityAddTraits(.updatesFrequently)
             .onAppear {
-                if inCover == (store.screen != nil) { UIAccessibility.post(notification: .announcement, argument: t) }
+                if inCover == (store.screen != nil) { UIAccessibility.post(notification: .announcement, argument: t.text) }
             }
         }
     }

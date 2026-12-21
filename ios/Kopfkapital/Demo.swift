@@ -24,6 +24,9 @@ enum Demo {
         }
     }
 
+    /// Abschnitt des Profils, zu dem die Szene springt
+    static var profileAnchor: String? { scene == "expiry" ? "installation" : nil }
+
     /// Lernstand: Einheit 1 fertig, Einheit 2 halb, eine Woche Lernserie, davor fünf Wochen mit Lücken
     /// (anfangs langsamer und unsicherer, zuletzt schneller und sicherer – für die Statistik)
     static func state() -> AppState {
@@ -79,12 +82,12 @@ enum Demo {
         case "know":
             store.tab = .know
             store.knowOpen = 6
-        case "profile": store.tab = .profile
+        case "profile", "expiry": store.tab = .profile
         case "stats", "stats-charts", "stats-progress", "stats-skills", "stats-more", "stats-records": store.tab = .stats
         case "card": store.showCard("zj")
         case "intro": store.startSkill(u1[2])
         case "sheet": store.demoSheet = store.state.currentNode
-        case "lesson", "feedback", "choice", "result", "streak", "goal", "ach":
+        case "lesson", "feedback", "feedback-long", "choice", "result", "streak", "goal", "ach":
             var qs: [Question] = []
             if scene == "choice" {
                 for _ in 0 ..< 300 {
@@ -92,12 +95,19 @@ enum Demo {
                     if q.type == .choice { qs = [q]; break }
                 }
             }
+            if scene == "feedback-long" {
+                // Längster Lösungsweg der App: Zinseszins über drei Jahre
+                for _ in 0 ..< 300 {
+                    let q = Engine.makeQuestion("zz", 3, forceInput: true)
+                    if q.steps.count >= 4 { qs = [q]; break }
+                }
+            }
             if qs.isEmpty { qs = (0 ..< 8).map { _ in Engine.makeQuestion(u1[1], 2, forceInput: true) } }
             var l = LessonSession(kind: .skill, questions: qs, skill: u1[1], lv: 2, unit: 1)
             switch scene {
             case "lesson":
                 answer(&l, right: true, submit: false)
-            case "feedback":
+            case "feedback", "feedback-long":
                 answer(&l, right: false, submit: true)
             case "result", "streak", "goal", "ach":
                 if scene == "streak" { store.state.days[Day.str()] = nil }

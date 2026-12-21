@@ -309,7 +309,7 @@ private struct ResultConfettiBit {
 private enum ResultConfettiPainter {
     static let duration: Double = 2.0
     private static let colors: [Color] = ["#f5b400", "#1f5cff", "#0e9f6e", "#e5484d", "#ff7a1a", "#8b5cf6", "#38bdf8"].map { Color(hex: $0) }
-    /// 56 Teilchen, immer gleich verteilt (fester Startwert)
+    /// 40 Teilchen, immer gleich verteilt (fester Startwert)
     private static let bits: [ResultConfettiBit] = makeBits(40)
 
     static func draw(_ gc: inout GraphicsContext, size: CGSize, t: Double) {

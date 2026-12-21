@@ -41,19 +41,20 @@ struct TrainView: View {
                     TrainCard(icon: "bolt.fill", title: "Blitzrunde", text: "60 Sekunden – so viele Aufgaben wie möglich.",
                               tag: s.blitzBest > 0 ? "Rekord \(s.blitzBest)" : "Neu", color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00")) { start { store.startBlitz() } }
                         .modifier(TrainAppear(shown: appeared, index: 1, reduceMotion: reduceMotion))
-                    let weak = weakSkills(s, started)
+                    // Dieselben Themen wie unter „Schwächen“ in der Statistik (nach den letzten Antworten)
+                    let weak = s.weaknesses(3)
                     if !weak.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Hier lohnt sich Übung", systemImage: "exclamationmark.triangle.fill")
                                 .font(rounded(17))
                                 .foregroundColor(K.badInk)
-                            ForEach(weak, id: \.self) { SkillRow(id: $0) }
+                            ForEach(weak) { SkillRow(id: $0.id) }
                         }
                         .padding(14)
                         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(K.badSoft))
                         .modifier(TrainAppear(shown: appeared, index: 2, reduceMotion: reduceMotion))
                     }
-                    SectionTitle(text: "Gezielt üben", trailing: "Trefferquote")
+                    SectionTitle(text: "Gezielt üben", trailing: "zuletzt richtig")
                     ForEach(Curriculum.units.indices, id: \.self) { i in
                         let ids = Curriculum.units[i].skills.map(\.id).filter { startedSet.contains($0) }
                         if !ids.isEmpty {
@@ -82,14 +83,6 @@ struct TrainView: View {
     private func start(_ f: () -> Void) {
         guard store.screen == nil else { return }
         f()
-    }
-
-    private func weakSkills(_ s: AppState, _ started: [String]) -> [String] {
-        func rate(_ id: String) -> Double {
-            let k = s.skills[id] ?? SkillProgress()
-            return k.t > 0 ? Double(k.c) / Double(k.t) : 1
-        }
-        return Array(started.filter { (s.skills[$0]?.t ?? 0) >= 5 && rate($0) < 0.8 }.sorted { rate($0) < rate($1) }.prefix(3))
     }
 }
 
@@ -186,15 +179,15 @@ private struct TrainPressBody: View {
     }
 }
 
-/// Zeile einer Fertigkeit mit Trefferquote (zum Üben antippen)
+/// Zeile einer Fertigkeit mit aktueller Trefferquote (zum Üben antippen)
 struct SkillRow: View {
     @EnvironmentObject var store: Store
     let id: String
 
     var body: some View {
-        let k = store.state.skills[id] ?? SkillProgress()
+        let acc: Int? = store.state.skills[id]?.currentAcc.map { Int(jsRound($0 * 100)) }
         // Inhalt mit einfachen Werten: wird bei fremden Änderungen am Store übersprungen
-        TrainSkillRowBody(id: id, c: k.c, t: k.t, action: {
+        TrainSkillRowBody(id: id, acc: acc, action: {
             guard store.screen == nil else { return }
             store.practice(id)
         })
@@ -204,21 +197,20 @@ struct SkillRow: View {
 
 private struct TrainSkillRowBody: View, Equatable {
     let id: String
-    let c: Int
-    let t: Int
+    /// Trefferquote der letzten Antworten in Prozent (nil: noch keine Antwort)
+    let acc: Int?
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Balken füllt sich beim ersten Erscheinen
     @State private var filled = false
 
     nonisolated static func == (a: TrainSkillRowBody, b: TrainSkillRowBody) -> Bool {
-        a.id == b.id && a.c == b.c && a.t == b.t
+        a.id == b.id && a.acc == b.acc
     }
 
     var body: some View {
         let sk = Curriculum.skill(id)
         let uc = K.unit(sk.unit)
-        let acc: Int? = t > 0 ? Int(jsRound(100 * Double(c) / Double(t))) : nil
         let accText: String = acc.map { "\($0)\u{00A0}%" } ?? "–"
         let rate: Double = filled ? Double(acc ?? 0) / 100 : 0
         Button(action: action) {
@@ -239,7 +231,7 @@ private struct TrainSkillRowBody: View, Equatable {
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel("\(sk.title), Trefferquote \(acc.map { "\($0) Prozent" } ?? "noch keine")")
+        .accessibilityLabel("\(sk.title), \(acc.map { "zuletzt \($0) Prozent richtig" } ?? "noch keine Antworten")")
         .accessibilityHint("Zum Üben antippen")
         .onAppear { fill() }
     }

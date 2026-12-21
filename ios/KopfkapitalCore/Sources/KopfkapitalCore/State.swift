@@ -18,6 +18,18 @@ private func int<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ k: K, _ def: In
     return Int(d.rounded())
 }
 
+/// Wert, der auch unlesbar sein darf
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from d: Decoder) throws { value = try? T(from: d) }
+}
+
+/// Wörterbuch Eintrag für Eintrag lesen: Ein einzelner beschädigter Eintrag geht verloren, nicht gleich alle.
+private func entries<T: Decodable, K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ k: K, _: T.Type) -> [String: T] {
+    let raw = (try? c.decodeIfPresent([String: Lossy<T>].self, forKey: k)) ?? nil
+    return (raw ?? [:]).compactMapValues(\.value)
+}
+
 public struct SkillProgress: Codable, Equatable {
     public var lv = 0
     public var c = 0
@@ -53,8 +65,8 @@ public struct SkillProgress: Codable, Equatable {
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
         lv = max(0, int(k, .lv)) // negative Stufe → Lektion mit Stufe ≤ 0 → Absturz im Generator
-        c = int(k, .c)
-        t = int(k, .t)
+        t = max(0, int(k, .t))
+        c = min(t, max(0, int(k, .c))) // nie mehr als 100 % richtig
         last = (try? k.decodeIfPresent(String.self, forKey: .last)) ?? ""
         seen = ((try? k.decodeIfPresent(Bool.self, forKey: .seen)) ?? nil) ?? false
         timeMs = max(0, int(k, .timeMs))
@@ -158,11 +170,11 @@ public struct DayStat: Codable, Equatable {
 
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
-        xp = int(k, .xp)
-        n = int(k, .n)
-        c = int(k, .c)
-        t = int(k, .t)
-        ms = int(k, .ms)
+        xp = max(0, int(k, .xp))
+        n = max(0, int(k, .n))
+        t = max(0, int(k, .t))
+        c = min(t, max(0, int(k, .c)))
+        ms = max(0, int(k, .ms))
         rt = max(0, int(k, .rt))
         rn = max(0, int(k, .rn))
         p = max(0, int(k, .p))
@@ -184,6 +196,9 @@ public struct DayStat: Codable, Equatable {
 }
 
 public struct Settings: Codable, Equatable {
+    /// Zulässige Tagesziele in XP
+    static let goalRange = 1 ... 1000
+
     public var goal = 20
     public var sound = true
     // Nur iOS (die Web-Version lässt unbekannte Einstellungen einfach stehen):
@@ -198,7 +213,8 @@ public struct Settings: Codable, Equatable {
 
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
-        goal = int(k, .goal, 20)
+        let g = int(k, .goal, 20)
+        goal = Self.goalRange.contains(g) ? g : 20 // Ziel 0 wäre immer schon erreicht
         sound = ((try? k.decodeIfPresent(Bool.self, forKey: .sound)) ?? nil) ?? true
         haptics = ((try? k.decodeIfPresent(Bool.self, forKey: .haptics)) ?? nil) ?? true
         reminder = ((try? k.decodeIfPresent(Bool.self, forKey: .reminder)) ?? nil) ?? false
@@ -237,16 +253,18 @@ public struct AppState: Codable, Equatable {
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
         v = int(k, .v, 1)
-        createdAt = ((try? k.decodeIfPresent(String.self, forKey: .createdAt)) ?? nil) ?? Day.str()
         updatedAt = int(k, .updatedAt)
         onboarded = ((try? k.decodeIfPresent(Bool.self, forKey: .onboarded)) ?? nil) ?? false
         settings = ((try? k.decodeIfPresent(Settings.self, forKey: .settings)) ?? nil) ?? Settings()
-        skills = ((try? k.decodeIfPresent([String: SkillProgress].self, forKey: .skills)) ?? nil) ?? [:]
-        reviews = ((try? k.decodeIfPresent([String: String].self, forKey: .reviews)) ?? nil) ?? [:]
-        days = ((try? k.decodeIfPresent([String: DayStat].self, forKey: .days)) ?? nil) ?? [:]
-        perfect = int(k, .perfect)
-        blitzBest = int(k, .blitzBest)
-        ach = ((try? k.decodeIfPresent([String: String].self, forKey: .ach)) ?? nil) ?? [:]
+        skills = entries(k, .skills, SkillProgress.self)
+        reviews = entries(k, .reviews, String.self)
+        days = entries(k, .days, DayStat.self).filter { Day.number($0.key) != nil }
+        // Startdatum fehlt oder ist unlesbar: der erste Lerntag, sonst heute
+        let created = ((try? k.decodeIfPresent(String.self, forKey: .createdAt)) ?? nil) ?? ""
+        createdAt = Day.number(created) != nil ? created : days.filter { DayStat.active($0.value) }.keys.min() ?? Day.str()
+        perfect = max(0, int(k, .perfect))
+        blitzBest = max(0, int(k, .blitzBest))
+        ach = entries(k, .ach, String.self)
         resetAt = int(k, .resetAt)
         let h = (((try? k.decodeIfPresent([Double].self, forKey: .hours)) ?? nil) ?? []).prefix(24)
             .map { $0.isFinite && $0 >= 0 && $0 <= 1e9 ? Int($0.rounded()) : 0 }

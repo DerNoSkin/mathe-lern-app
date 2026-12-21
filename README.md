@@ -22,7 +22,7 @@ Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
 - **Fehler werden wiederholt**: Eine falsch gelöste Aufgabe kommt am Ende der Lektion als neue, ähnliche Aufgabe zurück.
 - **Aufgabentypen**: Ergebnis eintippen (eigene Zifferntastatur mit Komma), Auswahl aus vier Antworten, „Stimmt das?“.
 - **Motivation**: XP, Tagesziel (10/20/30/50 XP), Lernserie über Tage, 13 Erfolge, Serie „richtig in Folge“.
-- **Training**: Tagestraining (Schwächen kommen öfter dran), Blitzrunde (60 Sekunden), gezieltes Üben jeder Fertigkeit mit Trefferquote.
+- **Training**: Tagestraining (Schwächen kommen öfter dran), Blitzrunde (60 Sekunden), gezieltes Üben jeder Fertigkeit mit Trefferquote. In der iPhone-App zählen dafür die letzten Antworten: Wer besser wird, sieht das sofort.
 - **Wissen**: Spickzettel mit den wichtigsten Formeln und alle Lernkarten zum Nachschlagen.
 - **Einstufungstest**: Wer Vorkenntnisse hat, springt direkt zu einer späteren Einheit (höchstens 2 Fehler).
 - **Fortschritt wird gespeichert** (auf dem Gerät, im Claude-Artefakt zusätzlich im Konto). Mit dem **Sicherungscode** lässt er sich auf ein anderes Gerät übertragen.
@@ -46,7 +46,7 @@ Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
 
 ## iPhone-App installieren
 
-Die native App liegt in `ios/`. Du brauchst einen **Mac mit Xcode** (kostenlos im Mac App Store) und eine **normale Apple-ID** – das kostenpflichtige Entwicklerprogramm ist nicht nötig.
+Die native App liegt in `ios/`. Du brauchst einen **Mac mit Xcode** (kostenlos im Mac App Store, Version 15 oder neuer – sie muss zur iOS-Version deines iPhones passen) und eine **normale Apple-ID**. Das kostenpflichtige Entwicklerprogramm ist nicht nötig.
 
 **Einmal vorbereiten:**
 
@@ -62,7 +62,7 @@ Die native App liegt in `ios/`. Du brauchst einen **Mac mit Xcode** (kostenlos i
 cd ios && ./install-iphone.sh
 ```
 
-Das Skript sucht das iPhone und dein persönliches Team, baut die App, signiert sie mit deiner Apple-ID, installiert und startet sie. Geht etwas schief, sagt es, was zu tun ist. Falls Apple die Bundle-ID ablehnt: `BUNDLE_ID=de.kopfkapital.app.k7q2.meins ./install-iphone.sh`.
+Das Skript sucht das iPhone und dein persönliches Team, baut die App, signiert sie mit deiner Apple-ID, installiert und startet sie. Am Ende steht, bis wann die App läuft. Geht etwas schief, sagt es, was zu tun ist. Falls Apple die Bundle-ID ablehnt: `BUNDLE_ID=de.kopfkapital.app.k7q2.meins ./install-iphone.sh`.
 
 **Oder von Hand in Xcode:**
 
@@ -75,11 +75,11 @@ Das Skript sucht das iPhone und dein persönliches Team, baut die App, signiert 
 
 **Von Claude installieren lassen:** In der Claude-Desktop-App unter *Einstellungen → Claude Code → Remote Control* einen leeren Ordner auf dem Mac freigeben (nicht den ganzen Benutzerordner) und Claude Bescheid geben. Claude holt den Code in diesen Ordner und führt das Skript aus. Die Schritte 1–4 oben musst du vorher selbst erledigen.
 
-**Wichtig bei der kostenlosen Apple-ID:** Apple lässt so installierte Apps nur **7 Tage** laufen. Danach öffnet sich die App nicht mehr – einfach das iPhone wieder anschließen und in Xcode erneut auf ▶︎ klicken. **Der Lernfortschritt bleibt dabei erhalten** (er liegt auf dem iPhone und wird beim Neuinstallieren nicht gelöscht). Zur Sicherheit gibt es unter *Profil → Sicherung* den Sicherungscode.
+**Wichtig bei der kostenlosen Apple-ID:** Apple lässt so installierte Apps nur **7 Tage** laufen. Danach öffnet sich die App nicht mehr – einfach das iPhone wieder anschließen und das Skript noch einmal starten (oder in Xcode erneut auf ▶︎ klicken). Bis wann die App läuft, steht im **Profil unter „Installation“**; am letzten und vorletzten Tag weist sie beim Öffnen darauf hin, bei eingeschalteter Erinnerung auch als Mitteilung. **Der Lernfortschritt bleibt erhalten** (er liegt auf dem iPhone und wird beim Neuinstallieren nicht gelöscht) – die App also nicht vorher löschen. Zur Sicherheit gibt es unter *Profil → Sicherung* den Sicherungscode.
 
 Was die iPhone-App zusätzlich kann:
 
-- **Tägliche Erinnerung** als Mitteilung zur gewünschten Uhrzeit (Profil → Einstellungen), mit Hinweis auf die laufende Serie.
+- **Tägliche Erinnerung** als Mitteilung zur gewünschten Uhrzeit (Profil → Einstellungen), mit Hinweis auf die laufende Serie und auf den Ablauf der Installation.
 - **Vibration** bei richtigen und falschen Antworten (abschaltbar), Töne respektieren den Lautlos-Schalter.
 - **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
 - **Diagramm** der XP der letzten 7 Tage im Profil (antippen zeigt den Wert eines Tages).
@@ -89,7 +89,7 @@ Was die iPhone-App zusätzlich kann:
 
 | Teil | Inhalt |
 | --- | --- |
-| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Sicherungscode. Läuft auch unter Linux. |
+| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Erinnerungsplan, Sicherungscode. Läuft auch unter Linux. |
 | `ios/Kopfkapital` | SwiftUI-Oberfläche: Lernpfad, Lektion, Ergebnis, Lernkarten, Training, Wissen, Statistik, Profil, Einstieg; Töne, Vibration, Erinnerungen. |
 | `ios/install-iphone.sh` | Baut die App und spielt sie auf ein per Kabel verbundenes iPhone (siehe oben). |
 | `ios/project.yml` | Projektbeschreibung für [XcodeGen](https://github.com/yonaskolb/XcodeGen); das erzeugte `Kopfkapital.xcodeproj` liegt bereits bei. |
@@ -104,7 +104,7 @@ cd ios/KopfkapitalCore && swift test
 RAW=40 Q=30 node tools/ios-fixtures.mjs /tmp/gross.json && KK_FIXTURES=/tmp/gross.json swift test
 ```
 
-Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf einem Mac für Simulator und iPhone und führt die Tests aus. Steht `[screens]` in der Commit-Nachricht, werden außerdem Bildschirmfotos im Simulator aufgenommen und unter `ios/screenshots` abgelegt.
+Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf einem Mac mit Xcode 27 für Simulator und iPhone, führt die Tests aus und probiert das Installationsskript mit einem vorgetäuschten iPhone durch. Steht `[screens]` in der Commit-Nachricht, werden außerdem Bildschirmfotos im Simulator aufgenommen und unter `ios/screenshots` abgelegt; mit `[alt]` wird zusätzlich mit einem älteren Xcode gebaut.
 
 ## Web-App aufs iPhone bringen
 

@@ -122,11 +122,12 @@ public struct LessonSession {
     }
 
     /// Gewichteter Pool fürs Training: Schwächen und lange nicht Geübtes kommen öfter dran.
+    /// Was als Schwäche zählt, entscheiden die letzten Antworten – wer sich verbessert, übt bald anderes.
     public static func trainPool(_ s: AppState, cap: Int = Curriculum.levels, today: String = Day.str()) -> [Engine.PoolItem] {
         let t = Day.parse(today)
         return s.startedSkills.map { id in
             let k = s.skills[id] ?? SkillProgress()
-            let acc = k.t > 0 ? Double(k.c) / Double(k.t) : 0.6
+            let acc = k.currentAcc ?? 0.6
             let days = k.last.isEmpty ? 7 : min(14, max(0, jsRound(t.timeIntervalSince(Day.parse(k.last)) / 86400)))
             return Engine.PoolItem(id: id, lv: max(1, min(cap, k.lv)), w: 1 + 3 * (1 - acc) + days / 7)
         }

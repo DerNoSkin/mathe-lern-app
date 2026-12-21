@@ -33,8 +33,8 @@ struct ProfileView: View {
         let units: [Int] = Curriculum.units.indices.map { Int(jsRound(s.unitProgress($0) * 100)) }
         let got: [Bool] = Achievement.all.map { !(s.ach[$0.id] ?? "").isEmpty }
         let gotCount = got.filter { $0 }.count
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+        ScrollViewReader { proxy in
+            page {
                 ProfileHeader(cheer: st > 0, since: Day.long(s.createdAt))
                 ProfileStats(streak: st, best: s.bestStreak, total: s.totalXP, todayXP: s.todayXP(today),
                              lessons: n, perfect: s.perfect, accuracy: acc)
@@ -61,25 +61,29 @@ struct ProfileView: View {
                 SectionTitle(text: "Sicherung")
                 backup
 
+                if let i = Installation.info {
+                    SectionTitle(text: "Installation").id("installation")
+                    ProfileInstallation(info: i)
+                }
+
                 Button(role: .destructive) { confirmReset = true } label: {
                     Label("Fortschritt zurücksetzen", systemImage: "trash")
                 }
                 .buttonStyle(GhostButtonStyle(fg: K.bad))
                 .padding(.top, 8)
 
-                Text("Kopfkapital 1.0 · für iPhone")
+                Text("Kopfkapital \(Installation.version)")
                     .font(.system(size: 13))
                     .foregroundColor(K.ink3)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 8)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 28)
+            .onAppear {
+                // Vorführmodus: für Bildschirmfotos zu einem Abschnitt springen
+                guard let a = Demo.profileAnchor else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(a, anchor: .center) }
+            }
         }
-        .scrollDismissesKeyboard(.interactively)
-        .background(K.bg)
-        .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
         .alert("Fortschritt übernehmen?", isPresented: $confirmRestore) {
             Button("Übernehmen") {
                 // Erst den Dialog schließen lassen, sonst kann die Fehlermeldung nicht erscheinen
@@ -108,6 +112,19 @@ struct ProfileView: View {
         } message: {
             Text("Erlaube Mitteilungen für Kopfkapital in den iPhone-Einstellungen, damit die Erinnerung ankommt.")
         }
+    }
+
+    /// Scrollender Rahmen des Tabs mit Kopfzeile
+    private func page<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) { content() }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(K.bg)
+        .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
     }
 
     // MARK: Einstellungen
@@ -223,7 +240,7 @@ struct ProfileView: View {
                     .background(Circle().fill(K.bg))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Mit dem Sicherungscode nimmst du ihn auf ein anderes Gerät mit – auch in die Web-Version.")
+                    Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Mit dem Sicherungscode nimmst du ihn auf ein anderes Gerät mit.")
                         .font(.system(size: 15))
                         .foregroundColor(K.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -315,6 +332,36 @@ struct ProfileView: View {
             errorText = (error as? LocalizedError)?.errorDescription ?? "Der Code ist unvollständig oder beschädigt."
             Haptics.error()
         }
+    }
+}
+
+// MARK: Installation
+
+/// Nur bei kurzer Laufzeit (kostenlose Apple-ID, 7 Tage): bis wann die App läuft und was dann zu tun ist
+private struct ProfileInstallation: View {
+    let info: InstallationTerm.Info
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: info.urgent ? "exclamationmark.triangle.fill" : "calendar")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(info.urgent ? K.goldInk : K.pri)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(K.bg))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(info.title).font(rounded(16)).foregroundColor(K.ink)
+                Text("Gültig bis \(info.until). Danach startet die App erst wieder, wenn du sie vom Mac neu aufspielst. Dein Fortschritt bleibt dabei erhalten.")
+                    .font(.system(size: 14))
+                    .foregroundColor(K.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(info.urgent ? K.goldSoft : K.bg2))
+        .overlay(shape.strokeBorder(info.urgent ? K.gold : K.line, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 

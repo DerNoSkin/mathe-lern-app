@@ -399,7 +399,9 @@ struct RestoreSheet: View {
                     .textInputAutocapitalization(.never)
                     .accessibilityLabel("Sicherungscode")
                 PasteButton(payloadType: String.self) { items in
-                    if let t = items.first { code = t }
+                    // Kann außerhalb des Hauptthreads ankommen
+                    guard let t = items.first else { return }
+                    DispatchQueue.main.async { code = t }
                 }
                 .labelStyle(.titleAndIcon)
                 .buttonBorderShape(.capsule)
