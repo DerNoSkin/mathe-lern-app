@@ -2,90 +2,54 @@ import Charts
 import KopfkapitalCore
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // Profil: Statistik, XP-Verlauf, Einheiten, Erfolge, Einstellungen und Sicherung.
+// Teile, die sich selten ändern, sind eigene Ansichten mit einfachen Werten (Equatable):
+// SwiftUI überspringt sie, wenn sich im Store etwas anderes ändert (z. B. ein Hinweis unten).
 
 struct ProfileView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var code = ""
     @State private var restoreOpen = false
     @State private var confirmRestore = false
     @State private var confirmReset = false
     @State private var errorText: String?
     @State private var notifDenied = false
+    /// Erlaubnis für Mitteilungen wird gerade erfragt: Schalter bleibt so lange an, statt zurückzuspringen
+    @State private var reminderAsking = false
+    /// Kurzes Häkchen am Kopieren-Knopf
+    @State private var copied = false
+    @State private var copyTick = 0
 
     var body: some View {
         let s = store.state
-        let st = s.streak()
+        let today = Day.str()
+        let st = s.streak(today)
         let n = s.lessonsDone
-        let got = Achievement.all.filter { !(s.ach[$0.id] ?? "").isEmpty }.count
+        let acc: Int? = n > 0 ? Int(jsRound(s.accuracy * 100)) : nil
+        let week: [Int] = (0 ..< 7).map { s.days[Day.add(today, $0 - 6)]?.xp ?? 0 }
+        let units: [Int] = Curriculum.units.indices.map { Int(jsRound(s.unitProgress($0) * 100)) }
+        let got: [Bool] = Achievement.all.map { !(s.ach[$0.id] ?? "").isEmpty }
+        let gotCount = got.filter { $0 }.count
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 14) {
-                    Taler(mood: st > 0 ? .cheer : .happy, size: 88)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Dein Fortschritt").font(rounded(28)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
-                        Text("Dabei seit \(Day.long(s.createdAt))").font(.system(size: 15)).foregroundColor(K.ink3)
-                    }
-                }
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                    StatTile(label: "Lernserie", value: plural(st, "Tag", "Tage"), sub: "Rekord: \(plural(s.bestStreak, "Tag", "Tage"))") {
-                        Image(systemName: "flame.fill").foregroundColor(K.flame)
-                    }
-                    StatTile(label: "Gesamt-XP", value: fmt(Double(s.totalXP)), sub: "heute \(s.todayXP()) XP") { Coin(size: 16) }
-                    StatTile(label: "Lektionen", value: fmt(Double(n)), sub: "\(fmt(Double(s.perfect))) davon fehlerfrei") {
-                        Image(systemName: "checkmark.circle.fill").foregroundColor(K.ok)
-                    }
-                    StatTile(label: "Trefferquote", value: n > 0 ? "\(Int(jsRound(s.accuracy * 100)))\u{00A0}%" : "–", sub: "aller Antworten") {
-                        Image(systemName: "target").foregroundColor(K.pri)
-                    }
-                }
-                WeekChart()
+                ProfileHeader(cheer: st > 0, since: Day.long(s.createdAt))
+                ProfileStats(streak: st, best: s.bestStreak, total: s.totalXP, todayXP: s.todayXP(today),
+                             lessons: n, perfect: s.perfect, accuracy: acc)
+                    .equatable()
+                ProfileWeekChart(today: today, xps: week, goal: s.settings.goal)
+                    .equatable()
                     .padding(.top, 4)
 
                 SectionTitle(text: "Einheiten")
-                ForEach(Curriculum.units.indices, id: \.self) { i in
-                    let p = Int(jsRound(s.unitProgress(i) * 100))
-                    HStack(spacing: 12) {
-                        Text("\(i + 1)")
-                            .font(rounded(14, .heavy))
-                            .foregroundColor(.white)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(K.unit(i)))
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(Curriculum.units[i].title).font(rounded(15)).foregroundColor(K.ink)
-                            Meter(value: Double(p) / 100, color: K.unit(i), height: 8)
-                        }
-                        Text("\(p)\u{00A0}%").font(rounded(14)).foregroundColor(K.ink2).frame(width: 48, alignment: .trailing)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Einheit \(i + 1), \(Curriculum.units[i].title): \(p) Prozent geschafft")
-                }
+                ProfileUnits(progress: units)
+                    .equatable()
 
-                SectionTitle(text: "Erfolge", trailing: "\(got) von \(Achievement.all.count)")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
-                    ForEach(Achievement.all) { a in
-                        let has = !(s.ach[a.id] ?? "").isEmpty
-                        HStack(spacing: 10) {
-                            Image(systemName: has ? sf(a.icon) : "lock.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(has ? K.gold2 : K.lockInk)
-                                .frame(width: 40, height: 40)
-                                .background(Circle().fill(has ? K.goldSoft : K.lock))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(a.title).font(rounded(14)).foregroundColor(has ? K.ink : K.ink2)
-                                Text(a.desc).font(.system(size: 12)).foregroundColor(K.ink3).fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(10)
-                        .frame(maxHeight: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(has ? K.goldSoft.opacity(0.5) : K.bg2))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(has ? K.gold : K.line, lineWidth: has ? 2 : 1))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(a.title): \(a.desc). \(has ? "Erreicht" : "Noch nicht erreicht")")
-                    }
-                }
+                SectionTitle(text: "Erfolge", trailing: "\(gotCount) von \(Achievement.all.count)")
+                ProfileAchievements(got: got)
+                    .equatable()
 
                 SectionTitle(text: "Einstellungen")
                 settings
@@ -146,40 +110,50 @@ struct ProfileView: View {
 
     private var settings: some View {
         let s = store.state.settings
+        let goalAnim: Animation? = reduceMotion ? nil : Animation.spring(response: 0.4, dampingFraction: 0.85)
         return VStack(spacing: 0) {
-            SettingRow(icon: "target", title: "Tagesziel (XP)") {
-                Picker("Tagesziel", selection: Binding(get: { s.goal }, set: { store.setGoal($0) })) {
-                    ForEach(GOALS, id: \.xp) { g in Text("\(g.xp)").tag(g.xp) }
+            ProfileSettingRow(icon: "target", title: "Tagesziel (XP)") {
+                Picker("Tagesziel", selection: Binding(get: { s.goal }, set: { g in
+                    guard g != store.state.settings.goal else { return }
+                    Haptics.tap()
+                    // Ring oben und Ziellinie im Diagramm gleiten zum neuen Ziel
+                    withAnimation(goalAnim) { store.setGoal(g) }
+                })) {
+                    ForEach(GOALS.indices, id: \.self) { k in
+                        Text("\(GOALS[k].xp)").tag(GOALS[k].xp)
+                    }
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 200)
             }
-            Divider().padding(.leading, 50)
-            SettingRow(icon: "speaker.wave.2.fill", title: "Töne") {
+            Divider().padding(.leading, 54)
+            ProfileSettingRow(icon: "speaker.wave.2.fill", title: "Töne") {
                 Toggle("Töne", isOn: Binding(get: { s.sound }, set: { v in
                     store.state.settings.sound = v
                     store.commit()
+                    Haptics.tap()
                     if v { SoundPlayer.shared.play(.ok) }
                 }))
                 .labelsHidden()
             }
-            Divider().padding(.leading, 50)
-            SettingRow(icon: "iphone.radiowaves.left.and.right", title: "Vibration") {
+            Divider().padding(.leading, 54)
+            ProfileSettingRow(icon: "iphone.radiowaves.left.and.right", title: "Vibration") {
                 Toggle("Vibration", isOn: Binding(get: { s.haptics }, set: { v in
                     store.state.settings.haptics = v
                     store.commit()
+                    // Nach dem Einschalten einmal zur Probe spürbar (ausgeschaltet bleibt es still)
                     Haptics.bump()
                 }))
                 .labelsHidden()
             }
-            Divider().padding(.leading, 50)
-            SettingRow(icon: "bell.fill", title: "Tägliche Erinnerung") {
-                Toggle("Tägliche Erinnerung", isOn: Binding(get: { s.reminder }, set: { v in setReminder(v) }))
+            Divider().padding(.leading, 54)
+            ProfileSettingRow(icon: "bell.fill", title: "Tägliche Erinnerung") {
+                Toggle("Tägliche Erinnerung", isOn: Binding(get: { s.reminder || reminderAsking }, set: { v in setReminder(v) }))
                     .labelsHidden()
             }
             if s.reminder {
-                Divider().padding(.leading, 50)
-                SettingRow(icon: "clock.fill", title: "Uhrzeit") {
+                Divider().padding(.leading, 54)
+                ProfileSettingRow(icon: "clock.fill", title: "Uhrzeit") {
                     DatePicker("Uhrzeit", selection: Binding(get: { reminderDate }, set: { d in
                         let c = Calendar.current.dateComponents([.hour, .minute], from: d)
                         store.state.settings.reminderHour = c.hour ?? 19
@@ -193,7 +167,7 @@ struct ProfileView: View {
         }
         .tint(K.pri)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(K.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(K.line, lineWidth: 1))
     }
 
     private var reminderDate: Date {
@@ -204,49 +178,67 @@ struct ProfileView: View {
     }
 
     private func setReminder(_ on: Bool) {
+        Haptics.tap()
         guard on else {
-            store.state.settings.reminder = false
+            reminderAsking = false
+            withAnimation(.easeInOut(duration: 0.25)) { store.state.settings.reminder = false }
             store.commit()
             return
         }
-        Task { @MainActor in
-            let ok = await Reminder.requestPermission()
-            if ok {
-                store.state.settings.reminder = true
-                store.commit()
-                store.showToast("Erinnerung um \(String(format: "%02d:%02d", store.state.settings.reminderHour, store.state.settings.reminderMinute)) Uhr")
-            } else {
-                notifDenied = true
-            }
+        guard !reminderAsking else { return }
+        reminderAsking = true
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+            DispatchQueue.main.async { reminderAnswered(ok) }
         }
+    }
+
+    private func reminderAnswered(_ ok: Bool) {
+        // Inzwischen wieder ausgeschaltet? Dann nichts mehr tun.
+        guard reminderAsking else { return }
+        reminderAsking = false
+        guard ok else {
+            notifDenied = true
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.25)) { store.state.settings.reminder = true }
+        store.commit()
+        let s = store.state.settings
+        store.showToast("Erinnerung um \(String(format: "%02d:%02d", s.reminderHour, s.reminderMinute)) Uhr")
     }
 
     // MARK: Sicherung
 
     private var backup: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "iphone").foregroundColor(K.pri).padding(.top, 2)
-                Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Mit dem Sicherungscode nimmst du ihn auf ein anderes Gerät mit – auch in die Web-Version.")
-                    .font(.system(size: 15))
-                    .foregroundColor(K.ink2)
-                    .fixedSize(horizontal: false, vertical: true)
+        let exportCode = store.state.exportCode()
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(K.pri)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(K.bg))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Mit dem Sicherungscode nimmst du ihn auf ein anderes Gerät mit – auch in die Web-Version.")
+                        .font(.system(size: 15))
+                        .foregroundColor(K.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Der Sicherungscode enthält deinen kompletten Fortschritt – bewahre ihn zum Beispiel in deinen Notizen auf.")
+                        .font(.system(size: 13))
+                        .foregroundColor(K.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.priSoft))
-            Text("Der Sicherungscode enthält deinen kompletten Fortschritt – bewahre ihn zum Beispiel in deinen Notizen auf.")
-                .font(.system(size: 14))
-                .foregroundColor(K.ink3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.priSoft))
             HStack(spacing: 10) {
-                Button {
-                    UIPasteboard.general.string = store.state.exportCode()
-                    Haptics.success()
-                    store.showToast("Sicherungscode kopiert")
-                } label: {
-                    Label("Kopieren", systemImage: "doc.on.doc")
+                Button { copyCode(exportCode) } label: {
+                    // Text bleibt „Kopieren“ (Bedienhilfe/Oberflächentest), nur das Symbol wird kurz zum Häkchen
+                    Label("Kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(GhostButtonStyle())
-                ShareLink(item: store.state.exportCode(), subject: Text("Kopfkapital-Sicherung"), message: Text("Mein Sicherungscode für Kopfkapital")) {
+                ShareLink(item: exportCode, subject: Text("Kopfkapital-Sicherung"), message: Text("Mein Sicherungscode für Kopfkapital")) {
                     Label("Teilen", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(GhostButtonStyle())
@@ -271,7 +263,9 @@ struct ProfileView: View {
                         .accessibilityLabel("Sicherungscode")
                     HStack(spacing: 10) {
                         PasteButton(payloadType: String.self) { items in
-                            if let t = items.first { code = t }
+                            // Kann außerhalb des Hauptthreads ankommen
+                            guard let t = items.first else { return }
+                            DispatchQueue.main.async { code = t }
                         }
                         .labelStyle(.titleAndIcon)
                         .buttonBorderShape(.capsule)
@@ -289,7 +283,20 @@ struct ProfileView: View {
             .tint(K.ink2)
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(K.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(K.line, lineWidth: 1))
+        }
+    }
+
+    private func copyCode(_ c: String) {
+        UIPasteboard.general.string = c
+        Haptics.success()
+        store.showToast("Sicherungscode kopiert")
+        copyTick += 1
+        let tick = copyTick
+        withAnimation(.easeOut(duration: 0.15)) { copied = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            guard tick == copyTick else { return }
+            withAnimation(.easeOut(duration: 0.2)) { copied = false }
         }
     }
 
@@ -297,7 +304,7 @@ struct ProfileView: View {
         do {
             try store.restore(code)
             code = ""
-            restoreOpen = false
+            withAnimation(.easeInOut(duration: 0.25)) { restoreOpen = false }
             Haptics.success()
             store.showToast("Fortschritt übernommen")
         } catch {
@@ -307,31 +314,93 @@ struct ProfileView: View {
     }
 }
 
-private struct StatTile<Icon: View>: View {
+// MARK: Kopf und Kennzahlen
+
+private struct ProfileHeader: View {
+    let cheer: Bool
+    let since: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Taler(mood: cheer ? .cheer : .happy, size: 88)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Dein Fortschritt").font(rounded(28)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+                Text("Dabei seit \(since)").font(.system(size: 15)).foregroundColor(K.ink3)
+            }
+        }
+    }
+}
+
+private struct ProfileStats: View, Equatable {
+    let streak: Int
+    let best: Int
+    let total: Int
+    let todayXP: Int
+    let lessons: Int
+    let perfect: Int
+    /// Trefferquote in Prozent (nil: noch keine Lektion)
+    let accuracy: Int?
+
+    var body: some View {
+        let accText: String = accuracy.map { "\($0)\u{00A0}%" } ?? "–"
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ProfileStatTile(label: "Lernserie", value: plural(streak, "Tag", "Tage"), sub: "Rekord: \(plural(best, "Tag", "Tage"))") {
+                Image(systemName: "flame.fill").foregroundColor(K.flame)
+            }
+            ProfileStatTile(label: "Gesamt-XP", value: fmt(Double(total)), sub: "heute \(fmt(Double(todayXP))) XP") { Coin(size: 16) }
+            ProfileStatTile(label: "Lektionen", value: fmt(Double(lessons)), sub: "\(fmt(Double(perfect))) davon fehlerfrei") {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(K.ok)
+            }
+            ProfileStatTile(label: "Trefferquote", value: accText, sub: "aller Antworten") {
+                Image(systemName: "target").foregroundColor(K.pri)
+            }
+        }
+    }
+}
+
+private struct ProfileStatTile<Icon: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let label: String
     let value: String
     let sub: String
     @ViewBuilder var icon: Icon
 
     var body: some View {
+        // Zahlen rollen beim Wechsel weich um; bei „Bewegung reduzieren“ nur Überblendung
+        let change: ContentTransition = reduceMotion ? ContentTransition.opacity : ContentTransition.numericText()
+        let anim: Animation = reduceMotion
+            ? Animation.easeInOut(duration: 0.2)
+            : Animation.spring(response: 0.45, dampingFraction: 0.82)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 icon.font(.system(size: 14))
                 Text(label).font(rounded(13, .semibold)).foregroundColor(K.ink3)
             }
-            Text(value).font(rounded(24, .heavy)).foregroundColor(K.ink).lineLimit(1).minimumScaleFactor(0.6)
-            Text(sub).font(.system(size: 13)).foregroundColor(K.ink3).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value)
+                .font(rounded(24, .heavy))
+                .foregroundColor(K.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(change)
+                .animation(anim, value: value)
+            Text(sub)
+                .font(.system(size: 13))
+                .foregroundColor(K.ink3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .contentTransition(change)
+                .animation(anim, value: sub)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(K.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(K.line, lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(value), \(sub)")
     }
 }
 
-private struct SettingRow<Control: View>: View {
+private struct ProfileSettingRow<Control: View>: View {
     let icon: String
     let title: String
     @ViewBuilder var control: Control
@@ -343,6 +412,7 @@ private struct SettingRow<Control: View>: View {
                 .foregroundColor(.white)
                 .frame(width: 30, height: 30)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(K.pri))
+                .accessibilityHidden(true)
             Text(title).font(rounded(16, .semibold)).foregroundColor(K.ink)
             Spacer(minLength: 8)
             control
@@ -352,26 +422,184 @@ private struct SettingRow<Control: View>: View {
     }
 }
 
-// MARK: XP der letzten 7 Tage
+// MARK: Einheiten
 
-private struct WeekChart: View {
-    @EnvironmentObject var store: Store
-    @State private var selected: String?
-    @State private var showTable = false
+private struct ProfileUnits: View, Equatable {
+    /// Fortschritt je Einheit in Prozent
+    let progress: [Int]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Balken füllen sich beim ersten Erscheinen
+    @State private var filled = false
 
-    private struct Day7: Identifiable {
-        let id: String
-        let xp: Int
+    static func == (a: ProfileUnits, b: ProfileUnits) -> Bool {
+        a.progress == b.progress
     }
 
     var body: some View {
-        let s = store.state
-        let t = Day.str()
-        let days = (0 ..< 7).map { Day.add(t, $0 - 6) }
-        let data = days.map { Day7(id: $0, xp: s.days[$0]?.xp ?? 0) }
-        let goal = s.settings.goal
-        let top = niceMax(max(goal, data.map(\.xp).max() ?? 0))
-        let sum = data.reduce(0) { $0 + $1.xp }
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(progress.indices, id: \.self) { i in
+                let p = progress[i]
+                let title = Curriculum.units.indices.contains(i) ? Curriculum.units[i].title : ""
+                let pct = "\(p)\u{00A0}%"
+                let v: Double = filled ? Double(p) / 100 : 0
+                HStack(spacing: 12) {
+                    Text("\(i + 1)")
+                        .font(rounded(14, .heavy))
+                        .foregroundColor(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(K.unit(i)))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(title).font(rounded(15)).foregroundColor(K.ink)
+                        Meter(value: v, color: K.unit(i), height: 8)
+                    }
+                    Text(pct)
+                        .font(rounded(14).monospacedDigit())
+                        .foregroundColor(K.ink2)
+                        .frame(width: 48, alignment: .trailing)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Einheit \(i + 1), \(title): \(p) Prozent geschafft")
+            }
+        }
+        .onAppear { fill() }
+    }
+
+    private func fill() {
+        guard !filled else { return }
+        if reduceMotion {
+            // Ohne Füll-Animation (Meter animiert sonst selbst)
+            var tr = Transaction()
+            tr.disablesAnimations = true
+            withTransaction(tr) { filled = true }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { filled = true }
+        }
+    }
+}
+
+// MARK: Erfolge
+
+private struct ProfileAchievements: View, Equatable {
+    /// Erreicht? (gleiche Reihenfolge wie Achievement.all)
+    let got: [Bool]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
+            ForEach(Achievement.all.indices, id: \.self) { k in
+                ProfileAchievementTile(a: Achievement.all[k], has: k < got.count && got[k], order: k)
+            }
+        }
+    }
+}
+
+private struct ProfileAchievementTile: View {
+    let a: Achievement
+    let has: Bool
+    let order: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Glanz läuft gerade
+    @State private var shining = false
+    /// Glanz schon gezeigt (nur einmal)
+    @State private var shone = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: has ? sf(a.icon) : "lock.fill")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundColor(has ? K.gold2 : K.lockInk)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(has ? K.goldSoft : K.lock))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(a.title).font(rounded(14)).foregroundColor(has ? K.ink : K.ink2)
+                Text(a.desc).font(.system(size: 12)).foregroundColor(K.ink3).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(has ? K.goldSoft.opacity(0.5) : K.bg2))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(has ? K.gold : K.line, lineWidth: has ? 2 : 1))
+        .overlay {
+            if shining {
+                ProfileShine(delay: 0.1 + 0.08 * Double(order % 2))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(a.title): \(a.desc). \(has ? "Erreicht" : "Noch nicht erreicht")")
+        .onAppear { shine() }
+        .onChange(of: has) { _ in shine() }
+    }
+
+    /// Erreichte Erfolge bekommen beim ersten Erscheinen einen kurzen Glanz (nicht bei „Bewegung reduzieren“)
+    private func shine() {
+        guard has, !shone, !reduceMotion else { return }
+        shone = true
+        shining = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { shining = false }
+    }
+}
+
+/// Heller Streifen, der einmal schräg über die Kachel läuft
+private struct ProfileShine: View {
+    let delay: Double
+    @State private var run = false
+
+    var body: some View {
+        GeometryReader { g in
+            let w: CGFloat = g.size.width
+            let h: CGFloat = g.size.height
+            let band: CGFloat = max(40, w * 0.35)
+            let x: CGFloat = run ? w + band * 0.6 : -band * 1.6
+            LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.55), Color.white.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: band, height: h * 2)
+                .rotationEffect(.degrees(18))
+                .offset(x: x, y: -h / 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.75).delay(delay)) { run = true }
+        }
+    }
+}
+
+// MARK: XP der letzten 7 Tage
+
+private struct ProfileWeekChart: View, Equatable {
+    let today: String
+    /// XP der letzten 7 Tage, ältester Tag zuerst
+    let xps: [Int]
+    let goal: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selected: String?
+    @State private var selTick = 0
+    /// Wie viele Balken schon gewachsen sind (beim ersten Erscheinen von links nach rechts)
+    @State private var grown = 0
+    @State private var showTable = false
+
+    static func == (a: ProfileWeekChart, b: ProfileWeekChart) -> Bool {
+        a.today == b.today && a.xps == b.xps && a.goal == b.goal
+    }
+
+    /// Alles, was ein Balken braucht – vorher berechnet, damit der Diagramm-Baukasten einfach bleibt
+    private struct Bar: Identifiable {
+        let id: String
+        let xp: Int
+        let shown: Int
+        let label: String
+        let color: Color
+        let note: String?
+        let boxed: Bool
+        let align: Alignment
+    }
+
+    var body: some View {
+        let t = today
+        let bars = makeBars()
+        let top = niceMax(max(goal, xps.max() ?? 0))
+        let sum = xps.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text("XP der letzten 7 Tage").font(rounded(17)).foregroundColor(K.ink)
@@ -379,21 +607,15 @@ private struct WeekChart: View {
                 Text("zusammen \(fmt(Double(sum))) XP").font(.system(size: 13)).foregroundColor(K.ink3)
             }
             Chart {
-                ForEach(data) { d in
-                    BarMark(x: .value("Tag", d.id), y: .value("XP", d.xp), width: .ratio(0.55))
-                        .foregroundStyle(d.id == t ? K.pri : K.pri.opacity(selected == d.id ? 0.85 : 0.45))
+                ForEach(bars) { d in
+                    BarMark(x: .value("Tag", d.id), y: .value("XP", d.shown), width: .ratio(0.55))
+                        .foregroundStyle(d.color)
                         .cornerRadius(4)
-                        .accessibilityLabel(label(d.id))
+                        .accessibilityLabel(d.label)
                         .accessibilityValue("\(d.xp) XP")
-                        .annotation(position: .top, spacing: 3) {
-                            if selected == d.id || (selected == nil && d.id == t && d.xp > 0) {
-                                Text(selected == d.id ? "\(d.xp) XP · \(label(d.id))" : "\(d.xp)")
-                                    .font(rounded(12, .heavy))
-                                    .foregroundColor(K.ink)
-                                    .padding(.horizontal, selected == d.id ? 6 : 0)
-                                    .padding(.vertical, selected == d.id ? 3 : 0)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(selected == d.id ? K.bg : .clear))
-                                    .fixedSize()
+                        .annotation(position: .top, alignment: d.align, spacing: 3) {
+                            if let note = d.note {
+                                ProfileChartNote(text: note, boxed: d.boxed)
                             }
                         }
                 }
@@ -435,22 +657,18 @@ private struct WeekChart: View {
                             // Antippen zeigt den Wert eines Tages (Wischen bleibt fürs Scrollen frei)
                             let x = v.location.x - g[proxy.plotAreaFrame].origin.x
                             guard let d: String = proxy.value(atX: x) else { return }
-                            selected = d
-                            Haptics.tap()
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                                if selected == d { selected = nil }
-                            }
+                            select(d)
                         })
                 }
             }
             .frame(height: 180)
             DisclosureGroup("Als Tabelle anzeigen", isExpanded: $showTable) {
                 VStack(spacing: 0) {
-                    ForEach(data) { d in
+                    ForEach(bars) { d in
                         HStack {
-                            Text(label(d.id)).font(.system(size: 14)).foregroundColor(K.ink2)
+                            Text(d.label).font(.system(size: 14)).foregroundColor(K.ink2)
                             Spacer()
-                            Text("\(d.xp) XP").font(rounded(14)).foregroundColor(K.ink)
+                            Text("\(fmt(Double(d.xp))) XP").font(rounded(14).monospacedDigit()).foregroundColor(K.ink)
                         }
                         .padding(.vertical, 6)
                         Divider()
@@ -463,7 +681,70 @@ private struct WeekChart: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(K.line, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(K.line, lineWidth: 1))
+        .onAppear { grow() }
+    }
+
+    private func makeBars() -> [Bar] {
+        let t = today
+        let sel = selected
+        let up = grown
+        return xps.indices.map { (k: Int) -> Bar in
+            let id = Day.add(t, k - 6)
+            let xp = xps[k]
+            let isSel = sel == id
+            let isToday = id == t
+            let name = label(id)
+            let note: String?
+            if isSel {
+                note = "\(fmt(Double(xp))) XP · \(name)"
+            } else if sel == nil && isToday && xp > 0 && k < up {
+                note = fmt(Double(xp))
+            } else {
+                note = nil
+            }
+            // Breites Etikett an den Rändern nach innen ausrichten, damit es nicht abgeschnitten wird
+            let align: Alignment
+            if !isSel {
+                align = .center
+            } else if k <= 1 {
+                align = .leading
+            } else if k >= xps.count - 2 {
+                align = .trailing
+            } else {
+                align = .center
+            }
+            let color: Color = isToday ? K.pri : K.pri.opacity(isSel ? 0.85 : 0.45)
+            return Bar(id: id, xp: xp, shown: k < up ? xp : 0, label: name, color: color, note: note, boxed: isSel, align: align)
+        }
+    }
+
+    /// Balken wachsen beim ersten Erscheinen nacheinander; danach ändern sich Werte ohne Animation
+    private func grow() {
+        let n = xps.count
+        guard grown < n else { return }
+        if reduceMotion {
+            grown = n
+            return
+        }
+        for k in 0 ..< n {
+            let delay: Double = 0.12 + 0.05 * Double(k)
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { grown = max(grown, k + 1) }
+            }
+        }
+    }
+
+    /// Tag antippen: Wert zeigen (nochmal antippen blendet ihn aus), nach 2,5 s verschwindet er von selbst
+    private func select(_ d: String) {
+        Haptics.tap()
+        selTick += 1
+        let tick = selTick
+        withAnimation(.easeOut(duration: 0.2)) { selected = selected == d ? nil : d }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            guard tick == selTick else { return }
+            withAnimation(.easeOut(duration: 0.25)) { selected = nil }
+        }
     }
 
     /// „Mo, 14.12.“
@@ -475,5 +756,24 @@ private struct WeekChart: View {
 
     private func niceMax(_ m: Int) -> Int {
         [10, 20, 30, 40, 60, 80, 100, 120, 160, 200, 300, 400, 600, 800, 1000].first { $0 >= m } ?? Int((Double(m) / 500).rounded(.up)) * 500
+    }
+}
+
+/// Wert über einem Balken: heute schlicht, ausgewählt mit Hintergrund
+private struct ProfileChartNote: View {
+    let text: String
+    let boxed: Bool
+
+    var body: some View {
+        let ph: CGFloat = boxed ? 6 : 0
+        let pv: CGFloat = boxed ? 3 : 0
+        let bg: Color = boxed ? K.bg : Color.clear
+        Text(text)
+            .font(rounded(12, .heavy))
+            .foregroundColor(K.ink)
+            .padding(.horizontal, ph)
+            .padding(.vertical, pv)
+            .background(RoundedRectangle(cornerRadius: 6).fill(bg))
+            .fixedSize()
     }
 }
