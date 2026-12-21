@@ -212,14 +212,17 @@ public struct LessonSession {
     }
 
     /// Weiter nach der Rückmeldung. true = Lektion ist zu Ende.
+    /// Am Ende bleibt die Rückmeldung stehen (auch bei einem zweiten Tipp): Die Ansicht soll beim Ausblenden
+    /// nicht noch einmal die letzte Aufgabe mit Ziffernblock zeigen, und Eingaben zählen nicht mehr.
     public mutating func next() -> Bool {
         guard phase == .feedback else { return false }
+        if failed || i + 1 >= items.count { return true }
         i += 1
         phase = .ask
         input = ""
         pick = nil
         ok = nil
-        return failed || i >= items.count
+        return false
     }
 
     /// Text unter „Nicht ganz“ bzw. bei einer Combo.

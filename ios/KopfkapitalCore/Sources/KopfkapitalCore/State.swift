@@ -11,8 +11,10 @@ private func num<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ k: K) -> Double
     return nil
 }
 
+/// Ganzzahl lesen. Werte jenseits von ±10¹⁵ (weit über allem Echten, auch Zeitstempeln in ms) gelten
+/// als fehlend: `Int(…)` stürzt sonst bei Riesenzahlen aus einem fremden Sicherungscode ab.
 private func int<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ k: K, _ def: Int = 0) -> Int {
-    guard let d = num(c, k), d.isFinite else { return def }
+    guard let d = num(c, k), d.isFinite, abs(d) <= 1e15 else { return def }
     return Int(d.rounded())
 }
 
@@ -35,7 +37,7 @@ public struct SkillProgress: Codable, Equatable {
 
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
-        lv = int(k, .lv)
+        lv = max(0, int(k, .lv)) // negative Stufe → Lektion mit Stufe ≤ 0 → Absturz im Generator
         c = int(k, .c)
         t = int(k, .t)
         last = (try? k.decodeIfPresent(String.self, forKey: .last)) ?? ""
