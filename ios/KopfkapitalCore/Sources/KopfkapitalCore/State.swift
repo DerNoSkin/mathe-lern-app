@@ -24,6 +24,18 @@ public struct SkillProgress: Codable, Equatable {
     public var t = 0
     public var last = ""
     public var seen = false
+    // Nur iOS: Antwortzeiten und kurzer Verlauf für die Statistik (fehlen in älteren Ständen)
+    /// Summe der gemessenen Antwortzeiten in ms
+    public var timeMs = 0
+    /// Anzahl der Antworten mit gemessener Zeit
+    public var timed = 0
+    /// Die ersten `historyCount` gemessenen Antworten (bleiben danach fest), siehe `encode(ok:ms:)`
+    public var early: [Int] = []
+    /// Die letzten `historyCount` gemessenen Antworten
+    public var recent: [Int] = []
+
+    /// Länge der Verläufe „Anfang“ und „zuletzt“
+    public static let historyCount = 10
 
     public init(lv: Int = 0, c: Int = 0, t: Int = 0, last: String = "", seen: Bool = false) {
         self.lv = lv
@@ -33,7 +45,10 @@ public struct SkillProgress: Codable, Equatable {
         self.seen = seen
     }
 
-    enum CodingKeys: String, CodingKey { case lv, c, t, last, seen }
+    enum CodingKeys: String, CodingKey {
+        case lv, c, t, last, seen
+        case timeMs = "ms", timed = "k", early = "e", recent = "r"
+    }
 
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
@@ -42,25 +57,104 @@ public struct SkillProgress: Codable, Equatable {
         t = int(k, .t)
         last = (try? k.decodeIfPresent(String.self, forKey: .last)) ?? ""
         seen = ((try? k.decodeIfPresent(Bool.self, forKey: .seen)) ?? nil) ?? false
+        timeMs = max(0, int(k, .timeMs))
+        timed = max(0, int(k, .timed))
+        early = history(k, .early)
+        recent = history(k, .recent)
     }
+
+    /// Zeitfelder nur schreiben, wenn es welche gibt: Sicherungscodes bleiben kurz und wie bisher.
+    public func encode(to e: Encoder) throws {
+        var k = e.container(keyedBy: CodingKeys.self)
+        try k.encode(lv, forKey: .lv)
+        try k.encode(c, forKey: .c)
+        try k.encode(t, forKey: .t)
+        try k.encode(last, forKey: .last)
+        try k.encode(seen, forKey: .seen)
+        if timed > 0 {
+            try k.encode(timeMs, forKey: .timeMs)
+            try k.encode(timed, forKey: .timed)
+            try k.encode(early, forKey: .early)
+            try k.encode(recent, forKey: .recent)
+        }
+    }
+
+    /// Antwort kompakt speichern: Zehntelsekunden (höchstens 60 s) × 2, plus 1 wenn richtig.
+    public static func encode(ok: Bool, ms: Int) -> Int { min(600, max(0, (ms + 50) / 100)) * 2 + (ok ? 1 : 0) }
+
+    /// Gemessene Antwort eintragen
+    public mutating func addTimed(ok: Bool, ms: Int) {
+        let v = Self.encode(ok: ok, ms: ms)
+        timeMs += max(0, ms)
+        timed += 1
+        if early.count < Self.historyCount { early.append(v) }
+        recent.append(v)
+        if recent.count > Self.historyCount { recent.removeFirst(recent.count - Self.historyCount) }
+    }
+
+    /// Trefferquote und Tempo eines Verlaufs
+    public struct Window: Equatable {
+        public let n: Int
+        /// 0…1
+        public let acc: Double
+        /// Ø Antwortzeit in ms
+        public let ms: Double
+    }
+
+    public static func window(_ a: [Int]) -> Window? {
+        guard !a.isEmpty else { return nil }
+        let right = a.filter { $0 % 2 == 1 }.count
+        let ms = a.reduce(0) { $0 + ($1 / 2) * 100 }
+        return Window(n: a.count, acc: Double(right) / Double(a.count), ms: Double(ms) / Double(a.count))
+    }
+
+    /// Ø Antwortzeit in ms (nil: noch nichts gemessen)
+    public var avgMs: Double? { timed > 0 ? Double(timeMs) / Double(timed) : nil }
+
+    /// Aktuelle Trefferquote: die letzten Antworten, wenn es genug gibt, sonst alle
+    public var currentAcc: Double? {
+        if recent.count >= 5, let w = Self.window(recent) { return w.acc }
+        return t > 0 ? Double(c) / Double(t) : nil
+    }
+}
+
+/// Verlauf lesen: nur gültige Werte, höchstens `historyCount`
+private func history<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ k: K) -> [Int] {
+    guard let raw = (try? c.decodeIfPresent([Double].self, forKey: k)) ?? nil else { return [] }
+    let ok = raw.filter { $0.isFinite && $0 >= 0 && $0 <= 1201 }.map { Int($0.rounded()) }
+    return Array(ok.suffix(SkillProgress.historyCount))
 }
 
 public struct DayStat: Codable, Equatable {
     public var xp = 0
+    /// Lektionen
     public var n = 0
+    /// Richtige Antworten
     public var c = 0
+    /// Antworten
     public var t = 0
+    /// Aktive Lernzeit in ms
     public var ms = 0
+    // Nur iOS (fehlen in älteren Ständen):
+    /// Summe der gemessenen Antwortzeiten in ms
+    public var rt = 0
+    /// Antworten mit gemessener Zeit
+    public var rn = 0
+    /// Lektionen im Lernpfad (Fertigkeit oder Tresor)
+    public var p = 0
 
-    public init(xp: Int = 0, n: Int = 0, c: Int = 0, t: Int = 0, ms: Int = 0) {
+    public init(xp: Int = 0, n: Int = 0, c: Int = 0, t: Int = 0, ms: Int = 0, rt: Int = 0, rn: Int = 0, p: Int = 0) {
         self.xp = xp
         self.n = n
         self.c = c
         self.t = t
         self.ms = ms
+        self.rt = rt
+        self.rn = rn
+        self.p = p
     }
 
-    enum CodingKeys: String, CodingKey { case xp, n, c, t, ms }
+    enum CodingKeys: String, CodingKey { case xp, n, c, t, ms, rt, rn, p }
 
     public init(from d: Decoder) throws {
         let k = try d.container(keyedBy: CodingKeys.self)
@@ -69,6 +163,23 @@ public struct DayStat: Codable, Equatable {
         c = int(k, .c)
         t = int(k, .t)
         ms = int(k, .ms)
+        rt = max(0, int(k, .rt))
+        rn = max(0, int(k, .rn))
+        p = max(0, int(k, .p))
+    }
+
+    public func encode(to e: Encoder) throws {
+        var k = e.container(keyedBy: CodingKeys.self)
+        try k.encode(xp, forKey: .xp)
+        try k.encode(n, forKey: .n)
+        try k.encode(c, forKey: .c)
+        try k.encode(t, forKey: .t)
+        try k.encode(ms, forKey: .ms)
+        if rn > 0 {
+            try k.encode(rt, forKey: .rt)
+            try k.encode(rn, forKey: .rn)
+        }
+        if p > 0 { try k.encode(p, forKey: .p) }
     }
 }
 
@@ -110,10 +221,17 @@ public struct AppState: Codable, Equatable {
     public var ach: [String: String] = [:]
     /// Zeitpunkt des letzten Zurücksetzens (ältere Stände anderer Geräte zählen dann nicht mehr)
     public var resetAt = 0
+    // Nur iOS:
+    /// Abgeschlossene Lektionen je Uhrzeit (0–23 Uhr)
+    public var hours: [Int] = Array(repeating: 0, count: 24)
+    /// Längste Folge richtiger Antworten in einer Lektion
+    public var comboBest = 0
 
     public init(today: String = Day.str()) { createdAt = today }
 
-    enum CodingKeys: String, CodingKey { case v, createdAt, updatedAt, onboarded, settings, skills, reviews, days, perfect, blitzBest, ach, resetAt }
+    enum CodingKeys: String, CodingKey {
+        case v, createdAt, updatedAt, onboarded, settings, skills, reviews, days, perfect, blitzBest, ach, resetAt, hours, comboBest
+    }
 
     /// Fehlende Felder werden ergänzt (ältere oder fremde Stände bleiben ladbar).
     public init(from d: Decoder) throws {
@@ -130,6 +248,10 @@ public struct AppState: Codable, Equatable {
         blitzBest = int(k, .blitzBest)
         ach = ((try? k.decodeIfPresent([String: String].self, forKey: .ach)) ?? nil) ?? [:]
         resetAt = int(k, .resetAt)
+        let h = (((try? k.decodeIfPresent([Double].self, forKey: .hours)) ?? nil) ?? []).prefix(24)
+            .map { $0.isFinite && $0 >= 0 && $0 <= 1e9 ? Int($0.rounded()) : 0 }
+        hours = h + Array(repeating: 0, count: 24 - h.count)
+        comboBest = max(0, int(k, .comboBest))
     }
 
     // MARK: Speichern als JSON
@@ -159,10 +281,19 @@ public struct AppState: Codable, Equatable {
         out.resetAt = max(a.resetAt, b.resetAt)
         out.perfect = max(a.perfect, b.perfect)
         out.blitzBest = max(a.blitzBest, b.blitzBest)
+        out.comboBest = max(a.comboBest, b.comboBest)
+        out.hours = (0 ..< 24).map { h in max(a.hours.indices.contains(h) ? a.hours[h] : 0, b.hours.indices.contains(h) ? b.hours[h] : 0) }
         for id in Set(a.skills.keys).union(b.skills.keys) {
             let x = a.skills[id] ?? SkillProgress()
             let y = b.skills[id] ?? SkillProgress()
-            out.skills[id] = SkillProgress(lv: max(x.lv, y.lv), c: max(x.c, y.c), t: max(x.t, y.t), last: x.last > y.last ? x.last : y.last, seen: x.seen || y.seen)
+            var m = SkillProgress(lv: max(x.lv, y.lv), c: max(x.c, y.c), t: max(x.t, y.t), last: x.last > y.last ? x.last : y.last, seen: x.seen || y.seen)
+            // Zeiten und Verlauf stammen zusammen aus dem Stand mit mehr Messungen
+            let z = x.timed >= y.timed ? x : y
+            m.timeMs = z.timeMs
+            m.timed = z.timed
+            m.early = z.early
+            m.recent = z.recent
+            out.skills[id] = m
         }
         for id in Set(a.reviews.keys).union(b.reviews.keys) {
             out.reviews[id] = a.reviews[id].flatMap { $0.isEmpty ? nil : $0 } ?? b.reviews[id]
@@ -170,7 +301,9 @@ public struct AppState: Codable, Equatable {
         for d in Set(a.days.keys).union(b.days.keys) {
             let x = a.days[d] ?? DayStat()
             let y = b.days[d] ?? DayStat()
-            out.days[d] = DayStat(xp: max(x.xp, y.xp), n: max(x.n, y.n), c: max(x.c, y.c), t: max(x.t, y.t), ms: max(x.ms, y.ms))
+            let z = x.rn >= y.rn ? x : y
+            out.days[d] = DayStat(xp: max(x.xp, y.xp), n: max(x.n, y.n), c: max(x.c, y.c), t: max(x.t, y.t), ms: max(x.ms, y.ms),
+                                  rt: z.rt, rn: z.rn, p: max(x.p, y.p))
         }
         for id in Set(a.ach.keys).union(b.ach.keys) {
             out.ach[id] = a.ach[id].flatMap { $0.isEmpty ? nil : $0 } ?? b.ach[id]
@@ -252,22 +385,35 @@ public struct AppState: Codable, Equatable {
 
     // MARK: Änderungen
 
-    public mutating func addDay(xp: Int = 0, n: Int = 0, c: Int = 0, t: Int = 0, ms: Int = 0, today: String = Day.str()) {
+    public mutating func addDay(xp: Int = 0, n: Int = 0, c: Int = 0, t: Int = 0, ms: Int = 0, rt: Int = 0, rn: Int = 0, p: Int = 0,
+                                today: String = Day.str())
+    {
         var cur = days[today] ?? DayStat()
         cur.xp += xp
         cur.n += n
         cur.c += c
         cur.t += t
         cur.ms += ms
+        cur.rt += rt
+        cur.rn += rn
+        cur.p += p
         days[today] = cur
     }
 
-    public mutating func recordAnswer(_ skillId: String, _ ok: Bool, today: String = Day.str()) {
+    /// Antwort für eine Fertigkeit zählen; mit Zeit (ms) auch für Tempo und Verlauf.
+    public mutating func recordAnswer(_ skillId: String, _ ok: Bool, ms: Int? = nil, today: String = Day.str()) {
         var k = skills[skillId] ?? SkillProgress()
         k.t += 1
         if ok { k.c += 1 }
         k.last = today
+        if let ms { k.addTimed(ok: ok, ms: ms) }
         skills[skillId] = k
+    }
+
+    /// Lektion der Uhrzeit von `date` zuordnen (für „Wann lernst du?“)
+    public mutating func countHour(of date: Date) {
+        let h = Day.calendar.component(.hour, from: date)
+        if hours.indices.contains(h) { hours[h] += 1 }
     }
 
     public mutating func setSkillLevel(_ skillId: String, _ lv: Int) {

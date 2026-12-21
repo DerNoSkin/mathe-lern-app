@@ -21,8 +21,20 @@ public struct LessonSession {
         case bool(Bool)
     }
 
+    /// Eine beantwortete Aufgabe mit Antwortzeit
+    public struct Answer: Equatable {
+        public let skill: String
+        public let ok: Bool
+        /// Zeit vom Erscheinen der Aufgabe bis zum Prüfen in ms (höchstens `answerCapMs`)
+        public let ms: Int
+    }
+
     public static let praise = ["Richtig!", "Stark!", "Genau!", "Sauber gerechnet!", "Perfekt!", "Klasse!", "Treffer!"]
     public static let blitzSeconds: TimeInterval = 60
+    /// Längste gezählte Antwortzeit: Wer zwischendurch die App verlässt, verfälscht die Statistik nicht.
+    public static let answerCapMs = 60_000
+    /// Längste gezählte Lesezeit auf einer Rückmeldung (Lösungsweg)
+    public static let dwellCapMs = 30_000
 
     public let kind: LessonKind
     public let skill: String?
@@ -40,7 +52,7 @@ public struct LessonSession {
     public private(set) var retries = 0
     public private(set) var combo = 0
     public private(set) var best = 0
-    public private(set) var log: [(skill: String, ok: Bool)] = []
+    public private(set) var log: [Answer] = []
     public private(set) var phase: Phase = .ask
     public var input = ""
     public private(set) var pick: Pick?
@@ -51,6 +63,12 @@ public struct LessonSession {
     public private(set) var failed = false
     public let blitzEnd: Date?
     public private(set) var score = 0
+    /// Seit wann die aktuelle Aufgabe zu sehen ist
+    public private(set) var askedAt: Date
+    /// Zeitpunkt der letzten Antwort (für die Lesezeit auf der Rückmeldung)
+    private var answeredAt: Date?
+    /// Aktive Lernzeit bisher: Antworten und Rückmeldungen, jeweils gekappt
+    public private(set) var activeMs = 0
 
     public init(kind: LessonKind, questions: [Question], skill: String? = nil, lv: Int = 0, unit: Int? = nil, target: Int? = nil,
                 pool: [Engine.PoolItem]? = nil, now: Date = Date())
@@ -64,6 +82,7 @@ public struct LessonSession {
         items = questions.enumerated().map { Item(q: $1, slot: $0) }
         slots = questions.count
         start = now
+        askedAt = now
         maxErr = kind == .jump ? 2 : 0
         blitzEnd = kind == .blitz ? now.addingTimeInterval(Self.blitzSeconds) : nil
     }
@@ -156,7 +175,14 @@ public struct LessonSession {
         case blitz(ok: Bool, flash: String)
     }
 
-    public mutating func submit() -> SubmitOutcome? {
+    /// Millisekunden zwischen zwei Zeitpunkten, begrenzt auf 0…cap
+    static func span(_ from: Date, _ to: Date, cap: Int) -> Int {
+        let v = to.timeIntervalSince(from) * 1000
+        guard v.isFinite else { return 0 }
+        return Int(min(Double(cap), max(0, v)).rounded())
+    }
+
+    public mutating func submit(now: Date = Date()) -> SubmitOutcome? {
         guard phase == .ask else { return nil }
         let q = question
         let resp: Engine.Response
@@ -169,8 +195,15 @@ public struct LessonSession {
         default: return nil
         }
         let good = Engine.check(q, resp)
-        log.append((q.skill, good))
-        if kind == .blitz { return blitzAnswer(q, good) }
+        let ms = Self.span(askedAt, now, cap: Self.answerCapMs)
+        activeMs += ms
+        log.append(Answer(skill: q.skill, ok: good, ms: ms))
+        answeredAt = now
+        if kind == .blitz {
+            // Blitzrunde: Die nächste Aufgabe erscheint sofort
+            askedAt = now
+            return blitzAnswer(q, good)
+        }
         ok = good
         phase = .feedback
         if good {
@@ -214,16 +247,29 @@ public struct LessonSession {
     /// Weiter nach der Rückmeldung. true = Lektion ist zu Ende.
     /// Am Ende bleibt die Rückmeldung stehen (auch bei einem zweiten Tipp): Die Ansicht soll beim Ausblenden
     /// nicht noch einmal die letzte Aufgabe mit Ziffernblock zeigen, und Eingaben zählen nicht mehr.
-    public mutating func next() -> Bool {
+    public mutating func next(now: Date = Date()) -> Bool {
         guard phase == .feedback else { return false }
         if failed || i + 1 >= items.count { return true }
+        if let a = answeredAt { activeMs += Self.span(a, now, cap: Self.dwellCapMs) }
+        answeredAt = nil
         i += 1
         phase = .ask
         input = ""
         pick = nil
         ok = nil
+        askedAt = now
         return false
     }
+
+    /// Aktive Lernzeit der Lektion bis `now`. Blitzrunde: die gespielte Zeit (höchstens 60 s).
+    public func activeTime(_ now: Date = Date()) -> Int {
+        if kind == .blitz { return Self.span(start, now, cap: Int(Self.blitzSeconds * 1000)) }
+        let reading = phase == .feedback ? answeredAt.map { Self.span($0, now, cap: Self.dwellCapMs) } ?? 0 : 0
+        return activeMs + reading
+    }
+
+    /// Lernpfad-Lektion (zählt für die Prognose „Wann bin ich durch?“)
+    public var isPathLesson: Bool { kind == .skill || kind == .review }
 
     /// Text unter „Nicht ganz“ bzw. bei einer Combo.
     public var feedbackSub: String {
@@ -263,11 +309,11 @@ public struct LessonSession {
 
     /// Ergebnis in den Fortschritt übernehmen.
     public func finish(into S: inout AppState, now: Date = Date(), today: String = Day.str()) -> Result {
-        let ms = max(0, Int((now.timeIntervalSince(start) * 1000).rounded()))
+        let ms = activeTime(now)
         let answered = log.count
         let rightN = log.filter(\.ok).count
         let perfect = wrong == 0 && kind != .blitz && kind != .jump
-        for e in log { S.recordAnswer(e.skill, e.ok, today: today) }
+        for e in log { S.recordAnswer(e.skill, e.ok, ms: e.ms, today: today) }
         let before = S.todayXP(today)
         let goal = S.settings.goal
         var xp = 0
@@ -300,7 +346,10 @@ public struct LessonSession {
             xp += 5
             S.perfect += 1
         }
-        S.addDay(xp: xp, n: 1, c: rightN, t: answered, ms: ms, today: today)
+        S.addDay(xp: xp, n: 1, c: rightN, t: answered, ms: ms, rt: log.reduce(0) { $0 + $1.ms }, rn: answered,
+                 p: isPathLesson ? 1 : 0, today: today)
+        S.comboBest = max(S.comboBest, best)
+        S.countHour(of: now)
         let after = S.todayXP(today)
         let ach = S.newAchievements(today: today)
         S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
