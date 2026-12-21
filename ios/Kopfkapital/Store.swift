@@ -40,18 +40,24 @@ final class Store: ObservableObject {
     private var afterCard: (() -> Void)?
 
     private let url: URL
+    /// Im Vorführmodus (Bildschirmfotos) wird nichts gespeichert.
+    private let persist: Bool
 
     init() {
         let dir = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? FileManager.default.temporaryDirectory
         url = dir.appendingPathComponent("kopfkapital-progress.json")
-        if let data = try? Data(contentsOf: url), let s = AppState.from(json: data) {
+        persist = Demo.scene == nil
+        if !persist {
+            state = Demo.state()
+        } else if let data = try? Data(contentsOf: url), let s = AppState.from(json: data) {
             state = s
         } else {
             state = AppState()
         }
         applySettings()
         if !state.onboarded { screen = .onboarding }
+        Demo.apply(self)
     }
 
     // MARK: Speichern
@@ -62,6 +68,7 @@ final class Store: ObservableObject {
     }
 
     func save() {
+        guard persist else { return }
         do {
             try state.json(pretty: false).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
@@ -73,7 +80,7 @@ final class Store: ObservableObject {
     func applySettings() {
         SoundPlayer.shared.enabled = state.settings.sound
         Haptics.enabled = state.settings.haptics
-        Reminder.reschedule(state)
+        if persist { Reminder.reschedule(state) }
     }
 
     // MARK: Lektionen starten

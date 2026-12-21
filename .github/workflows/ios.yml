@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Xcode
         run: |
@@ -56,3 +58,54 @@ jobs:
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
+
+      # Nur auf Wunsch ([screens] in der Commit-Nachricht oder manueller Start):
+      # App im Simulator in verschiedenen Szenen starten und fotografieren.
+      - name: Bildschirmfotos aus dem Simulator
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')
+        working-directory: ios
+        run: |
+          set -e
+          APP=build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
+          BID=de.kopfkapital.app.k7q2
+          pick() {
+            xcrun simctl list devices available -j | python3 -c "
+          import json, sys, re
+          want = sys.argv[1]
+          devs = [x for k, v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v]
+          m = [x for x in devs if re.fullmatch(want, x['name'])]
+          print(m[-1]['udid'] if m else '')" "$1"
+          }
+          mkdir -p shots
+          shoot() { # Gerät, Präfix, Szenen …
+            local U=$1 P=$2; shift 2
+            xcrun simctl boot "$U" || true
+            xcrun simctl bootstatus "$U" -b
+            xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+            xcrun simctl install "$U" "$APP"
+            for s in "$@"; do
+              xcrun simctl launch --terminate-running-process "$U" "$BID" -kkDemo "$s" > /dev/null
+              sleep 4
+              xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
+            done
+          }
+          BIG=$(pick 'iPhone 16'); [ -z "$BIG" ] && BIG=$(pick 'iPhone 1[5-7]( Pro)?')
+          SMALL=$(pick 'iPhone SE.*')
+          echo "Geräte: $BIG / $SMALL"
+          shoot "$BIG" "" onboarding path intro lesson feedback choice result streak blitz card train know profile
+          xcrun simctl ui "$BIG" appearance dark
+          shoot "$BIG" dark- path lesson feedback profile
+          if [ -n "$SMALL" ]; then shoot "$SMALL" se- path lesson feedback choice; fi
+          rm -rf screenshots && mkdir screenshots
+          for f in shots/*.png; do
+            sips -s format jpeg -s formatOptions 78 -Z 1100 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null
+          done
+          ls -la screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add screenshots
+          if git commit -q -m "iOS: Bildschirmfotos aus dem Simulator [skip ci]"; then
+            git pull -q --rebase origin "$GITHUB_REF_NAME"
+            git push -q origin "HEAD:$GITHUB_REF_NAME"
+            echo "::notice title=Bildschirmfotos::$(ls screenshots | tr '\n' ' ')"
+          fi

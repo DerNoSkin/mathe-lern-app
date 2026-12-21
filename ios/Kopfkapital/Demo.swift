@@ -1,0 +1,110 @@
+import Foundation
+import KopfkapitalCore
+
+// Vorführmodus für automatische Bildschirmfotos (Startargument „-kkDemo <Szene>“).
+// Nutzt einen erfundenen Lernstand im Speicher und schreibt nichts auf das Gerät.
+
+enum Demo {
+    /// Gewählte Szene oder nil im normalen Betrieb
+    static let scene: String? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-kkDemo"), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }()
+
+    /// Lernstand: Einheit 1 fertig, Einheit 2 halb, eine Woche Lernserie
+    static func state() -> AppState {
+        let today = Day.str()
+        var s = AppState(today: Day.add(today, -12))
+        s.onboarded = scene != "onboarding"
+        guard s.onboarded else { return s }
+        s.completeUnitsBefore(1, today: Day.add(today, -6))
+        let u1 = Curriculum.units[1].skills.map(\.id)
+        s.setSkillLevel(u1[0], 3)
+        s.setSkillLevel(u1[1], 1)
+        s.skills[u1[0]]?.seen = true
+        s.skills[u1[1]]?.seen = true
+        for (k, id) in s.startedSkills.enumerated() {
+            s.skills[id]?.t = 12 + k
+            s.skills[id]?.c = k % 4 == 1 ? 7 : 11 + k
+            s.skills[id]?.last = Day.add(today, -(k % 5))
+        }
+        for (k, xp) in [0, 25, 30, 15, 40, 20, 35, 10].enumerated() where xp > 0 {
+            s.addDay(xp: xp, n: xp / 10, c: xp / 2, t: xp / 2 + 2, ms: 240_000, today: Day.add(today, k - 7))
+        }
+        s.perfect = 6
+        s.blitzBest = 14
+        _ = s.newAchievements(today: today)
+        s.settings.goal = 20
+        return s
+    }
+
+    /// Szene aufbauen, nachdem der Store bereit ist
+    static func apply(_ store: Store) {
+        guard let scene else { return }
+        let u1 = Curriculum.units[1].skills.map(\.id)
+        switch scene {
+        case "train": store.tab = .train
+        case "know":
+            store.tab = .know
+            store.knowOpen = 6
+        case "profile": store.tab = .profile
+        case "card": store.showCard("zj")
+        case "intro": store.startSkill(u1[2])
+        case "lesson", "feedback", "choice", "result", "streak":
+            var qs: [Question] = []
+            if scene == "choice" {
+                for _ in 0 ..< 300 {
+                    let q = Engine.makeQuestion("ps", 2)
+                    if q.type == .choice { qs = [q]; break }
+                }
+            }
+            if qs.isEmpty { qs = (0 ..< 8).map { _ in Engine.makeQuestion(u1[1], 2, forceInput: true) } }
+            var l = LessonSession(kind: .skill, questions: qs, skill: u1[1], lv: 2, unit: 1)
+            switch scene {
+            case "lesson":
+                answer(&l, right: true, submit: false)
+            case "feedback":
+                answer(&l, right: false, submit: true)
+            case "result", "streak":
+                if scene == "streak" { store.state.days[Day.str()] = nil }
+                while true {
+                    answer(&l, right: true, submit: true)
+                    if l.next() { break }
+                }
+            default: break
+            }
+            store.lesson = l
+            store.screen = .lesson
+            if scene == "result" || scene == "streak" {
+                store.finishLesson()
+                if scene == "streak" { store.nextFlow() }
+            }
+        case "blitz":
+            if var l = LessonSession.blitz(state: store.state) {
+                for _ in 0 ..< 5 { answer(&l, right: true, submit: true) }
+                answer(&l, right: true, submit: false)
+                store.lesson = l
+                store.screen = .lesson
+            }
+        default: break
+        }
+    }
+
+    /// Antwort eintippen (richtig oder falsch) und optional prüfen
+    private static func answer(_ l: inout LessonSession, right: Bool, submit: Bool) {
+        let q = l.question
+        switch q.type {
+        case .input:
+            let a = q.answer ?? 0
+            l.input = js(right ? a : a + 1).replacingOccurrences(of: ".", with: ",")
+        case .choice:
+            let c = q.correctIndex ?? 0
+            l.choose(.index(right ? c : (c + 1) % max(1, q.options?.count ?? 1)))
+        case .tf:
+            let c = q.correctBool ?? true
+            l.choose(.bool(right ? c : !c))
+        }
+        if submit { _ = l.submit() }
+    }
+}
