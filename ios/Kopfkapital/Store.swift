@@ -66,6 +66,12 @@ final class Store: ObservableObject {
         } else if let data = try? Data(contentsOf: url), let s = AppState.from(json: data) {
             state = s
         } else {
+            // Datei da, aber nicht lesbar (beschädigt oder aus einer neueren Version): nicht beim nächsten
+            // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
+            if (try? url.checkResourceIsReachable()) == true {
+                let aside = dir.appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
+                try? FileManager.default.moveItem(at: url, to: aside)
+            }
             state = AppState()
         }
         applySettings()
@@ -99,7 +105,8 @@ final class Store: ObservableObject {
     // MARK: Lektionen starten
 
     func open(_ s: LessonSession) {
-        guard !s.items.isEmpty else { return }
+        // Doppeltipp: eine laufende Lektion nicht durch eine neue ersetzen
+        guard !s.items.isEmpty, screen != .lesson else { return }
         lesson = s
         withAnimation(.easeOut(duration: 0.2)) { screen = .lesson }
     }
@@ -144,14 +151,14 @@ final class Store: ObservableObject {
 
     /// „Los geht’s“ auf der Lernkarte: Karte gilt als gelesen, dann geht es weiter (meist in die Lektion).
     func cardGo() {
+        // Nur solange die Karte offen ist – ein zweiter Tipp darf die gerade gestartete Lektion nicht schließen.
+        guard case let .card(id, _) = screen else { return }
         let f = afterCard
         afterCard = nil
-        if case let .card(id, _) = screen {
-            var k = state.skills[id] ?? SkillProgress()
-            k.seen = true
-            state.skills[id] = k
-            commit()
-        }
+        var k = state.skills[id] ?? SkillProgress()
+        k.seen = true
+        state.skills[id] = k
+        commit()
         if let f { f() } else { screen = nil }
     }
 
