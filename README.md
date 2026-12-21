@@ -2,7 +2,17 @@
 
 Eine Lern-App fürs iPhone im Stil von Duolingo: jeden Tag ein paar Minuten Kopfrechnen, Schritt für Schritt aufbauend – von den Grundrechenarten über Prozent- und Zinsrechnung bis zu Devisen und Krediten. Alle Aufgaben sind **Kopfrechenaufgaben** mit „glatten“ Zahlen, wie sie am Bankschalter und in der Prüfung vorkommen.
 
-Die App ist eine installierbare Web-App (PWA): Sie läuft in Safari, lässt sich auf den Home-Bildschirm legen, startet dann wie eine normale App im Vollbild und funktioniert auch offline. Ein App-Store-Konto oder ein Mac ist nicht nötig.
+Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
+
+- **Native iPhone-App** (Swift/SwiftUI, Ordner [`ios/`](ios)) – wird mit Xcode auf das eigene iPhone gespielt, kostenlos mit einer normalen Apple-ID. Anleitung unten unter [iPhone-App installieren](#iphone-app-installieren).
+- **Web-App (PWA)** – läuft in Safari, lässt sich auf den Home-Bildschirm legen und funktioniert offline.
+
+<p>
+<img src="ios/screenshots/path.jpg" width="190" alt="Lernpfad">
+<img src="ios/screenshots/lesson.jpg" width="190" alt="Lektion mit Ziffernblock">
+<img src="ios/screenshots/feedback.jpg" width="190" alt="Rückmeldung mit Lösungsweg">
+<img src="ios/screenshots/profile.jpg" width="190" alt="Profil mit Statistik">
+</p>
 
 ## Was die App kann
 
@@ -34,7 +44,49 @@ Die App ist eine installierbare Web-App (PWA): Sie läuft in Safari, lässt sich
 | 10 Devisen | Euro ↔ Fremdwährung, Geld- und Briefkurs |
 | 11 Kredite | Raten & Sparpläne, Annuitätendarlehen, Beleihung & Eigenkapital |
 
-## Aufs iPhone bringen
+## iPhone-App installieren
+
+Die native App liegt in `ios/`. Du brauchst einen **Mac mit Xcode** (kostenlos im Mac App Store) und eine **normale Apple-ID** – das kostenpflichtige Entwicklerprogramm ist nicht nötig.
+
+1. Repository auf den Mac holen (Branch `claude/eager-gauss-2s78ci`) und **`ios/Kopfkapital.xcodeproj`** in Xcode öffnen.
+2. **Xcode → Einstellungen → Accounts** → „+“ → Apple-ID anmelden.
+3. Links das Projekt **Kopfkapital** anklicken → Ziel **Kopfkapital** → Reiter **Signing & Capabilities** → bei **Team** dein „(Persönliches Team)“ wählen.
+   Meldet Xcode, dass die Bundle-ID schon vergeben ist, hänge bei *Bundle Identifier* ein paar eigene Buchstaben an (z. B. `de.kopfkapital.app.k7q2xy`).
+4. iPhone per Kabel anschließen, entsperren und „Diesem Computer vertrauen“ bestätigen.
+5. Auf dem iPhone den **Entwicklermodus** einschalten: *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus* (erscheint, sobald das iPhone einmal mit Xcode verbunden war) → einschalten, iPhone startet neu.
+6. In Xcode oben dein iPhone als Ziel wählen und auf **▶︎ (Run)** klicken.
+7. Beim ersten Start: *Einstellungen → Allgemein → VPN & Geräteverwaltung* → deine Apple-ID → **Vertrauen**. Danach startet Kopfkapital wie jede andere App.
+
+**Wichtig bei der kostenlosen Apple-ID:** Apple lässt so installierte Apps nur **7 Tage** laufen. Danach öffnet sich die App nicht mehr – einfach das iPhone wieder anschließen und in Xcode erneut auf ▶︎ klicken. **Der Lernfortschritt bleibt dabei erhalten** (er liegt auf dem iPhone und wird beim Neuinstallieren nicht gelöscht). Zur Sicherheit gibt es unter *Profil → Sicherung* den Sicherungscode.
+
+Was die iPhone-App zusätzlich kann:
+
+- **Tägliche Erinnerung** als Mitteilung zur gewünschten Uhrzeit (Profil → Einstellungen), mit Hinweis auf die laufende Serie.
+- **Vibration** bei richtigen und falschen Antworten (abschaltbar), Töne respektieren den Lautlos-Schalter.
+- **Diagramm** der XP der letzten 7 Tage (antippen zeigt den Wert eines Tages).
+- Der **Sicherungscode** ist mit der Web-Version kompatibel: Fortschritt aus der Web-Version lässt sich übernehmen (Profil → Sicherung → Sicherungscode einfügen) und umgekehrt.
+
+### Aufbau der iPhone-App
+
+| Teil | Inhalt |
+| --- | --- |
+| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Serie, Erfolge, Sicherungscode. Läuft auch unter Linux. |
+| `ios/Kopfkapital` | SwiftUI-Oberfläche: Lernpfad, Lektion, Ergebnis, Lernkarten, Training, Wissen, Profil, Einstieg; Töne, Vibration, Erinnerungen. |
+| `ios/project.yml` | Projektbeschreibung für [XcodeGen](https://github.com/yonaskolb/XcodeGen); das erzeugte `Kopfkapital.xcodeproj` liegt bereits bei. |
+| `ios/screenshots` | Bildschirmfotos aus dem iOS-Simulator (automatisch erzeugt). |
+
+Die Aufgabengeneratoren sind eine genaue Übertragung der JavaScript-Fassung: Mit gleichem Zufallsstartwert erzeugen beide **exakt dieselben Aufgaben, Lösungswege und Antwortmöglichkeiten**. Das prüft ein Test mit knapp 1.000 in JavaScript erzeugten Rohaufgaben, über 700 fertigen Fragen und ganzen Lektionen:
+
+```bash
+node tools/ios-fixtures.mjs        # Vergleichsdaten aus der JavaScript-Fassung erzeugen
+cd ios/KopfkapitalCore && swift test
+# gründlicher (rund 5.000 Rohaufgaben):
+RAW=40 Q=30 node tools/ios-fixtures.mjs /tmp/gross.json && KK_FIXTURES=/tmp/gross.json swift test
+```
+
+Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf einem Mac für Simulator und iPhone und führt die Tests aus. Steht `[screens]` in der Commit-Nachricht, werden außerdem Bildschirmfotos im Simulator aufgenommen und unter `ios/screenshots` abgelegt.
+
+## Web-App aufs iPhone bringen
 
 Die App muss einmal unter einer HTTPS-Adresse erreichbar sein. Danach:
 

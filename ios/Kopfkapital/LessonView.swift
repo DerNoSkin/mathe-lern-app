@@ -61,6 +61,16 @@ struct LessonView: View {
             }
         }
         .background(K.bg.ignoresSafeArea())
+        .overlay(alignment: .bottomLeading) {
+            // Nur im Vorführ-/Testmodus: Lösung für die automatischen Oberflächentests
+            if Demo.scene != nil {
+                Text(Demo.solution(q))
+                    .font(.system(size: 2))
+                    .opacity(0.02)
+                    .accessibilityIdentifier("kk.solution")
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .top) {
             if let f = flash {
                 Text(f.text)

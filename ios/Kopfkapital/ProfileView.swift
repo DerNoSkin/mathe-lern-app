@@ -113,7 +113,10 @@ struct ProfileView: View {
         .background(K.bg)
         .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
         .alert("Fortschritt übernehmen?", isPresented: $confirmRestore) {
-            Button("Übernehmen") { doRestore() }
+            Button("Übernehmen") {
+                // Erst den Dialog schließen lassen, sonst kann die Fehlermeldung nicht erscheinen
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { doRestore() }
+            }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("Der Stand aus dem Code wird mit deinem aktuellen Fortschritt zusammengeführt. Dabei geht nichts verloren.")

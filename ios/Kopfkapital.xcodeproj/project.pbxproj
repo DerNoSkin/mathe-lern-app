@@ -10,6 +10,7 @@
 		2E6860160EA2571DEE23B64F /* ResultViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACF69A887CE943AE239ACD8 /* ResultViews.swift */; };
 		4714999AC23076A4EE2D0BC1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6BF783257DA171D9477E6129 /* Assets.xcassets */; };
 		696459891F29092134557B27 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A8ABD4D73E49193DF3DC247 /* OnboardingView.swift */; };
+		6B3F0073F9B6C72EE31E9901 /* FlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2960396769FFF07D9394B3DF /* FlowTests.swift */; };
 		6D7393AF250A2BDAF2DB345A /* LessonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B17C40BC571197646DC2B4D /* LessonView.swift */; };
 		71CF9BD9281F742846215E19 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F0932BA3DC3862A0A2A729 /* Theme.swift */; };
 		78E0752B6FE93CDD98F96274 /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51CB1BDA1AECF76A5D94883 /* Services.swift */; };
@@ -25,13 +26,25 @@
 		EA06C9B114DC89FA8C99D90C /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD61C13ED815F0F8CEEFAF06 /* ProfileView.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B2178912DC029DA78FEC193B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3C0767E8193C6087F318B981 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3007CB6768B2EE32A4171E0A;
+			remoteInfo = Kopfkapital;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		1059CFF64827FF74AEC53A04 /* Graphics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Graphics.swift; sourceTree = "<group>"; };
 		123B006BCA2453F4E9733CF3 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
 		1A8ABD4D73E49193DF3DC247 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		2960396769FFF07D9394B3DF /* FlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTests.swift; sourceTree = "<group>"; };
 		2C7B0AD14D8993CABCC4FA8F /* KopfkapitalCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KopfkapitalCore; path = KopfkapitalCore; sourceTree = SOURCE_ROOT; };
 		3B17C40BC571197646DC2B4D /* LessonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonView.swift; sourceTree = "<group>"; };
 		57F0932BA3DC3862A0A2A729 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		5B454E5E473C7DF1805F7C66 /* KopfkapitalUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KopfkapitalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B48E854373DA19939CF45A0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5EEA648AA81185A9CA83033F /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
 		6ACF69A887CE943AE239ACD8 /* ResultViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultViews.swift; sourceTree = "<group>"; };
@@ -85,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				1F0D3ECD6463A24C854958D7 /* Kopfkapital */,
+				EE563A31C5DD3BEF62F74DF0 /* KopfkapitalUITests */,
 				7B504D7F4AD06C5552DDEFD1 /* Packages */,
 				B000220E77DF6C9B75F1D543 /* Products */,
 			);
@@ -102,8 +116,17 @@
 			isa = PBXGroup;
 			children = (
 				D54EA05F084B173EEBA5899D /* Kopfkapital.app */,
+				5B454E5E473C7DF1805F7C66 /* KopfkapitalUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		EE563A31C5DD3BEF62F74DF0 /* KopfkapitalUITests */ = {
+			isa = PBXGroup;
+			children = (
+				2960396769FFF07D9394B3DF /* FlowTests.swift */,
+			);
+			path = KopfkapitalUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -129,6 +152,24 @@
 			productReference = D54EA05F084B173EEBA5899D /* Kopfkapital.app */;
 			productType = "com.apple.product-type.application";
 		};
+		7182F0E904DE5C49668DF14F /* KopfkapitalUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DC66B87E2BA59ED02A44D525 /* Build configuration list for PBXNativeTarget "KopfkapitalUITests" */;
+			buildPhases = (
+				97C254192070E853C57DCB02 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E2E29C00E1B05B2003B73DC3 /* PBXTargetDependency */,
+			);
+			name = KopfkapitalUITests;
+			packageProductDependencies = (
+			);
+			productName = KopfkapitalUITests;
+			productReference = 5B454E5E473C7DF1805F7C66 /* KopfkapitalUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -141,6 +182,11 @@
 					3007CB6768B2EE32A4171E0A = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
+					};
+					7182F0E904DE5C49668DF14F = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+						TestTargetID = 3007CB6768B2EE32A4171E0A;
 					};
 				};
 			};
@@ -162,6 +208,7 @@
 			projectRoot = "";
 			targets = (
 				3007CB6768B2EE32A4171E0A /* Kopfkapital */,
+				7182F0E904DE5C49668DF14F /* KopfkapitalUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -178,6 +225,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		97C254192070E853C57DCB02 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6B3F0073F9B6C72EE31E9901 /* FlowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		ED8B3C36814522D01397A95B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -201,7 +256,35 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		E2E29C00E1B05B2003B73DC3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3007CB6768B2EE32A4171E0A /* Kopfkapital */;
+			targetProxy = B2178912DC029DA78FEC193B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		3DCC57E31289016A179F319B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.kopfkapital.app.k7q2.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Kopfkapital;
+			};
+			name = Release;
+		};
 		867E910C63C81F0335485772 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -308,6 +391,26 @@
 			};
 			name = Release;
 		};
+		BE49DF9C4E667B58A5E01FF2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = de.kopfkapital.app.k7q2.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = Kopfkapital;
+			};
+			name = Debug;
+		};
 		E1CCA046181998D966F13173 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -390,6 +493,15 @@
 			buildConfigurations = (
 				867E910C63C81F0335485772 /* Debug */,
 				BB058B6418931290884153A9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		DC66B87E2BA59ED02A44D525 /* Build configuration list for PBXNativeTarget "KopfkapitalUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BE49DF9C4E667B58A5E01FF2 /* Debug */,
+				3DCC57E31289016A179F319B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

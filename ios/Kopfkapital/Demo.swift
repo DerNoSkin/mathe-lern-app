@@ -97,6 +97,15 @@ enum Demo {
         }
     }
 
+    /// Lösung als Text für die Oberflächentests: „input:2,5“, „choice:<Text>“ oder „tf:1“
+    static func solution(_ q: Question) -> String {
+        switch q.type {
+        case .input: return "input:" + js(q.answer ?? 0).replacingOccurrences(of: ".", with: ",")
+        case .choice: return "choice:" + (q.options?[q.correctIndex ?? 0] ?? "")
+        case .tf: return "tf:" + ((q.correctBool ?? true) ? "1" : "0")
+        }
+    }
+
     /// Antwort eintippen (richtig oder falsch) und optional prüfen
     private static func answer(_ l: inout LessonSession, right: Bool, submit: Bool) {
         let q = l.question

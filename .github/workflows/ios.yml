@@ -1,5 +1,5 @@
-# Baut die iPhone-App auf einem macOS-Rechner von GitHub (Xcode) und prüft den Kern mit den Tests.
-# Compilerfehler erscheinen als Anmerkungen am Lauf.
+# Baut die iPhone-App auf einem macOS-Rechner von GitHub (Xcode), prüft den Kern mit den Tests
+# und tippt die App im Simulator durch. Compilerfehler und fehlgeschlagene Tests erscheinen als Anmerkungen am Lauf.
 name: iOS-App
 
 on:
@@ -18,16 +18,27 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Xcode
+      - name: Xcode und Simulatoren
         run: |
           xcodebuild -version
-          xcrun simctl list devices available | grep -E "iPhone" | head -5
+          pick() {
+            xcrun simctl list devices available -j | python3 -c "
+          import json, sys, re
+          devs = [x for k, v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v]
+          m = [x for x in devs if re.fullmatch(sys.argv[1], x['name'])]
+          print(m[-1]['udid'] if m else '')" "$1"
+          }
+          BIG=$(pick 'iPhone 16'); [ -z "$BIG" ] && BIG=$(pick 'iPhone 1[5-7]( Pro)?')
+          SMALL=$(pick 'iPhone SE.*')
+          echo "Simulatoren: $BIG / $SMALL"
+          echo "SIM_BIG=$BIG" >> "$GITHUB_ENV"
+          echo "SIM_SMALL=$SMALL" >> "$GITHUB_ENV"
 
       - name: Kern testen (swift test)
         working-directory: ios/KopfkapitalCore
@@ -59,23 +70,31 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
 
+      - name: Oberflächentests im Simulator
+        working-directory: ios
+        run: |
+          set +e
+          xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
+            -destination "id=$SIM_BIG" -derivedDataPath build-test test > test.log 2>&1
+          code=$?
+          enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
+          grep -E "Test Case .*(passed|failed)|Executed [0-9]+ test" test.log | tail -20
+          res=$(grep -E "Test Case .*(passed|failed)" test.log | sed -E "s/.*-\[[^ ]+ ([^]]+)\].*(passed|failed).*\(([0-9.]+) seconds\).*/\1: \2 (\3 s)/" | sort -u)
+          fails=$(grep -E ": error: " test.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -40)
+          if [ -n "$res" ]; then echo "::notice title=Oberflächentests::$(printf '%s\n' "$res" | enc)"; fi
+          if [ -n "$fails" ]; then echo "::error title=Oberflächentests fehlgeschlagen::$(printf '%s\n' "$fails" | enc)"; fi
+          if [ $code -ne 0 ] && [ -z "$res" ]; then echo "::error title=Testlauf::$(tail -30 test.log | enc)"; fi
+          exit $code
+
       # Nur auf Wunsch ([screens] in der Commit-Nachricht oder manueller Start):
       # App im Simulator in verschiedenen Szenen starten und fotografieren.
       - name: Bildschirmfotos aus dem Simulator
-        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')
+        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')) }}
         working-directory: ios
         run: |
           set -e
           APP=build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
           BID=de.kopfkapital.app.k7q2
-          pick() {
-            xcrun simctl list devices available -j | python3 -c "
-          import json, sys, re
-          want = sys.argv[1]
-          devs = [x for k, v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v]
-          m = [x for x in devs if re.fullmatch(want, x['name'])]
-          print(m[-1]['udid'] if m else '')" "$1"
-          }
           mkdir -p shots
           shoot() { # Gerät, Präfix, Szenen …
             local U=$1 P=$2; shift 2
@@ -89,13 +108,10 @@ jobs:
               xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
             done
           }
-          BIG=$(pick 'iPhone 16'); [ -z "$BIG" ] && BIG=$(pick 'iPhone 1[5-7]( Pro)?')
-          SMALL=$(pick 'iPhone SE.*')
-          echo "Geräte: $BIG / $SMALL"
-          shoot "$BIG" "" onboarding path sheet intro lesson feedback choice result streak goal ach blitz card train know profile
-          xcrun simctl ui "$BIG" appearance dark
-          shoot "$BIG" dark- path sheet lesson feedback result card profile
-          if [ -n "$SMALL" ]; then shoot "$SMALL" se- onboarding path lesson feedback choice result; fi
+          shoot "$SIM_BIG" "" onboarding path sheet intro lesson feedback choice result streak goal ach blitz card train know profile
+          xcrun simctl ui "$SIM_BIG" appearance dark
+          shoot "$SIM_BIG" dark- path sheet lesson feedback result card profile
+          if [ -n "$SIM_SMALL" ]; then shoot "$SIM_SMALL" se- onboarding path lesson feedback choice result; fi
           rm -rf screenshots && mkdir screenshots
           for f in shots/*.png; do
             sips -s format jpeg -s formatOptions 78 -Z 1100 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null

@@ -1,0 +1,173 @@
+import XCTest
+
+// Oberflächentests im Simulator: tippen die App wie ein Mensch durch.
+// Die App läuft dabei im Vorführmodus (nichts wird gespeichert) und verrät die Lösung
+// über ein unsichtbares Element „kk.solution“.
+
+final class FlowTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+        app = XCUIApplication()
+    }
+
+    private func launch(_ scene: String) {
+        app.launchArguments = ["-kkDemo", scene]
+        app.launch()
+    }
+
+    // MARK: Helfer
+
+    private func button(containing text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    private func element(beginningWith text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
+    }
+
+    private func wait(_ e: XCUIElement, _ what: String, timeout: TimeInterval = 6, file: StaticString = #filePath, line: UInt = #line) {
+        if !e.waitForExistence(timeout: timeout) {
+            let texts = app.staticTexts.allElementsBoundByIndex.prefix(14).map(\.label).joined(separator: " | ")
+            let buttons = app.buttons.allElementsBoundByIndex.prefix(14).map(\.label).joined(separator: " | ")
+            XCTFail("Nicht gefunden: \(what). Sichtbare Texte: \(texts). Knöpfe: \(buttons)", file: file, line: line)
+        }
+    }
+
+    private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        wait(e, what, file: file, line: line)
+        e.tap()
+    }
+
+    /// Aktuelle Aufgabe beantworten (richtig oder absichtlich falsch) und prüfen lassen.
+    private func answer(wrong: Bool = false, check: Bool = true) {
+        let sol = app.staticTexts["kk.solution"]
+        wait(sol, "Lösung der Aufgabe")
+        let s = sol.label
+        if s.hasPrefix("input:") {
+            let v = wrong ? "9999" : String(s.dropFirst(6))
+            for ch in v { tap(app.buttons[ch == "," ? "Komma" : String(ch)], "Taste \(ch)") }
+        } else if s.hasPrefix("choice:") {
+            let right = String(s.dropFirst(7))
+            if wrong {
+                let other = app.buttons.allElementsBoundByIndex.first { b in
+                    b.frame.minY > 150 && !["Prüfen", "Lektion beenden", right].contains(b.label) && !b.label.isEmpty
+                }
+                tap(other ?? app.buttons[right], "falsche Antwort")
+            } else {
+                tap(app.buttons[right], "Antwort \(right)")
+            }
+        } else if s.hasPrefix("tf:") {
+            let yes = (s == "tf:1") != wrong
+            tap(app.buttons[yes ? "Stimmt" : "Stimmt nicht"], "Stimmt-Knopf")
+        } else {
+            XCTFail("Unbekannte Lösung: \(s)")
+        }
+        if check, app.buttons["Prüfen"].exists { app.buttons["Prüfen"].tap() }
+    }
+
+    /// Lektion bis zum Ende spielen; die erste Antwort absichtlich falsch.
+    private func playLesson(firstWrong: Bool) {
+        var first = firstWrong
+        for _ in 0 ..< 30 {
+            if app.staticTexts["Lektion geschafft!"].waitForExistence(timeout: 1) { return }
+            answer(wrong: first)
+            if first { wait(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nicht ganz'")).firstMatch, "Rückmeldung „Nicht ganz“") }
+            first = false
+            let next = app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Verstanden'")).firstMatch
+            tap(next, "Weiter nach der Rückmeldung")
+        }
+        XCTFail("Lektion endet nicht")
+    }
+
+    private func quitLesson() {
+        tap(app.buttons["Lektion beenden"], "Lektion beenden")
+        tap(app.alerts.buttons["Beenden"], "Beenden im Dialog")
+    }
+
+    // MARK: Tests
+
+    /// Erster Start: Einstieg → Lernkarte → erste Lektion (mit Fehler) → Ergebnis, Serie, Erfolg → Lernpfad.
+    func testFirstLessonFromOnboarding() {
+        launch("onboarding")
+        tap(app.buttons["Los geht’s"], "Los geht’s (Begrüßung)")
+        wait(app.staticTexts["Wie viel möchtest du täglich üben?"], "Frage nach dem Tagesziel")
+        tap(button(containing: "Ernsthaft"), "Tagesziel 30")
+        tap(app.buttons["Weiter"], "Weiter (Tagesziel)")
+        tap(button(containing: "Ganz von vorne"), "Ganz von vorne")
+
+        wait(app.staticTexts["Neue Fertigkeit"], "Lernkarte vor der ersten Lektion")
+        tap(app.buttons["Los geht’s"], "Los geht’s (Lernkarte)")
+
+        playLesson(firstWrong: true)
+        wait(app.staticTexts["„Addieren“: Stufe 1 von 3 geschafft."], "Untertitel des Ergebnisses")
+        tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
+        wait(app.staticTexts["Serie gestartet!"], "Serien-Bildschirm")
+        tap(app.buttons["Weiter"], "Weiter (Serie)")
+        wait(app.staticTexts["Neuer Erfolg!"], "Erfolg „Erste Schritte“")
+        tap(app.buttons["Super"], "Super (Erfolg)")
+
+        // Zurück im Lernpfad: Tagesziel 30 in der Kopfzeile, erste Fertigkeit auf Stufe 1
+        wait(element(beginningWith: "Heute 10 von 30 XP"), "Kopfzeile mit 10 von 30 XP")
+        tap(app.buttons["Addieren – Stufe 1 von 3"], "Knoten „Addieren“")
+        tap(button(containing: "Lektion 2 starten"), "Lektion 2 starten (Blatt)")
+        wait(app.staticTexts["kk.solution"], "zweite Lektion")
+        quitLesson()
+        wait(app.buttons["Addieren – Stufe 1 von 3"], "Lernpfad nach dem Abbrechen")
+    }
+
+    /// Training, Wissen und Profil mit vorhandenem Lernstand.
+    func testTabs() {
+        launch("path")
+        tap(app.tabBars.buttons["Training"], "Tab Training")
+        tap(button(containing: "Tagestraining"), "Tagestraining")
+        answer()
+        tap(app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Verstanden'")).firstMatch, "Weiter")
+        quitLesson()
+
+        tap(app.tabBars.buttons["Wissen"], "Tab Wissen")
+        wait(app.staticTexts["Spickzettel"], "Spickzettel")
+        tap(button(containing: "Grundlagen"), "Einheit Grundlagen aufklappen")
+        tap(button(containing: "Addieren"), "Lernkarte Addieren")
+        wait(app.staticTexts["Lernkarte"], "Lernkarte")
+        tap(app.buttons["Schließen"].firstMatch, "Lernkarte schließen")
+
+        tap(app.tabBars.buttons["Profil"], "Tab Profil")
+        wait(app.staticTexts["Dein Fortschritt"], "Profil")
+        wait(element(beginningWith: "Lernserie: 7 Tage"), "Kachel Lernserie")
+        tap(app.segmentedControls.buttons["50"], "Tagesziel 50")
+        wait(element(beginningWith: "Heute 10 von 50 XP"), "Kopfzeile mit neuem Tagesziel")
+    }
+
+    /// Blitzrunde: drei richtige Antworten zählen als drei Punkte.
+    func testBlitz() {
+        launch("path")
+        tap(app.tabBars.buttons["Training"], "Tab Training")
+        tap(button(containing: "Blitzrunde"), "Blitzrunde")
+        for _ in 0 ..< 3 {
+            answer(check: false)
+            tap(app.buttons["OK"], "OK (Blitzrunde)")
+        }
+        wait(element(beginningWith: "Punkte: 3"), "3 Punkte")
+        quitLesson()
+    }
+
+    /// Sicherung: Code kopieren, ungültigen Code ablehnen.
+    func testBackup() {
+        launch("profile")
+        let copy = app.buttons["Kopieren"]
+        for _ in 0 ..< 12 where !copy.isHittable { app.swipeUp() }
+        tap(copy, "Sicherungscode kopieren")
+        wait(app.staticTexts["Sicherungscode kopiert"], "Hinweis „kopiert“")
+        tap(app.buttons["Sicherungscode einfügen"], "Sicherungscode einfügen")
+        let field = app.textViews["Sicherungscode"]
+        tap(field, "Eingabefeld")
+        field.typeText("KK1:kaputt")
+        for _ in 0 ..< 3 where !app.buttons["Fortschritt übernehmen"].isHittable { app.swipeUp() }
+        tap(app.buttons["Fortschritt übernehmen"], "Fortschritt übernehmen")
+        tap(app.alerts.buttons["Übernehmen"], "Übernehmen im Dialog")
+        wait(app.alerts["Das hat nicht geklappt"], "Fehlermeldung bei kaputtem Code")
+        tap(app.alerts.buttons["OK"], "OK")
+    }
+}
