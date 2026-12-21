@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 60;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -191,6 +191,7 @@
 				};
 			};
 			buildConfigurationList = 3EDCBC7C153B919F51EEA15E /* Build configuration list for PBXProject "Kopfkapital" */;
+			compatibilityVersion = "Xcode 15.0";
 			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -202,7 +203,6 @@
 			packageReferences = (
 				AA1426E1761A05E16390AFE6 /* XCLocalSwiftPackageReference "KopfkapitalCore" */,
 			);
-			preferredProjectObjectVersion = 77;
 			productRefGroup = B000220E77DF6C9B75F1D543 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";

@@ -7,6 +7,8 @@ options:
   deploymentTarget:
     iOS: "16.0"
   developmentLanguage: de
+  # Öffnet sich ab Xcode 15 (neuere Formate bräuchten Xcode 16)
+  projectFormat: xcode15_0
   createIntermediateGroups: true
 packages:
   KopfkapitalCore:
