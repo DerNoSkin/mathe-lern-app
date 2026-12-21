@@ -104,7 +104,7 @@ struct OverlayHost: View {
     }
 
     private var pageAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.9)
+        Motion.pick(Motion.smooth, reduceMotion)
     }
 }
 
@@ -193,7 +193,7 @@ struct TopBar: View {
     }
 
     private var numbers: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.75)
+        Motion.pick(Motion.snappy, reduceMotion)
     }
 
     private func holdIfCovered() {
@@ -269,7 +269,7 @@ struct GoalRing: View {
     }
 
     private var fill: Animation {
-        reduceMotion ? .easeOut(duration: 0.3) : .spring(response: 0.55, dampingFraction: 0.8)
+        reduceMotion ? .easeOut(duration: 0.3) : Motion.grow
     }
 }
 

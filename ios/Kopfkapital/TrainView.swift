@@ -103,8 +103,8 @@ private struct TrainAppear: ViewModifier {
     func body(content: Content) -> some View {
         let delay: Double = 0.04 + 0.06 * Double(index)
         let anim: Animation = reduceMotion
-            ? Animation.easeOut(duration: 0.2)
-            : Animation.spring(response: 0.45, dampingFraction: 0.82).delay(delay)
+            ? Motion.fade
+            : Motion.smooth.delay(delay)
         let dy: CGFloat = (shown || reduceMotion) ? 0 : 16
         content
             .opacity(shown ? 1 : 0)
@@ -173,7 +173,7 @@ private struct TrainPressBody: View {
         // Runter schnell, beim Loslassen mit leichtem Nachfedern
         let anim: Animation = reduceMotion
             ? Animation.easeOut(duration: 0.08)
-            : (p ? Animation.spring(response: 0.2, dampingFraction: 0.8) : Animation.spring(response: 0.34, dampingFraction: 0.55))
+            : (p ? Motion.press : Motion.release)
         let dy: CGFloat = p ? 4 : 0
         let scale: CGFloat = (p && !reduceMotion) ? 0.985 : 1
         configuration.label

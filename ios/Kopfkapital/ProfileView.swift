@@ -114,7 +114,7 @@ struct ProfileView: View {
 
     private var settings: some View {
         let s = store.state.settings
-        let goalAnim: Animation? = reduceMotion ? nil : Animation.spring(response: 0.4, dampingFraction: 0.85)
+        let goalAnim: Animation? = reduceMotion ? nil : Motion.snappy
         return VStack(spacing: 0) {
             ProfileSettingRow(icon: "target", title: "Tagesziel (XP)") {
                 Picker("Tagesziel", selection: Binding(get: { s.goal }, set: { g in
@@ -185,7 +185,7 @@ struct ProfileView: View {
         Haptics.tap()
         guard on else {
             reminderAsking = false
-            withAnimation(.easeInOut(duration: 0.25)) { store.state.settings.reminder = false }
+            withAnimation(Motion.smooth) { store.state.settings.reminder = false }
             store.commit()
             return
         }
@@ -204,7 +204,7 @@ struct ProfileView: View {
             notifDenied = true
             return
         }
-        withAnimation(.easeInOut(duration: 0.25)) { store.state.settings.reminder = true }
+        withAnimation(Motion.smooth) { store.state.settings.reminder = true }
         store.commit()
         let s = store.state.settings
         store.showToast("Erinnerung um \(String(format: "%02d:%02d", s.reminderHour, s.reminderMinute)) Uhr")
@@ -297,10 +297,10 @@ struct ProfileView: View {
         store.showToast("Sicherungscode kopiert")
         copyTick += 1
         let tick = copyTick
-        withAnimation(.easeOut(duration: 0.15)) { copied = true }
+        withAnimation(Motion.snappy) { copied = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             guard tick == copyTick else { return }
-            withAnimation(.easeOut(duration: 0.2)) { copied = false }
+            withAnimation(Motion.fade) { copied = false }
         }
     }
 
@@ -308,7 +308,7 @@ struct ProfileView: View {
         do {
             try store.restore(code)
             code = ""
-            withAnimation(.easeInOut(duration: 0.25)) { restoreOpen = false }
+            withAnimation(Motion.smooth) { restoreOpen = false }
             Haptics.success()
             store.showToast("Fortschritt übernommen")
         } catch {
@@ -373,8 +373,8 @@ private struct ProfileStatTile<Icon: View>: View {
         // Zahlen rollen beim Wechsel weich um; bei „Bewegung reduzieren“ nur Überblendung
         let change: ContentTransition = reduceMotion ? ContentTransition.opacity : ContentTransition.numericText()
         let anim: Animation = reduceMotion
-            ? Animation.easeInOut(duration: 0.2)
-            : Animation.spring(response: 0.45, dampingFraction: 0.82)
+            ? Motion.fade
+            : Motion.smooth
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 icon.font(.system(size: 14))
@@ -734,7 +734,7 @@ private struct ProfileWeekChart: View, Equatable {
         for k in 0 ..< n {
             let delay: Double = 0.12 + 0.05 * Double(k)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { grown = max(grown, k + 1) }
+                withAnimation(Motion.grow) { grown = max(grown, k + 1) }
             }
         }
     }
@@ -744,10 +744,10 @@ private struct ProfileWeekChart: View, Equatable {
         Haptics.tap()
         selTick += 1
         let tick = selTick
-        withAnimation(.easeOut(duration: 0.2)) { selected = selected == d ? nil : d }
+        withAnimation(Motion.snappy) { selected = selected == d ? nil : d }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             guard tick == selTick else { return }
-            withAnimation(.easeOut(duration: 0.25)) { selected = nil }
+            withAnimation(Motion.smooth) { selected = nil }
         }
     }
 

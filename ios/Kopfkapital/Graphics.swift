@@ -156,7 +156,7 @@ struct Taler: View {
             .animation(breathing ? Taler.breath : Taler.settle, value: breathing)
             .offset(y: lift)
         }
-        .animation(.easeInOut(duration: 0.25), value: mood)
+        .animation(Motion.fade, value: mood)
         .onAppear { startIdle() }
         .onDisappear { stopIdle() }
         .onChange(of: mood) { m in
@@ -226,7 +226,7 @@ struct Taler: View {
         guard lively else { return }
         withAnimation(.easeOut(duration: 0.15)) { hopUp = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.6)) { hopUp = false }
+            withAnimation(Motion.snappy) { hopUp = false }
         }
     }
 }

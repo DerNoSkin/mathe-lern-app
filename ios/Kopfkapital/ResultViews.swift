@@ -21,7 +21,7 @@ struct ResultFlowView: View {
         }
         .id(store.flowStep)
         .transition(screenTransition)
-        .animation(.easeInOut(duration: 0.25), value: store.flowStep)
+        .animation(Motion.smooth, value: store.flowStep)
     }
 
     /// Der neue Bildschirm kommt von rechts. Der alte blendet aus und ist dabei sofort nicht mehr antippbar
@@ -62,8 +62,7 @@ private struct ResultFrame<Content: View>: View {
         }
         .background(K.bg.ignoresSafeArea())
         .onAppear {
-            let anim: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.75)
-            withAnimation(anim) { shown = true }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { shown = true }
             // VoiceOver: neuer Bildschirm im selben Vollbild
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
@@ -159,9 +158,9 @@ struct ResultScreen: View {
         }
     }
 
-    /// Auftritt eines Elements: federnd und verzögert; bei „Bewegung reduzieren“ nur kurz überblenden
+    /// Auftritt eines Elements: leicht federnd und verzögert; bei „Bewegung reduzieren“ nur kurz überblenden
     private func appear(_ delay: Double) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.58).delay(delay)
+        reduceMotion ? .easeOut(duration: 0.2) : Motion.bouncy.delay(delay)
     }
 
     /// Hochzählender Wert in einer Kachel
@@ -217,7 +216,7 @@ private struct ResultTile<V: View>: View {
     var body: some View {
         let scale: CGFloat = go || reduceMotion ? 1 : 0.6
         let delay: Double = 0.3 + 0.1 * Double(index)
-        let anim: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.62).delay(delay)
+        let anim: Animation = reduceMotion ? .easeOut(duration: 0.2) : Motion.bouncy.delay(delay)
         VStack(spacing: 6) {
             Text(label.uppercased())
                 .font(rounded(12, .heavy))
@@ -308,10 +307,10 @@ private struct ResultConfettiBit {
 }
 
 private enum ResultConfettiPainter {
-    static let duration: Double = 2.2
+    static let duration: Double = 2.0
     private static let colors: [Color] = ["#f5b400", "#1f5cff", "#0e9f6e", "#e5484d", "#ff7a1a", "#8b5cf6", "#38bdf8"].map { Color(hex: $0) }
     /// 56 Teilchen, immer gleich verteilt (fester Startwert)
-    private static let bits: [ResultConfettiBit] = makeBits(56)
+    private static let bits: [ResultConfettiBit] = makeBits(40)
 
     static func draw(_ gc: inout GraphicsContext, size: CGSize, t: Double) {
         guard t >= 0, t < duration else { return }
@@ -380,7 +379,7 @@ struct StreakScreen: View {
         let phase: CGFloat = lit && !reduceMotion ? 1 : 0
         let flameScale: CGFloat = on ? 1 : 0.3
         let badgeScale: CGFloat = on ? 1 : 0.2
-        let roll: Animation? = reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.75).delay(0.5)
+        let roll: Animation? = reduceMotion ? nil : Motion.smooth.delay(0.5)
         ResultFrame(onNext: { store.nextFlow() }) {
             VStack(spacing: -22) {
                 Image(systemName: "flame.fill")
@@ -456,12 +455,12 @@ struct StreakScreen: View {
     }
 
     private func appear(_ delay: Double) -> Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.55).delay(delay)
+        reduceMotion ? .easeOut(duration: 0.2) : Motion.reveal.delay(delay)
     }
 
     private func dayAnimation(_ i: Int) -> Animation {
         let delay: Double = 0.55 + 0.08 * Double(i)
-        return reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.55).delay(delay)
+        return reduceMotion ? .easeOut(duration: 0.2) : Motion.bouncy.delay(delay)
     }
 }
 
@@ -536,7 +535,7 @@ struct AchievementScreen: View {
         let spin: Double = on ? 0 : 200
         let scale: CGFloat = on ? 1 : 0.2
         let burst: CGFloat = go && !reduceMotion ? 1 : 0
-        let pop: Animation = reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.7, dampingFraction: 0.62)
+        let pop: Animation = reduceMotion ? .easeOut(duration: 0.2) : Motion.reveal
         ResultFrame(button: "Super", gold: true, onNext: { store.nextFlow() }) {
             // Abzeichen dreht sich federnd herein, dann huscht ein Glanz darüber
             ZStack {

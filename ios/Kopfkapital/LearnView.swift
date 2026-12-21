@@ -147,10 +147,10 @@ struct LearnView: View {
     private func thaw(_ pop: [Int]) {
         guard frozen != nil else { return }
         if reduceMotion {
-            withAnimation(.easeInOut(duration: 0.25)) { frozen = nil }
+            withAnimation(Motion.fade) { frozen = nil }
             return
         }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { frozen = nil }
+        withAnimation(Motion.smooth) { frozen = nil }
         if !pop.isEmpty { Haptics.bump() }
         for (n, k) in pop.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15 * Double(n)) {
@@ -163,7 +163,7 @@ struct LearnView: View {
         plan.scrolledTo = k
         let id = k >= Curriculum.nodes.count ? "finale" : "node-\(k)"
         if animated && !reduceMotion {
-            withAnimation(.easeInOut(duration: 0.5)) { proxy.scrollTo(id, anchor: .center) }
+            withAnimation(Motion.smooth) { proxy.scrollTo(id, anchor: .center) }
         } else {
             proxy.scrollTo(id, anchor: .center)
         }
@@ -381,7 +381,7 @@ private struct PathNodeView: View, Equatable {
 
     /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom (sonst nur Überblendung)
     private var accentTransition: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.5).combined(with: .opacity)
+        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.7).combined(with: .opacity)
     }
 }
 
@@ -420,7 +420,7 @@ private struct PathCurrentAccent: View {
     }
 
     private func breath(_ on: Bool) -> Animation {
-        on ? .easeInOut(duration: 1.0).repeatForever(autoreverses: true) : .easeOut(duration: 0.2)
+        on ? .easeInOut(duration: 1.4).repeatForever(autoreverses: true) : Motion.fade
     }
 }
 
@@ -498,9 +498,9 @@ private struct PathNodeButtonBody: View {
     }
 
     private func press(_ down: Bool) -> Animation {
-        if down { return .easeOut(duration: 0.05) }
+        if down { return Motion.press }
         if reduceMotion { return .easeOut(duration: 0.12) }
-        return .spring(response: 0.3, dampingFraction: 0.52)
+        return Motion.release
     }
 }
 
@@ -518,7 +518,7 @@ struct LevelRing: View {
             LevelArcs(fill: CGFloat(min(max(lv, 0), n)), count: n).stroke(color, style: style)
         }
         .padding(lineWidth / 2)
-        .animation(.easeOut(duration: 0.6), value: lv)
+        .animation(Motion.grow, value: lv)
         .accessibilityHidden(true)
     }
 }

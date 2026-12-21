@@ -77,7 +77,7 @@ struct KnowView: View {
             if still {
                 proxy.scrollTo("ku-\(i)", anchor: .top)
             } else {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) { proxy.scrollTo("ku-\(i)", anchor: .top) }
+                withAnimation(Motion.smooth) { proxy.scrollTo("ku-\(i)", anchor: .top) }
             }
         }
     }
@@ -210,7 +210,7 @@ private struct KnowUnitCards: View, Equatable {
 
 /// Weiches Auf- und Zuklappen; bei „Bewegung reduzieren“ kurz und ohne Federn
 private func knowExpandAnimation(_ reduceMotion: Bool) -> Animation {
-    reduceMotion ? Animation.easeInOut(duration: 0.2) : Animation.spring(response: 0.38, dampingFraction: 0.86)
+    Motion.pick(Motion.snappy, reduceMotion)
 }
 
 // MARK: VoiceOver

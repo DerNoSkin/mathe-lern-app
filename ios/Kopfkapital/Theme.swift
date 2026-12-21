@@ -98,8 +98,14 @@ enum Motion {
     static let bouncy = Animation.spring(response: 0.5, dampingFraction: 0.74)
     /// Werte und Balken, die wachsen
     static let grow = Animation.spring(response: 0.6, dampingFraction: 1)
+    /// Großer Auftritt (Abzeichen, Flamme): langsamer, mit einem Hauch Federung
+    static let reveal = Animation.spring(response: 0.7, dampingFraction: 0.8)
     /// Reine Überblendung (auch für „Bewegung reduzieren“)
     static let fade = Animation.easeInOut(duration: 0.2)
+    /// Eindrücken beim Antippen (sofort)
+    static let press = Animation.easeOut(duration: 0.06)
+    /// Loslassen nach dem Antippen: kurze Feder ohne Wackeln
+    static let release = Animation.spring(response: 0.3, dampingFraction: 0.74)
 
     /// Bei „Bewegung reduzieren“ nur überblenden
     static func pick(_ a: Animation, _ reduceMotion: Bool) -> Animation { reduceMotion ? fade : a }
@@ -111,8 +117,8 @@ enum Motion {
 /// (bei „Bewegung reduzieren“ ohne Nachschwingen).
 private enum ThemeMotion {
     static func press(_ down: Bool, _ reduceMotion: Bool) -> Animation {
-        if down { return .easeOut(duration: 0.05) }
-        return reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 0.55)
+        if down { return Motion.press }
+        return reduceMotion ? .easeOut(duration: 0.12) : Motion.release
     }
 }
 
@@ -157,7 +163,7 @@ private struct ChunkyBody: View {
             .background(shape.fill(enabled ? edge : K.lock2).offset(y: depth))
             .padding(.bottom, depth)
             .contentShape(Rectangle())
-            .animation(.easeInOut(duration: 0.2), value: enabled)
+            .animation(Motion.fade, value: enabled)
     }
 }
 
@@ -248,7 +254,7 @@ struct Meter: View {
     @State private var glowRun = 0
 
     init(value: Double, color: Color = K.pri, height: CGFloat = 10,
-         animation: Animation? = .spring(response: 0.45, dampingFraction: 0.8)) {
+         animation: Animation? = Motion.smooth) {
         self.value = value
         self.color = color
         self.height = height

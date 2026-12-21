@@ -177,26 +177,19 @@ private struct LessonStage: View {
 
     // MARK: Animationen
 
-    /// Fragewechsel: federnd, alte Aufgabe nach links hinaus, neue von rechts herein
-    private var stepAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.42, dampingFraction: 0.8)
-    }
+    /// Fragewechsel: alte Aufgabe gleitet nach links hinaus, neue von rechts herein (ohne Nachschwingen)
+    private var stepAnimation: Animation { Motion.pick(Motion.smooth, reduceMotion) }
 
-    /// Nach dem Prüfen: Rückmeldung federt von unten herein
-    private var checkAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.8)
-    }
+    /// Nach dem Prüfen: Rückmeldung gleitet von unten herein
+    private var checkAnimation: Animation { Motion.pick(Motion.snappy, reduceMotion) }
 
-    private var progressAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.5, dampingFraction: 0.72)
-    }
+    private var progressAnimation: Animation { Motion.pick(Motion.smooth, reduceMotion) }
 
-    private var comboAnimation: Animation {
-        reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.6)
-    }
+    /// Combo-Anzeige: kleine Belohnung, leicht federnd
+    private var comboAnimation: Animation { Motion.pick(Motion.bouncy, reduceMotion) }
 
     private var comboTransition: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.2).combined(with: .opacity)
+        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.6).combined(with: .opacity)
     }
 
     private var questionTransition: AnyTransition {
@@ -215,7 +208,7 @@ private struct LessonStage: View {
 
     private func flashTransition(good: Bool) -> AnyTransition {
         if reduceMotion { return .opacity }
-        let pop = AnyTransition.scale(scale: 0.6).combined(with: .opacity)
+        let pop = AnyTransition.scale(scale: 0.8).combined(with: .opacity)
         return .asymmetric(insertion: good ? pop : pop.combined(with: .lessonShakeIn), removal: .opacity)
     }
 
@@ -233,7 +226,7 @@ private struct LessonStage: View {
 
     private func choose(_ p: LessonSession.Pick) {
         guard let l = model.session, l.phase == .ask, !timeIsUp(l) else { return }
-        let anim: Animation? = reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.65)
+        let anim: Animation? = reduceMotion ? nil : Motion.snappy
         withAnimation(anim) { _ = model.session?.choose(p) }
         if l.kind == .blitz {
             submit()
@@ -269,13 +262,12 @@ private struct LessonStage: View {
 
     private func showFlash(_ text: String, good: Bool) {
         let f = Flash(text: text, good: good)
-        let anim: Animation = reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.6)
-        withAnimation(anim) { flash = f }
+        withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { flash = f }
         let said = text.hasPrefix("= ") ? "Richtig ist " + String(text.dropFirst(2)) : text
         UIAccessibility.post(notification: .announcement, argument: good ? "Richtig" : "Falsch. " + said)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
             if flash == f {
-                withAnimation(.easeOut(duration: 0.2)) { flash = nil }
+                withAnimation(Motion.fade) { flash = nil }
             }
         }
     }
@@ -644,7 +636,7 @@ private struct AnswerBox: View {
         let typed = fmtTyping(l.input)
         let size = LessonTypedSize.fit(typed, unit: q.unit, expr: q.expr)
         let effect: Animation? = reduceMotion ? nil : .linear(duration: 0.5)
-        let typing: Animation? = reduceMotion ? nil : .spring(response: 0.26, dampingFraction: 0.6)
+        let typing: Animation? = reduceMotion ? nil : Motion.snappy
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if q.expr { Text("=").font(rounded(36)).foregroundColor(K.ink3) }
             LessonTyped(text: typed, size: size, color: color, strike: state == false, caret: state == nil)
@@ -657,7 +649,7 @@ private struct AnswerBox: View {
         .frame(minWidth: 220, minHeight: 72)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 2.5))
-        .animation(.easeOut(duration: 0.22), value: state)
+        .animation(Motion.fade, value: state)
         .overlay(LessonGlow(animatableData: answered, color: glow, radius: 18))
         .modifier(LessonShake(amount: shake, animatableData: answered))
         .modifier(LessonHop(amount: hop, animatableData: answered))
@@ -701,7 +693,7 @@ private struct LessonTyped: View {
 
     private var charTransition: AnyTransition {
         if reduceMotion { return .opacity }
-        let pop = AnyTransition.scale(scale: 0.2, anchor: .bottom).combined(with: .opacity)
+        let pop = AnyTransition.scale(scale: 0.5, anchor: .bottom).combined(with: .opacity)
         return .asymmetric(insertion: pop, removal: .opacity)
     }
 }
@@ -816,7 +808,7 @@ private struct OptionBody: View {
         let pressed = configuration.isPressed
         let edge: CGFloat = 4
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        let release: Animation? = pressed || reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.5)
+        let release: Animation? = pressed || reduceMotion ? nil : Motion.release
         configuration.label
             .font(rounded(19))
             .foregroundColor(look.fg)
@@ -830,7 +822,7 @@ private struct OptionBody: View {
             .padding(.bottom, edge)
             .contentShape(Rectangle())
             .animation(release, value: pressed)
-            .animation(.easeOut(duration: 0.18), value: look)
+            .animation(Motion.fade, value: look)
     }
 }
 
@@ -953,7 +945,7 @@ private struct KeyBody: View {
         let pressed = configuration.isPressed
         let edge: CGFloat = 4
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let release: Animation? = pressed || reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.55)
+        let release: Animation? = pressed || reduceMotion ? nil : Motion.release
         configuration.label
             .foregroundColor(K.ink)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1025,7 +1017,7 @@ private struct FeedbackPanel: View {
         .background((ok ? K.okSoft : K.badSoft).ignoresSafeArea(edges: .bottom))
         .onAppear {
             if !reduceMotion {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.5).delay(0.08)) { iconIn = true }
+                withAnimation(Motion.bouncy.delay(0.08)) { iconIn = true }
             }
             UIAccessibility.post(notification: .announcement, argument: ok ? "Richtig" : "Nicht ganz. \(sub)")
         }
@@ -1033,7 +1025,7 @@ private struct FeedbackPanel: View {
 
     /// Lösungsweg zum Auf- und Zuklappen (weich, mit Drehpfeil)
     private func way(_ steps: [String]) -> some View {
-        let toggle: Animation = reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.36, dampingFraction: 0.86)
+        let toggle: Animation = Motion.pick(Motion.snappy, reduceMotion)
         let reveal: AnyTransition = reduceMotion ? .opacity : AnyTransition.move(edge: .top).combined(with: .opacity)
         return VStack(alignment: .leading, spacing: 0) {
             Button {

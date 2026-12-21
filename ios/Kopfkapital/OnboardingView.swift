@@ -63,7 +63,7 @@ struct OnboardingView: View {
         guard s != step else { return }
         let fwd = s.rawValue > step.rawValue
         Haptics.tap()
-        let anim: Animation = reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.42, dampingFraction: 0.86)
+        let anim: Animation = Motion.pick(Motion.smooth, reduceMotion)
         if fwd == forward {
             withAnimation(anim) { step = s }
         } else {
@@ -323,7 +323,7 @@ private struct Choice<Content: View>: View {
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(selected ? K.pri : K.line, lineWidth: 2))
         }
         .buttonStyle(OnboardingChoiceStyle())
-        .animation(.easeOut(duration: 0.18), value: selected)
+        .animation(Motion.fade, value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -348,9 +348,9 @@ private struct OnboardingChoiceBody: View {
     }
 
     private func press(_ down: Bool) -> Animation {
-        if down { return .easeOut(duration: 0.08) }
+        if down { return Motion.press }
         if reduceMotion { return .easeOut(duration: 0.15) }
-        return .spring(response: 0.32, dampingFraction: 0.55)
+        return Motion.release
     }
 }
 
@@ -368,7 +368,7 @@ private struct OnboardingEntrance: ViewModifier {
             .offset(y: shown || reduceMotion ? 0 : rise)
             .opacity(shown ? 1 : 0)
             .onAppear {
-                let anim: Animation = reduceMotion ? .easeOut(duration: 0.25) : .spring(response: 0.5, dampingFraction: 0.62)
+                let anim: Animation = Motion.pick(Motion.bouncy, reduceMotion)
                 withAnimation(anim.delay(delay)) { shown = true }
             }
     }

@@ -103,8 +103,8 @@ private struct CardViewAppear: ViewModifier {
     func body(content: Content) -> some View {
         let delay: Double = 0.05 + 0.06 * Double(min(index, 6))
         let anim: Animation = reduceMotion
-            ? Animation.easeOut(duration: 0.2)
-            : Animation.spring(response: 0.42, dampingFraction: 0.84).delay(delay)
+            ? Motion.fade
+            : Motion.smooth.delay(delay)
         let dy: CGFloat = (shown || reduceMotion) ? 0 : 14
         content
             .opacity(shown ? 1 : 0)

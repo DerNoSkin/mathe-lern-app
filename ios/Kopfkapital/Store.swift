@@ -108,7 +108,7 @@ final class Store: ObservableObject {
         // Doppeltipp: eine laufende Lektion nicht durch eine neue ersetzen
         guard !s.items.isEmpty, screen != .lesson else { return }
         lesson = s
-        withAnimation(.easeOut(duration: 0.2)) { screen = .lesson }
+        withAnimation(Motion.fade) { screen = .lesson }
     }
 
     /// Knoten im Lernpfad starten (aktuelle Lektion oder Tresor)
@@ -146,7 +146,7 @@ final class Store: ObservableObject {
 
     func showCard(_ id: String, intro: Bool = false, then: (() -> Void)? = nil) {
         afterCard = then
-        withAnimation(.easeOut(duration: 0.2)) { screen = .card(id, intro: intro) }
+        withAnimation(Motion.fade) { screen = .card(id, intro: intro) }
     }
 
     /// „Los geht’s“ auf der Lernkarte: Karte gilt als gelesen, dann geht es weiter (meist in die Lektion).
@@ -203,9 +203,9 @@ final class Store: ObservableObject {
 
     func showToast(_ text: String) {
         toastTask?.cancel()
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = text }
+        withAnimation(Motion.snappy) { toast = text }
         let t = DispatchWorkItem { [weak self] in
-            withAnimation(.easeOut(duration: 0.25)) { self?.toast = nil }
+            withAnimation(Motion.smooth) { self?.toast = nil }
         }
         toastTask = t
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: t)
