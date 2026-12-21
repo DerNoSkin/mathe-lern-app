@@ -78,10 +78,16 @@ struct Fixtures: Decodable {
         let target: Int?
         let qs: [FixQuestion]
     }
+    struct CardJSON: Decodable {
+        let p: String?, f: String?, ex: String?, steps: [String]?, tip: String?, table: [[String]]?
+    }
+    struct SkillMeta: Decodable { let id: String; let title: String; let sym: String?; let icon: String?; let desc: String; let card: [CardJSON] }
+    struct UnitMeta: Decodable { let id: String; let title: String; let desc: String; let color: String; let skills: [SkillMeta] }
 
     let raw: [RawEntry]
     let questions: [QEntry]
     let lessons: [LessonEntry]
+    let meta: [UnitMeta]?
 
     static func load() throws -> Fixtures {
         let url: URL
@@ -221,5 +227,33 @@ final class ParityTests: XCTestCase {
             }
         }
         XCTAssert(failures.isEmpty, "\(failures.count) von \(checked) Lektionen weichen ab:\n" + failures.prefix(10).joined(separator: "\n"))
+    }
+
+    func testCurriculumTextsMatchJavaScript() throws {
+        let fx = try Fixtures.load()
+        guard let meta = fx.meta else { throw XCTSkip("Vergleichsdaten ohne Lehrplan-Texte") }
+        XCTAssertEqual(meta.map(\.id), Curriculum.units.map(\.id))
+        var diffs: [String] = []
+        for (mu, u) in zip(meta, Curriculum.units) {
+            if mu.title != u.title || mu.desc != u.desc || mu.color != u.color { diffs.append("Einheit \(u.id)") }
+            if mu.skills.map(\.id) != u.skills.map(\.id) { diffs.append("Einheit \(u.id): Themen"); continue }
+            for (ms, s) in zip(mu.skills, u.skills) {
+                if ms.title != s.title { diffs.append("\(s.id) Titel: \(s.title) ≠ \(ms.title)") }
+                if ms.desc != s.desc { diffs.append("\(s.id) Beschreibung") }
+                if ms.sym != s.sym || ms.icon != s.icon { diffs.append("\(s.id) Symbol") }
+                let jc: [CardBlock] = ms.card.map { c in
+                    if let p = c.p { return .p(p) }
+                    if let f = c.f { return .f(f) }
+                    if let ex = c.ex { return .ex(ex, c.steps ?? []) }
+                    if let t = c.tip { return .tip(t) }
+                    return .table(c.table ?? [])
+                }
+                if jc != s.card {
+                    for (i, (a, b)) in zip(jc, s.card).enumerated() where a != b { diffs.append("\(s.id) Karte \(i): \(b) ≠ \(a)") }
+                    if jc.count != s.card.count { diffs.append("\(s.id) Karte: \(s.card.count) statt \(jc.count) Bausteine") }
+                }
+            }
+        }
+        XCTAssert(diffs.isEmpty, diffs.joined(separator: "\n"))
     }
 }

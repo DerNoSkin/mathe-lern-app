@@ -60,5 +60,14 @@ for (const [from, target] of [[0, 2], [0, 4], [3, 7]]) {
 }
 setSeed(null);
 
-writeFileSync(OUT, JSON.stringify({ raw, questions, lessons }));
+// Lehrplan-Texte (Titel, Beschreibungen, Lernkarten) zum Abgleich der Swift-Kopie
+const meta = UNITS.map((u) => ({
+  id: u.id,
+  title: u.title,
+  desc: u.desc,
+  color: u.color,
+  skills: u.skills.map((s) => ({ id: s.id, title: s.title, sym: s.sym ?? null, icon: s.icon ?? null, desc: s.desc, card: s.card })),
+}));
+
+writeFileSync(OUT, JSON.stringify({ raw, questions, lessons, meta }));
 console.log(`${raw.length} Rohaufgaben, ${questions.length} Aufgaben, ${lessons.length} Lektionen → ${OUT}`);
