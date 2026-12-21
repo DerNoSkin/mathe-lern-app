@@ -1,0 +1,225 @@
+import KopfkapitalCore
+import SwiftUI
+
+/// Was gerade im Vollbild läuft (Lernkarte, Lektion, Ergebnis, Einstieg).
+enum Screen: Equatable {
+    case card(String, intro: Bool)
+    case lesson
+    case results
+    case onboarding
+}
+
+enum Tab: Hashable { case learn, train, know, profile }
+
+/// Bildschirme nach einer Lektion
+enum FlowItem {
+    case result(LessonSession.Result)
+    case streak
+    case goal
+    case achievement(Achievement)
+}
+
+/// Zentrale Daten der App: Fortschritt laden und speichern, Lektionen starten und abschließen.
+/// Wird nur vom Hauptthread aus benutzt (alle Aufrufe kommen aus der Oberfläche).
+final class Store: ObservableObject {
+    @Published var state: AppState
+    @Published var tab: Tab = .learn
+    @Published var screen: Screen?
+    @Published var lesson: LessonSession?
+    @Published var flow: [FlowItem] = []
+    /// Zählt die Bildschirme nach einer Lektion (jeder bekommt so frische Animationen und Töne)
+    @Published var flowStep = 0
+    /// Lernpfad soll zur aktuellen Lektion scrollen
+    @Published var scrollToCurrent = UUID()
+    /// Im Wissen-Tab aufzuklappende Einheit
+    @Published var knowOpen: Int?
+    /// Kurzer Hinweis unten (z. B. „Sicherungscode kopiert“)
+    @Published var toast: String?
+    private var toastTask: DispatchWorkItem?
+    /// Lernkarte: Was passiert nach „Los geht’s“
+    private var afterCard: (() -> Void)?
+
+    private let url: URL
+
+    init() {
+        let dir = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory
+        url = dir.appendingPathComponent("kopfkapital-progress.json")
+        if let data = try? Data(contentsOf: url), let s = AppState.from(json: data) {
+            state = s
+        } else {
+            state = AppState()
+        }
+        applySettings()
+        if !state.onboarded { screen = .onboarding }
+    }
+
+    // MARK: Speichern
+
+    func commit() {
+        state.updatedAt = Int(Date().timeIntervalSince1970 * 1000)
+        save()
+    }
+
+    func save() {
+        do {
+            try state.json(pretty: false).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            try? state.json().write(to: url, options: .atomic)
+        }
+        applySettings()
+    }
+
+    func applySettings() {
+        SoundPlayer.shared.enabled = state.settings.sound
+        Haptics.enabled = state.settings.haptics
+        Reminder.reschedule(state)
+    }
+
+    // MARK: Lektionen starten
+
+    func open(_ s: LessonSession) {
+        guard !s.items.isEmpty else { return }
+        lesson = s
+        withAnimation(.easeOut(duration: 0.2)) { screen = .lesson }
+    }
+
+    /// Knoten im Lernpfad starten (aktuelle Lektion oder Tresor)
+    func startNode(_ k: Int) {
+        guard Curriculum.nodes.indices.contains(k) else { return }
+        switch Curriculum.nodes[k] {
+        case let .review(u, _): startReview(u)
+        case let .skill(_, id): startSkill(id)
+        }
+    }
+
+    func startSkill(_ id: String) {
+        let go = { [weak self] in
+            guard let self else { return }
+            self.open(LessonSession.skillLesson(id, state: self.state))
+        }
+        if state.skills[id]?.seen == true { go() } else { showCard(id, intro: true, then: go) }
+    }
+
+    func startReview(_ u: Int) { open(LessonSession.review(u)) }
+
+    func practice(_ id: String) { open(LessonSession.practice(id, state: state)) }
+
+    func startJump(_ target: Int, from: Int? = nil) { open(LessonSession.jump(to: target, from: from ?? state.currentUnit)) }
+
+    func startDaily() {
+        if let s = LessonSession.daily(state: state) { open(s) }
+    }
+
+    func startBlitz() {
+        if let s = LessonSession.blitz(state: state) { open(s) }
+    }
+
+    // MARK: Lernkarte
+
+    func showCard(_ id: String, intro: Bool = false, then: (() -> Void)? = nil) {
+        afterCard = then
+        withAnimation(.easeOut(duration: 0.2)) { screen = .card(id, intro: intro) }
+    }
+
+    /// „Los geht’s“ auf der Lernkarte: Karte gilt als gelesen, dann geht es weiter (meist in die Lektion).
+    func cardGo() {
+        let f = afterCard
+        afterCard = nil
+        if case let .card(id, _) = screen {
+            var k = state.skills[id] ?? SkillProgress()
+            k.seen = true
+            state.skills[id] = k
+            commit()
+        }
+        if let f { f() } else { screen = nil }
+    }
+
+    func closeCard() {
+        afterCard = nil
+        screen = nil
+    }
+
+    // MARK: Lektion beenden
+
+    /// Lektion abbrechen. Die Lektion bleibt im Speicher, damit das Vollbild sauber ausblendet.
+    func quitLesson() {
+        screen = nil
+    }
+
+    func finishLesson() {
+        guard screen == .lesson, let l = lesson else { return }
+        let r = l.finish(into: &state)
+        save()
+        var f: [FlowItem] = [.result(r)]
+        if r.streakStarted { f.append(.streak) }
+        if r.goalReached { f.append(.goal) }
+        f += r.achievements.map { .achievement($0) }
+        flow = f
+        flowStep += 1
+        screen = .results
+        scrollToCurrent = UUID()
+    }
+
+    /// Nächster Bildschirm nach der Lektion. Der letzte bleibt stehen, bis das Vollbild ausgeblendet ist.
+    func nextFlow() {
+        if flow.count > 1 {
+            flow.removeFirst()
+            flowStep += 1
+        } else {
+            screen = nil
+            scrollToCurrent = UUID()
+        }
+    }
+
+    func showToast(_ text: String) {
+        toastTask?.cancel()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { toast = text }
+        let t = DispatchWorkItem { [weak self] in
+            withAnimation(.easeOut(duration: 0.25)) { self?.toast = nil }
+        }
+        toastTask = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: t)
+    }
+
+    // MARK: Einstellungen & Sicherung
+
+    func setGoal(_ g: Int) {
+        state.settings.goal = g
+        commit()
+    }
+
+    /// Einstieg abschließen und direkt mit der ersten Lektion (oder dem Einstufungstest) loslegen.
+    func finishOnboarding(goal: Int, jumpTo target: Int?) {
+        state.settings.goal = goal
+        state.onboarded = true
+        commit()
+        tab = .learn
+        scrollToCurrent = UUID()
+        if let target { startJump(target, from: 0) } else { startNode(state.currentNode) }
+        if screen == .onboarding { screen = nil }
+    }
+
+    /// Sicherungscode einspielen (wird mit dem aktuellen Stand zusammengeführt).
+    func restore(_ code: String) throws {
+        var imp = try AppState.importCode(code)
+        imp.resetAt = 0
+        imp.updatedAt = max(imp.updatedAt, state.resetAt + 1)
+        state = AppState.merge(state, imp)
+        state.onboarded = true
+        commit()
+        if screen == .onboarding { screen = nil }
+        scrollToCurrent = UUID()
+    }
+
+    func resetAll() {
+        var s = AppState()
+        s.resetAt = Int(Date().timeIntervalSince1970 * 1000)
+        s.settings = state.settings
+        s.settings.goal = 20
+        state = s
+        commit()
+        tab = .learn
+        screen = .onboarding
+    }
+}

@@ -109,4 +109,10 @@ public enum PathNode: Equatable {
         case let .skill(u, _), let .review(u, _): return u
         }
     }
+
+    /// Fertigkeit des Knotens (nil beim Tresor)
+    public var skillId: String? {
+        if case let .skill(_, id) = self { return id }
+        return nil
+    }
 }
