@@ -1,10 +1,13 @@
 import KopfkapitalCore
 import SwiftUI
+import UIKit
 
 @main
 struct KopfkapitalApp: App {
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var phase
+    /// Tag der letzten Aktivierung – nur an einem neuen Tag muss alles neu gezeichnet werden
+    @State private var day = Day.str()
 
     var body: some Scene {
         WindowGroup {
@@ -12,8 +15,12 @@ struct KopfkapitalApp: App {
                 .environmentObject(store)
                 .onChange(of: phase) { p in
                     if p == .active {
-                        // Neuer Tag? Kopfzeile, Serie und Erinnerungen auffrischen.
-                        store.objectWillChange.send()
+                        let d = Day.str()
+                        if d != day {
+                            // Neuer Tag: Kopfzeile, Serie und Erinnerungen auffrischen
+                            day = d
+                            store.objectWillChange.send()
+                        }
                         store.applySettings()
                     } else if p == .background {
                         store.save()
@@ -47,12 +54,18 @@ struct RootView: View {
             OverlayHost().environmentObject(store)
         }
         .overlay(alignment: .bottom) { ToastView() }
+        // Bleibt die App über Mitternacht offen: Kopfzeile (XP von heute, Serie) auffrischen
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            store.objectWillChange.send()
+        }
     }
 }
 
 /// Inhalt des Vollbilds: Lernkarte, Lektion, Ergebnis oder Einstieg.
+/// Der nächste Inhalt schiebt sich von rechts herein; beim Ausblenden bleibt der letzte stehen.
 struct OverlayHost: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Zuletzt gezeigter Inhalt – bleibt beim Ausblenden stehen, statt leer zu werden.
     @State private var last: Screen?
 
@@ -62,37 +75,56 @@ struct OverlayHost: View {
             switch store.screen ?? last {
             case let .card(id, intro)?:
                 CardView(skill: Curriculum.skill(id), intro: intro)
-                    .transition(.opacity)
+                    .transition(page)
             case .lesson?:
                 LessonView()
-                    .transition(.opacity)
+                    .transition(page)
             case .results?:
                 ResultFlowView()
-                    .transition(.opacity)
+                    .transition(page)
             case .onboarding?:
                 OnboardingView()
-                    .transition(.opacity)
+                    .transition(page)
             case nil:
                 EmptyView()
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: store.screen)
+        .animation(pageAnimation, value: store.screen)
         .onAppear { last = store.screen }
         .onChange(of: store.screen) { s in if let s { last = s } }
-        .overlay(alignment: .bottom) { ToastView() }
+        .overlay(alignment: .bottom) { ToastView(inCover: true) }
+    }
+
+    /// Wie ein Umblättern (bei „Bewegung reduzieren“ nur Überblendung)
+    private var page: AnyTransition {
+        reduceMotion ? AnyTransition.opacity : AnyTransition.push(from: .trailing)
+    }
+
+    private var pageAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.9)
     }
 }
 
 /// Kopfzeile mit Titel, Lernserie und Tagesziel (wie in der Web-Version).
+/// Solange das Vollbild offen ist, bleiben die Zahlen stehen. Beim Zurückkehren zählen sie sichtbar hoch,
+/// der Ring füllt sich und die Flamme hüpft, wenn die Serie gewachsen ist.
 struct TopBar: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var title: String
+    /// Festgehaltene Zahlen, solange das Vollbild offen ist
+    @State private var held: TopBarNumbers? = nil
+    /// Zähler für den Flammen-Hüpfer
+    @State private var hop = 0
+
+    init(title: String) {
+        self.title = title
+    }
 
     var body: some View {
-        let s = store.state
-        let st = s.streak()
-        let tx = s.todayXP()
-        let goal = s.settings.goal
+        let live = TopBarNumbers(store.state)
+        let n = held ?? live
+        let lit = n.xp > 0
         HStack(spacing: 10) {
             Taler(mood: .happy, size: 32, mini: true)
             Text(title)
@@ -103,21 +135,33 @@ struct TopBar: View {
             Spacer(minLength: 4)
             Button { store.tab = .profile } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "flame.fill").foregroundColor(tx > 0 ? K.flame : K.lockInk)
-                    Text("\(st)").font(rounded(16, .heavy)).foregroundColor(tx > 0 ? K.flame : K.ink2)
+                    Image(systemName: "flame.fill")
+                        .foregroundColor(lit ? K.flame : K.lockInk)
+                        .modifier(TopBarHop(count: CGFloat(hop)))
+                        .animation(.easeOut(duration: 0.55), value: hop)
+                    Text("\(n.streak)")
+                        .font(rounded(16, .heavy))
+                        .foregroundColor(lit ? K.flame : K.ink2)
+                        .contentTransition(.numericText())
                 }
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 10)
                 .frame(height: 34)
-                .background(Capsule().fill(tx > 0 ? K.flame.opacity(0.13) : K.bg2))
+                .background(Capsule().fill(lit ? K.flame.opacity(0.13) : K.bg2))
             }
-            .accessibilityLabel("Lernserie: \(st) \(st == 1 ? "Tag" : "Tage")")
+            .accessibilityLabel("Lernserie: \(live.streak) \(live.streak == 1 ? "Tag" : "Tage")")
             Button { store.tab = .profile } label: {
                 HStack(spacing: 5) {
-                    GoalRing(value: Double(tx) / Double(max(1, goal)))
-                    Text("\(tx)").font(rounded(16, .heavy)).foregroundColor(K.ink)
-                    Text("/\(goal) XP").font(rounded(12, .semibold)).foregroundColor(K.ink3)
+                    GoalRing(value: Double(n.xp) / Double(max(1, n.goal)))
+                    Text("\(n.xp)")
+                        .font(rounded(16, .heavy))
+                        .foregroundColor(K.ink)
+                        .contentTransition(.numericText())
+                    Text("/\(n.goal) XP")
+                        .font(rounded(12, .semibold))
+                        .foregroundColor(K.ink3)
+                        .contentTransition(.numericText())
                 }
                 .lineLimit(1)
                 .fixedSize()
@@ -125,13 +169,74 @@ struct TopBar: View {
                 .frame(height: 34)
                 .background(Capsule().fill(K.bg2))
             }
-            .accessibilityLabel("Heute \(tx) von \(goal) XP")
+            .accessibilityLabel("Heute \(live.xp) von \(live.goal) XP")
         }
         .buttonStyle(PressableStyle())
+        .animation(numbers, value: n)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(K.bg.opacity(0.97).ignoresSafeArea(edges: .top))
+        // Deckend: Inhalt scheint beim Scrollen nicht durch die Kopfzeile
+        .background(K.bg.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) { K.line.frame(height: 1) }
+        .onAppear { holdIfCovered() }
+        .onChange(of: store.screen) { scr in
+            if scr != nil {
+                holdIfCovered()
+            } else {
+                // Erst wenn das Vollbild weggeglitten ist – sonst sieht man das Hochzählen nicht
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { release() }
+            }
+        }
+    }
+
+    private var numbers: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.4, dampingFraction: 0.75)
+    }
+
+    private func holdIfCovered() {
+        if store.screen != nil && held == nil { held = TopBarNumbers(store.state) }
+    }
+
+    private func release() {
+        guard store.screen == nil, let h = held else { return }
+        held = nil
+        if TopBarNumbers(store.state).streak > h.streak && !reduceMotion { hop += 1 }
+    }
+}
+
+/// Zahlen der Kopfzeile
+private struct TopBarNumbers: Equatable {
+    let streak: Int
+    let xp: Int
+    let goal: Int
+
+    init(_ s: AppState) {
+        streak = s.streak()
+        xp = s.todayXP()
+        goal = s.settings.goal
+    }
+}
+
+/// Kurzer Hüpfer der Flamme; jede Erhöhung von `count` spielt ihn einmal ab.
+private struct TopBarHop: GeometryEffect {
+    var count: CGFloat
+
+    var animatableData: CGFloat {
+        get { count }
+        set { count = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let c = Double(count)
+        let lift = sin((c - c.rounded(.down)) * Double.pi)
+        let s = CGFloat(1 + 0.3 * lift)
+        let dy = CGFloat(-7 * lift)
+        let w: CGFloat = size.width / 2
+        let h: CGFloat = size.height / 2
+        let m = CGAffineTransform(translationX: w, y: h + dy)
+            .scaledBy(x: s, y: s)
+            .translatedBy(x: -w, y: -h)
+        return ProjectionTransform(m)
     }
 }
 
@@ -139,6 +244,12 @@ struct TopBar: View {
 struct GoalRing: View {
     var value: Double
     var size: CGFloat = 22
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(value: Double, size: CGFloat = 22) {
+        self.value = value
+        self.size = size
+    }
 
     var body: some View {
         ZStack {
@@ -150,13 +261,20 @@ struct GoalRing: View {
             Circle().fill(K.gold).frame(width: size * 0.42, height: size * 0.42)
         }
         .frame(width: size, height: size)
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: value)
+        .animation(fill, value: value)
         .accessibilityHidden(true)
+    }
+
+    private var fill: Animation {
+        reduceMotion ? .easeOut(duration: 0.3) : .spring(response: 0.55, dampingFraction: 0.8)
     }
 }
 
 struct ToastView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Im Vollbild: angesagt wird nur dort, wo der Hinweis sichtbar ist (sonst liest VoiceOver ihn doppelt)
+    var inCover = false
 
     var body: some View {
         if let t = store.toast {
@@ -168,10 +286,16 @@ struct ToastView: View {
             .padding(.vertical, 12)
             .background(Capsule().fill(Color(hex: "#0e1330").opacity(0.94)))
             .padding(.bottom, 96)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(toastTransition)
             .accessibilityAddTraits(.updatesFrequently)
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: t) }
+            .onAppear {
+                if inCover == (store.screen != nil) { UIAccessibility.post(notification: .announcement, argument: t) }
+            }
         }
+    }
+
+    private var toastTransition: AnyTransition {
+        reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity)
     }
 }
 
