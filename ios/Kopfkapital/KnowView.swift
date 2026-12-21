@@ -133,7 +133,7 @@ private struct KnowUnitCards: View, Equatable {
     let onCard: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static func == (a: KnowUnitCards, b: KnowUnitCards) -> Bool {
+    nonisolated static func == (a: KnowUnitCards, b: KnowUnitCards) -> Bool {
         a.i == b.i && a.done == b.done && a.isOpen == b.isOpen
     }
 

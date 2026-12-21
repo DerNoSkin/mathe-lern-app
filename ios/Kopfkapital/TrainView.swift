@@ -211,7 +211,7 @@ private struct TrainSkillRowBody: View, Equatable {
     /// Balken füllt sich beim ersten Erscheinen
     @State private var filled = false
 
-    static func == (a: TrainSkillRowBody, b: TrainSkillRowBody) -> Bool {
+    nonisolated static func == (a: TrainSkillRowBody, b: TrainSkillRowBody) -> Bool {
         a.id == b.id && a.c == b.c && a.t == b.t
     }
 

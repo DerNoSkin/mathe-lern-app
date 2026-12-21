@@ -431,7 +431,7 @@ private struct ProfileUnits: View, Equatable {
     /// Balken füllen sich beim ersten Erscheinen
     @State private var filled = false
 
-    static func == (a: ProfileUnits, b: ProfileUnits) -> Bool {
+    nonisolated static func == (a: ProfileUnits, b: ProfileUnits) -> Bool {
         a.progress == b.progress
     }
 
@@ -579,7 +579,7 @@ private struct ProfileWeekChart: View, Equatable {
     @State private var grown = 0
     @State private var showTable = false
 
-    static func == (a: ProfileWeekChart, b: ProfileWeekChart) -> Bool {
+    nonisolated static func == (a: ProfileWeekChart, b: ProfileWeekChart) -> Bool {
         a.today == b.today && a.xps == b.xps && a.goal == b.goal
     }
 
