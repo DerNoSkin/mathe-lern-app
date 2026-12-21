@@ -242,6 +242,8 @@ public struct AppState: Codable, Equatable {
     public var hours: [Int] = Array(repeating: 0, count: 24)
     /// Längste Folge richtiger Antworten in einer Lektion
     public var comboBest = 0
+    /// Offene Fehler fürs Fehler-Training: „Thema:Stufe“ → wie viele Aufgaben dieser Art noch richtig zu lösen sind
+    public var mistakes: [String: Int] = [:]
 
     public init(today: String = Day.str()) { createdAt = today }
 
@@ -330,6 +332,9 @@ public struct AppState: Codable, Equatable {
     }
 
     // MARK: Abgeleitete Werte
+
+    /// Anzahl der offenen Fehler
+    public var openMistakes: Int { mistakes.values.reduce(0, +) }
 
     public var totalXP: Int { days.values.reduce(0) { $0 + $1.xp } }
     public var lessonsDone: Int { days.values.reduce(0) { $0 + $1.n } }

@@ -149,6 +149,10 @@ final class Store: ObservableObject {
         if let s = LessonSession.blitz(state: state, seconds: Demo.blitzSeconds) { open(s) }
     }
 
+    func startMistakes() {
+        if let s = LessonSession.mistakes(state: state) { open(s) }
+    }
+
     // MARK: Lernkarte
 
     func showCard(_ id: String, intro: Bool = false, then: (() -> Void)? = nil) {

@@ -119,9 +119,109 @@ enum Motion {
     static let press = Animation.easeOut(duration: 0.06)
     /// Loslassen nach dem Antippen: kurze Feder ohne Wackeln
     static let release = Animation.spring(response: 0.3, dampingFraction: 0.74)
+    /// Linien, Ringe und Glanz, die sich einmal zeichnen
+    static let draw = Animation.easeInOut(duration: 0.8)
+    /// Ein halber Atemzug im Leerlauf (siehe `IdleBreath`)
+    static let breath = Animation.easeInOut(duration: breathSeconds)
+    static let breathSeconds = 1.6
+
+    /// Gleichmäßiger Taktgeber für Effekte, deren Kurve im Effekt selbst steckt (Schütteln, Hüpfen, Aufploppen)
+    static func keyframes(_ seconds: Double) -> Animation { .linear(duration: seconds) }
 
     /// Bei „Bewegung reduzieren“ nur überblenden
     static func pick(_ a: Animation, _ reduceMotion: Bool) -> Animation { reduceMotion ? fade : a }
+}
+
+/// Einheitlicher Auftritt von Karten und Abschnitten: weich einblenden, dabei 12 Punkte nach oben gleiten, leicht gestaffelt.
+/// Der Zustand springt sofort um – Knöpfe sind gleich antippbar, nur das Bild läuft nach.
+/// Bei „Bewegung reduzieren“ nur Überblendung.
+struct Entrance: ViewModifier {
+    let shown: Bool
+    let index: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let delay: Double = 0.05 * Double(min(index, 6))
+        let dy: CGFloat = (shown || reduceMotion) ? 0 : 12
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: dy)
+            .animation(Motion.pick(Motion.smooth, reduceMotion).delay(delay), value: shown)
+    }
+}
+
+extension View {
+    /// Gestaffelter Auftritt (siehe `Entrance`); `index` ist die Position auf dem Bildschirm
+    func entrance(_ shown: Bool, index: Int = 0) -> some View { modifier(Entrance(shown: shown, index: index)) }
+}
+
+// MARK: Akku
+
+/// Stromsparmodus des iPhones. Grundregel der App: In Ruhe steht das Bild still – bewegt wird nur, wenn etwas passiert.
+/// Im Stromsparmodus entfällt auch die kurze Bewegung im Leerlauf.
+final class Energy: ObservableObject {
+    static let shared = Energy()
+
+    @Published private(set) var saving: Bool
+    private var observer: NSObjectProtocol?
+
+    private init() {
+        saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        observer = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            self?.saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+    }
+}
+
+/// Ruhige Bewegung im Leerlauf (Maskottchen, aktueller Knoten): ein paar Atemzüge nach dem Erscheinen und immer, wenn sich
+/// `restart` ändert, danach Stillstand. Eine Endlos-Animation müsste das iPhone bis zu 120-mal in der Sekunde neu zeichnen,
+/// auch während man nur überlegt; steht das Bild, ruht die Grafik und das Display senkt seine Bildrate.
+struct IdleBreath<Content: View>: View {
+    var restart = 0
+    var breaths = 3
+    var active = true
+    /// `true`: eingeatmet, `false`: Ruhelage (damit beginnt und endet jede Bewegung)
+    @ViewBuilder var content: (Bool) -> Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var energy = Energy.shared
+    @State private var up = false
+    /// Laufende Folge; ältere verzögerte Schritte erkennen daran, dass sie aufhören sollen
+    @State private var run = 0
+
+    /// Im Vorführmodus steht alles still (Bildschirmfotos und Oberflächentests brauchen ein gleichbleibendes Bild).
+    private var allowed: Bool { active && !reduceMotion && !energy.saving && !Demo.still }
+
+    var body: some View {
+        content(up)
+            .animation(Motion.breath, value: up)
+            .onAppear { start() }
+            .onDisappear { stop() }
+            .onChange(of: restart) { _ in start() }
+            .onChange(of: allowed) { ok in if ok { start() } else { stop() } }
+    }
+
+    private func start() {
+        guard allowed else { return }
+        run += 1
+        // Erst nach dem Einblenden anfangen, damit die Bewegung keine andere Änderung mitnimmt
+        step(run, left: 2 * breaths + (up ? 1 : 0), after: 0.3)
+    }
+
+    private func step(_ id: Int, left: Int, after delay: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            guard run == id, left > 0 else { return }
+            up.toggle()
+            step(id, left: left - 1, after: Motion.breathSeconds)
+        }
+    }
+
+    private func stop() {
+        run += 1
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) { up = false }
+    }
 }
 
 // MARK: Knöpfe

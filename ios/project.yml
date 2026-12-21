@@ -38,6 +38,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSupportsIndirectInputEvents: true
         UIRequiresFullScreen: true
+        # Bewegungen mit bis zu 120 Bildern pro Sekunde (iPhones mit ProMotion). In Ruhe steht das Bild still, siehe Energy.
+        CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:

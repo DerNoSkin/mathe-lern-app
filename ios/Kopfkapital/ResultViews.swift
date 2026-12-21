@@ -188,6 +188,8 @@ struct ResultScreen: View {
                         : "Du hast den letzten Tresor geknackt!", .cheer)
         case .train:
             return ("Training beendet!", "Regelmäßiges Wiederholen hält dein Kopfkapital frisch.", .cheer)
+        case .mistakes:
+            return ("Fehler wiederholt!", "", .cheer)
         case .practice:
             return ("Gut geübt!", "„\(sk?.title ?? "")“ sitzt immer besser.", .cheer)
         case .blitz:

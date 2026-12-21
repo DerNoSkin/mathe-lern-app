@@ -12,6 +12,11 @@ enum Demo {
         return a[i + 1]
     }()
 
+    /// Im Vorführmodus steht alles still, damit Bilder und Tests gleich bleiben. „-kkLively“ zeigt die Bewegung wie im Alltag.
+    static let still = scene != nil && !ProcessInfo.processInfo.arguments.contains("-kkLively")
+    /// Rechenzeit in Ruhe messen (siehe `DemoProbe`)
+    static let probe = scene != nil && ProcessInfo.processInfo.arguments.contains("-kkProbe")
+
     /// Dauer der Blitzrunde – in den Oberflächentests über „-kkBlitz <Sekunden>“ wählbar (der Simulator tippt langsam)
     static let blitzSeconds: TimeInterval = {
         let a = ProcessInfo.processInfo.arguments
@@ -171,5 +176,29 @@ enum Demo {
             l.choose(.bool(right ? c : !c))
         }
         if submit { _ = l.submit() }
+    }
+}
+
+/// Messhilfe für den Test „In Ruhe steht das Bild still“ (Startargument „-kkProbe“): misst 15 Sekunden nach dem Erscheinen
+/// fünf Sekunden lang die Rechenzeit der App und nennt sie als unsichtbare Beschriftung „kk.probe“ (Millisekunden).
+struct DemoProbe: View {
+    @State private var text = "…"
+
+    var body: some View {
+        if Demo.probe {
+            Text(text)
+                .font(.system(size: 2))
+                .opacity(0.02)
+                .accessibilityIdentifier("kk.probe")
+                .allowsHitTesting(false)
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+                        let before = clock()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                            text = String(Int(Double(clock() - before) / Double(CLOCKS_PER_SEC) * 1000))
+                        }
+                    }
+                }
+        }
     }
 }

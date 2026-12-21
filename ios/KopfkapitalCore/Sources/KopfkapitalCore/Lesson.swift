@@ -4,7 +4,7 @@ import Foundation
 // Combo, Blitzrunde, Abschluss mit XP, Serie, Tagesziel und Erfolgen.
 
 public enum LessonKind: String, Codable {
-    case skill, review, practice, train, blitz, jump
+    case skill, review, practice, train, blitz, jump, mistakes
 }
 
 public struct LessonSession {
@@ -113,6 +113,16 @@ public struct LessonSession {
         let pool = trainPool(state, today: today)
         guard !pool.isEmpty else { return nil }
         return LessonSession(kind: .train, questions: Engine.mixedLesson(pool, 10), now: now)
+    }
+
+    /// Fehler-Training: neue Aufgaben genau von der Art, bei der zuletzt etwas falsch war (nil, wenn nichts offen ist)
+    public static func mistakes(state: AppState, now: Date = Date()) -> LessonSession? {
+        let open = state.mistakes.keys.sorted().compactMap { key -> Question? in
+            let p = key.split(separator: ":")
+            guard p.count == 2, let lv = Int(p[1]) else { return nil }
+            return Engine.makeQuestion(String(p[0]), lv)
+        }
+        return open.isEmpty ? nil : LessonSession(kind: .mistakes, questions: Array(open.prefix(10)), now: now)
     }
 
     public static func blitz(state: AppState, today: String = Day.str(), seconds: TimeInterval = blitzSeconds, now: Date = Date()) -> LessonSession? {
@@ -303,6 +313,8 @@ public struct LessonSession {
         public let streakStarted: Bool
         /// Tagesziel gerade erreicht
         public let goalReached: Bool
+        /// Fehler-Training: so viele offene Fehler sind jetzt erledigt
+        public let fixed: Int
         public let achievements: [Achievement]
 
         public var accuracy: Int { answered > 0 ? Int(jsRound(100 * Double(right) / Double(answered))) : 0 }
@@ -329,7 +341,7 @@ public struct LessonSession {
         case .review:
             if let unit { S.reviews[Curriculum.units[unit].id] = today }
             xp = 15
-        case .train, .practice:
+        case .train, .practice, .mistakes:
             xp = 10
         case .blitz:
             xp = min(20, score)
@@ -356,6 +368,6 @@ public struct LessonSession {
         S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
         return Result(kind: kind, xp: xp, perfect: perfect, right: rightN, answered: answered, ms: ms, lv: lv, skill: skill, unit: unit,
                       target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest,
-                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, achievements: ach)
+                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: 0, achievements: ach)
     }
 }
