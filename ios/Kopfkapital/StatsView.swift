@@ -55,6 +55,7 @@ struct StatsView: View {
         StatsKPIs(range: range, sum: sum)
         StatsTimeChart(range: range, points: points, today: today)
             .equatable()
+            .id("charts")
         StatsTrendChart(kind: .accuracy, range: range, points: points, total: sum.now)
             .equatable()
         StatsTrendChart(kind: .speed, range: range, points: points, total: sum.now)
@@ -66,7 +67,7 @@ struct StatsView: View {
         SectionTitle(text: "Verbesserung")
         StatsImprovement(overall: s.improvement(), trends: s.skillTrends)
 
-        SectionTitle(text: "Stärken & Schwächen")
+        SectionTitle(text: "Stärken & Schwächen").id("skills")
         StatsSkills(strong: s.strengths(), weak: s.weaknesses()) { store.practice($0) }
 
         let units = s.unitStats.filter { $0.answers > 0 }
@@ -94,6 +95,9 @@ struct StatsView: View {
 
 /// 0,873 → "87 %"
 private func pct(_ v: Double) -> String { "\(Int(jsRound(v * 100)))\(NB)%" }
+
+/// Gerundete Minuten wie in der Anzeige ("15 Min.")
+private func minutes(_ ms: Int) -> Int { Int(jsRound(Double(max(0, ms)) / 60000)) }
 
 /// Kommazahl mit höchstens einer Nachkommastelle: 2.0 → "2", 2.46 → "2,5"
 private func one(_ v: Double) -> String { fmt(jsRound(v * 10) / 10) }
@@ -173,7 +177,8 @@ private struct StatsDelta: Equatable {
     /// Trefferquote in Prozentpunkten
     static func accuracy(_ now: Double?, _ before: Double?) -> StatsDelta? {
         guard let now, let before else { return nil }
-        let pp = Int(jsRound((now - before) * 100))
+        // Aus den gerundeten Prozentwerten, damit „65 % → 87 %“ auch „+22 Pkt.“ ergibt
+        let pp = Int(jsRound(now * 100)) - Int(jsRound(before * 100))
         if pp == 0 { return .same }
         return StatsDelta(text: (pp > 0 ? "+" : "−") + "\(abs(pp))\(NB)Pkt.",
                           spoken: "\(abs(pp)) Prozentpunkte \(pp > 0 ? "besser" : "schlechter") als davor",
@@ -183,8 +188,9 @@ private struct StatsDelta: Equatable {
     /// Antwortzeit: weniger ist besser
     static func speed(_ now: Double?, _ before: Double?) -> StatsDelta? {
         guard let now, let before else { return nil }
-        let d = now - before
-        if abs(d) < 50 { return .same }
+        // In Zehntelsekunden wie angezeigt, damit „9,6 s → 6,5 s“ auch „−3,1 s“ ergibt
+        let d = (jsRound(now / 100) - jsRound(before / 100)) * 100
+        if d == 0 { return .same }
         let t = seconds(abs(d))
         return StatsDelta(text: (d > 0 ? "+" : "−") + t, spoken: "\(t) \(d < 0 ? "schneller" : "langsamer") als davor",
                           dir: d > 0 ? 1 : -1, good: d < 0)
@@ -299,7 +305,7 @@ private struct StatsKPIs: View {
         VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 StatsTile(label: "Lernzeit", icon: "clock.fill", tint: K.pri, value: duration(n.ms),
-                          delta: StatsDelta.amount(n.ms / 60000, b.map { $0.ms / 60000 }) { "\($0)\(NB)Min." }, sub: perDay)
+                          delta: StatsDelta.amount(minutes(n.ms), b.map { minutes($0.ms) }) { "\($0)\(NB)Min." }, sub: perDay)
                 StatsTile(label: "Aufgaben", icon: "checklist", tint: K.pri, value: fmt(Double(n.answers)),
                           delta: StatsDelta.amount(n.answers, b?.answers) { fmt(Double($0)) }, sub: "\(fmt(Double(n.correct))) richtig")
                 StatsTile(label: "Trefferquote", icon: "target", tint: K.pri, value: accText,
@@ -402,7 +408,7 @@ private struct StatsTimeChart: View, Equatable {
                     AxisMarks(position: .trailing, values: [0, top / 2, top]) { v in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(K.line)
                         AxisValueLabel {
-                            if let m = v.as(Double.self) { Text("\(fmt(m)) min").font(.system(size: 11)).foregroundColor(K.ink3) }
+                            if let m = v.as(Double.self) { Text("\(fmt(m))\(NB)Min.").font(.system(size: 11)).foregroundColor(K.ink3) }
                         }
                     }
                 }
@@ -684,7 +690,9 @@ private struct StatsProgress: View {
     private func text(_ f: Forecast) -> String {
         let when = "\(inTime(f.calendarDays)) (etwa am \(Day.long(f.finish)))"
         if f.measured {
-            return "Bei deinem Tempo – Ø \(one(f.perDay)) Lektionen an \(one(f.daysPerWeek)) Tagen pro Woche – bist du \(when) durch."
+            let lessons = one(f.perDay) == "1" ? "1 Lektion" : "\(one(f.perDay)) Lektionen"
+            let days = one(f.daysPerWeek) == "1" ? "1 Tag" : "\(one(f.daysPerWeek)) Tagen"
+            return "Bei deinem Tempo – Ø \(lessons) an \(days) pro Woche – bist du \(when) durch."
         }
         return "Mit deinem Tagesziel von \(goal) XP (etwa \(plural(Int(f.perDay), "Lektion", "Lektionen")) am Tag) bist du \(when) durch."
     }
@@ -834,7 +842,7 @@ private struct StatsCompare: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): anfangs \(before ?? "unbekannt"), jetzt \(now ?? "unbekannt")")
+        .accessibilityLabel("\(title): anfangs \(before ?? "unbekannt"), jetzt \(now ?? "unbekannt")" + (delta.map { ", \($0.spoken)" } ?? ""))
     }
 }
 

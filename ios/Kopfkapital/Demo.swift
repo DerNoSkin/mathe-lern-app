@@ -15,8 +15,11 @@ enum Demo {
     /// Abschnitt der Statistik, zu dem die Szene springt
     static var statsAnchor: String? {
         switch scene {
+        case "stats-charts": return "charts"
         case "stats-progress": return "progress"
+        case "stats-skills": return "skills"
         case "stats-more": return "calendar"
+        case "stats-records": return "records"
         default: return nil
         }
     }
@@ -77,7 +80,7 @@ enum Demo {
             store.tab = .know
             store.knowOpen = 6
         case "profile": store.tab = .profile
-        case "stats", "stats-progress", "stats-more": store.tab = .stats
+        case "stats", "stats-charts", "stats-progress", "stats-skills", "stats-more", "stats-records": store.tab = .stats
         case "card": store.showCard("zj")
         case "intro": store.startSkill(u1[2])
         case "sheet": store.demoSheet = store.state.currentNode

@@ -197,6 +197,16 @@ final class StatsTests: XCTestCase {
         XCTAssert(months.count >= 13 && months.count <= 15, "\(months.count) Monate")
         XCTAssertEqual(months.map { $0.stats.xp }.reduce(0, +), 5)
         XCTAssertEqual(AppState.nextMonth("2026-12-01"), "2027-01-01")
+        XCTAssertEqual(AppState.monthsBack("2026-12-01", 13), "2025-11-01")
+        XCTAssertEqual(AppState.monthsBack("2026-01-01", 1), "2025-12-01")
+
+        // Unsinnig frühes Datum (beschädigter Stand): höchstens 5 Jahre in Monaten, kein Hänger
+        var odd = AppState(today: "0001-01-01")
+        odd.days["0001-01-01"] = DayStat(xp: 5, n: 1)
+        let capped = odd.series(.all, today: T)
+        XCTAssertEqual(capped.count, AppState.maxMonths)
+        XCTAssertEqual(capped.last?.id, String(T.prefix(7)) + "-01")
+        XCTAssertEqual(AppState(today: T).activityCalendar(weeks: 0, today: T).first?.first?.id, Day.monday(T))
     }
 
     func testMondayAndDayCount() {

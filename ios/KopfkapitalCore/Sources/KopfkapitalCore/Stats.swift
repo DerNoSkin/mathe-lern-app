@@ -5,7 +5,7 @@ import Foundation
 // abgeleitet; die Oberfläche zeigt nur noch an.
 
 /// Zusammengezählte Werte eines Zeitraums
-public struct PeriodStats: Equatable {
+public struct PeriodStats: Equatable, Sendable {
     public var xp = 0
     public var lessons = 0
     public var answers = 0
@@ -50,7 +50,7 @@ extension DayStat {
 }
 
 /// Gewählter Zeitraum in der Statistik
-public enum StatsRange: String, CaseIterable, Identifiable {
+public enum StatsRange: String, CaseIterable, Identifiable, Sendable {
     case week, month, all
 
     public var id: String { rawValue }
@@ -74,7 +74,7 @@ public enum StatsRange: String, CaseIterable, Identifiable {
 }
 
 /// Ein Balken bzw. Punkt im Diagramm: ein Tag, eine Woche oder ein Monat
-public struct StatPoint: Identifiable, Equatable {
+public struct StatPoint: Identifiable, Equatable, Sendable {
     /// Erster Tag des Abschnitts ("JJJJ-MM-TT")
     public let id: String
     /// Kurz, für die Achse ("Mo", "14.12.", "Dez")
@@ -213,7 +213,7 @@ public struct DayPart: Identifiable, Equatable {
 }
 
 /// Ein Tag im Lernkalender
-public struct CalendarDay: Identifiable, Equatable {
+public struct CalendarDay: Identifiable, Equatable, Sendable {
     public let id: String
     public let xp: Int
     /// 0 = nicht gelernt, 1 = unter halbem Tagesziel, 2 = unter Tagesziel, 3 = Tagesziel, 4 = doppeltes Tagesziel
@@ -276,10 +276,10 @@ extension AppState {
                                  stats: period(from: mon, to: sun), current: mon == thisWeek)
             }
         }
-        // Monate vom ersten bis zum laufenden
+        // Monate vom ersten bis zum laufenden (höchstens die letzten 5 Jahre, falls ein Datum unsinnig früh ist)
         var out: [StatPoint] = []
-        var m = String(start.prefix(7)) + "-01"
         let last = String(today.prefix(7)) + "-01"
+        var m = max(String(start.prefix(7)) + "-01", Self.monthsBack(last, Self.maxMonths - 1))
         while m <= last {
             let next = Self.nextMonth(m)
             let end = Day.add(next, -1)
@@ -289,6 +289,17 @@ extension AppState {
             m = next
         }
         return out
+    }
+
+    /// Höchstzahl der Monatspunkte bei „Gesamt“
+    static let maxMonths = 60
+
+    /// "2026-12-01", 13 → "2025-11-01"
+    static func monthsBack(_ m: String, _ n: Int) -> String {
+        let p = m.split(separator: "-").compactMap { Int($0) }
+        guard p.count >= 2 else { return m }
+        let total = p[0] * 12 + (p[1] - 1) - n
+        return String(format: "%04d-%02d-01", total / 12, total % 12 + 1)
     }
 
     /// "2026-12-01" → "2027-01-01"
@@ -473,7 +484,8 @@ extension AppState {
     public func activityCalendar(weeks: Int, today: String = Day.str()) -> [[CalendarDay]] {
         let g = max(1, settings.goal)
         let thisWeek = Day.monday(today)
-        return (0 ..< max(1, weeks)).map { w in
+        let weeks = max(1, weeks)
+        return (0 ..< weeks).map { w in
             let mon = Day.add(thisWeek, -7 * (weeks - 1 - w))
             return (0 ..< 7).map { k in
                 let d = Day.add(mon, k)
