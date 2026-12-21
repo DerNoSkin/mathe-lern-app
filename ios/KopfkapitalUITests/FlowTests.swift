@@ -27,7 +27,8 @@ final class FlowTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch
     }
 
-    private func wait(_ e: XCUIElement, _ what: String, timeout: TimeInterval = 6, file: StaticString = #filePath, line: UInt = #line) {
+    // Großzügige Zeiten kosten nichts: Gewartet wird nur, bis das Element da ist (Animationen, Übergänge).
+    private func wait(_ e: XCUIElement, _ what: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         if !e.waitForExistence(timeout: timeout) {
             let texts = app.staticTexts.allElementsBoundByIndex.prefix(14).map(\.label).joined(separator: " | ")
             let buttons = app.buttons.allElementsBoundByIndex.prefix(14).map(\.label).joined(separator: " | ")
@@ -35,9 +36,25 @@ final class FlowTests: XCTestCase {
         }
     }
 
-    private func tap(_ e: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+    /// Antippen, sobald das Element da ist und Tipps annimmt (nicht mehr unterwegs, verdeckt oder ausgegraut).
+    /// `scrolls`: liegt evtl. außerhalb des Bildschirms in einer Liste – dann scrollt XCTest selbst hin.
+    private func tap(_ e: XCUIElement, _ what: String, scrolls: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         wait(e, what, file: file, line: line)
+        if !scrolls && !(e.isHittable && e.isEnabled) {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: e)
+            _ = XCTWaiter().wait(for: [ready], timeout: 5)
+        }
         e.tap()
+    }
+
+    /// Wartet, bis `a` oder `b` erscheint, und meldet, ob es `a` war (ohne feste Pausen).
+    private func appears(_ a: XCUIElement, before b: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        for _ in 0 ..< 60 {
+            if a.waitForExistence(timeout: 0.25) { return true }
+            if b.exists { return false }
+        }
+        XCTFail("Nicht gefunden: \(what)", file: file, line: line)
+        return false
     }
 
     /// Aktuelle Aufgabe beantworten (richtig oder absichtlich falsch) und prüfen lassen.
@@ -47,36 +64,38 @@ final class FlowTests: XCTestCase {
         let s = sol.label
         if s.hasPrefix("input:") {
             let v = wrong ? "9999" : String(s.dropFirst(6))
-            for ch in v { tap(app.buttons[ch == "," ? "Komma" : String(ch)], "Taste \(ch)") }
+            for ch in v { tap(app.buttons[ch == "," ? "Komma" : String(ch)].firstMatch, "Taste \(ch)") }
         } else if s.hasPrefix("choice:") {
             let right = String(s.dropFirst(7))
             if wrong {
                 let other = app.buttons.allElementsBoundByIndex.first { b in
                     b.frame.minY > 150 && !["Prüfen", "Lektion beenden", right].contains(b.label) && !b.label.isEmpty
                 }
-                tap(other ?? app.buttons[right], "falsche Antwort")
+                tap(other ?? app.buttons[right].firstMatch, "falsche Antwort")
             } else {
-                tap(app.buttons[right], "Antwort \(right)")
+                tap(app.buttons[right].firstMatch, "Antwort \(right)")
             }
         } else if s.hasPrefix("tf:") {
             let yes = (s == "tf:1") != wrong
-            tap(app.buttons[yes ? "Stimmt" : "Stimmt nicht"], "Stimmt-Knopf")
+            tap(app.buttons[yes ? "Stimmt" : "Stimmt nicht"].firstMatch, "Stimmt-Knopf")
         } else {
             XCTFail("Unbekannte Lösung: \(s)")
         }
-        if check, app.buttons["Prüfen"].exists { app.buttons["Prüfen"].tap() }
+        let submit = app.buttons["Prüfen"]
+        if check, submit.waitForExistence(timeout: 2) { tap(submit, "Prüfen") }
     }
 
     /// Lektion bis zum Ende spielen; die erste Antwort absichtlich falsch.
     private func playLesson(firstWrong: Bool) {
         var first = firstWrong
         for _ in 0 ..< 30 {
-            if app.staticTexts["Lektion geschafft!"].waitForExistence(timeout: 1) { return }
             answer(wrong: first)
             if first { wait(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nicht ganz'")).firstMatch, "Rückmeldung „Nicht ganz“") }
             first = false
             let next = app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Verstanden'")).firstMatch
             tap(next, "Weiter nach der Rückmeldung")
+            // Ergebnis oder nächste Aufgabe („Prüfen“ gibt es nur, solange gefragt wird)
+            if appears(app.staticTexts["Lektion geschafft!"], before: app.buttons["Prüfen"], "Ergebnis oder nächste Aufgabe") { return }
         }
         XCTFail("Lektion endet nicht")
     }
@@ -136,7 +155,7 @@ final class FlowTests: XCTestCase {
         tap(app.tabBars.buttons["Profil"], "Tab Profil")
         wait(app.staticTexts["Dein Fortschritt"], "Profil")
         wait(element(beginningWith: "Lernserie: 7 Tage"), "Kachel Lernserie")
-        tap(app.segmentedControls.buttons["50"], "Tagesziel 50")
+        tap(app.segmentedControls.buttons["50"], "Tagesziel 50", scrolls: true)
         wait(element(beginningWith: "Heute 10 von 50 XP"), "Kopfzeile mit neuem Tagesziel")
     }
 
@@ -158,14 +177,14 @@ final class FlowTests: XCTestCase {
         launch("profile")
         let copy = app.buttons["Kopieren"]
         for _ in 0 ..< 12 where !copy.isHittable { app.swipeUp() }
-        tap(copy, "Sicherungscode kopieren")
+        tap(copy, "Sicherungscode kopieren", scrolls: true)
         wait(app.staticTexts["Sicherungscode kopiert"], "Hinweis „kopiert“")
-        tap(app.buttons["Sicherungscode einfügen"], "Sicherungscode einfügen")
+        tap(app.buttons["Sicherungscode einfügen"], "Sicherungscode einfügen", scrolls: true)
         let field = app.textViews["Sicherungscode"]
         tap(field, "Eingabefeld")
         field.typeText("KK1:kaputt")
         for _ in 0 ..< 3 where !app.buttons["Fortschritt übernehmen"].isHittable { app.swipeUp() }
-        tap(app.buttons["Fortschritt übernehmen"], "Fortschritt übernehmen")
+        tap(app.buttons["Fortschritt übernehmen"], "Fortschritt übernehmen", scrolls: true)
         tap(app.alerts.buttons["Übernehmen"], "Übernehmen im Dialog")
         wait(app.alerts["Das hat nicht geklappt"], "Fehlermeldung bei kaputtem Code")
         tap(app.alerts.buttons["OK"], "OK")
