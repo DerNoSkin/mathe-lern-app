@@ -48,14 +48,32 @@ Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
 
 Die native App liegt in `ios/`. Du brauchst einen **Mac mit Xcode** (kostenlos im Mac App Store) und eine **normale Apple-ID** – das kostenpflichtige Entwicklerprogramm ist nicht nötig.
 
-1. Repository auf den Mac holen (Branch `claude/eager-gauss-2s78ci`) und **`ios/Kopfkapital.xcodeproj`** in Xcode öffnen.
-2. **Xcode → Einstellungen → Accounts** → „+“ → Apple-ID anmelden.
-3. Links das Projekt **Kopfkapital** anklicken → Ziel **Kopfkapital** → Reiter **Signing & Capabilities** → bei **Team** dein „(Persönliches Team)“ wählen.
+**Einmal vorbereiten:**
+
+1. Xcode installieren, einmal öffnen und die Komponenten installieren lassen.
+2. **Xcode → Einstellungen → Accounts** → „+“ → **Apple-ID** → mit deiner Apple-ID anmelden.
+3. iPhone per Kabel anschließen, entsperren und „Diesem Computer vertrauen“ bestätigen.
+4. Auf dem iPhone den **Entwicklermodus** einschalten: *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus* (erscheint, sobald das iPhone einmal mit Xcode verbunden war) → einschalten, das iPhone startet neu.
+5. Repository auf den Mac holen (Branch `claude/eager-gauss-2s78ci`).
+
+**Installieren mit dem Skript (am einfachsten):**
+
+```bash
+cd ios && ./install-iphone.sh
+```
+
+Das Skript sucht das iPhone und dein persönliches Team, baut die App, signiert sie mit deiner Apple-ID, installiert und startet sie. Geht etwas schief, sagt es, was zu tun ist. Falls Apple die Bundle-ID ablehnt: `BUNDLE_ID=de.kopfkapital.app.k7q2.meins ./install-iphone.sh`.
+
+**Oder von Hand in Xcode:**
+
+1. **`ios/Kopfkapital.xcodeproj`** in Xcode öffnen.
+2. Links das Projekt **Kopfkapital** anklicken → Ziel **Kopfkapital** → Reiter **Signing & Capabilities** → bei **Team** dein „(Persönliches Team)“ wählen.
    Meldet Xcode, dass die Bundle-ID schon vergeben ist, hänge bei *Bundle Identifier* ein paar eigene Buchstaben an (z. B. `de.kopfkapital.app.k7q2xy`).
-4. iPhone per Kabel anschließen, entsperren und „Diesem Computer vertrauen“ bestätigen.
-5. Auf dem iPhone den **Entwicklermodus** einschalten: *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus* (erscheint, sobald das iPhone einmal mit Xcode verbunden war) → einschalten, iPhone startet neu.
-6. In Xcode oben dein iPhone als Ziel wählen und auf **▶︎ (Run)** klicken.
-7. Beim ersten Start: *Einstellungen → Allgemein → VPN & Geräteverwaltung* → deine Apple-ID → **Vertrauen**. Danach startet Kopfkapital wie jede andere App.
+3. Oben dein iPhone als Ziel wählen und auf **▶︎ (Run)** klicken.
+
+**Beim ersten Start** muss das iPhone deiner Apple-ID vertrauen: *Einstellungen → Allgemein → VPN & Geräteverwaltung* → deine Apple-ID → **Vertrauen**. Danach startet Kopfkapital wie jede andere App.
+
+**Von Claude installieren lassen:** In der Claude-Desktop-App unter *Einstellungen → Claude Code → Remote Control* einen leeren Ordner auf dem Mac freigeben (nicht den ganzen Benutzerordner) und Claude Bescheid geben. Claude holt den Code in diesen Ordner und führt das Skript aus. Die Schritte 1–4 oben musst du vorher selbst erledigen.
 
 **Wichtig bei der kostenlosen Apple-ID:** Apple lässt so installierte Apps nur **7 Tage** laufen. Danach öffnet sich die App nicht mehr – einfach das iPhone wieder anschließen und in Xcode erneut auf ▶︎ klicken. **Der Lernfortschritt bleibt dabei erhalten** (er liegt auf dem iPhone und wird beim Neuinstallieren nicht gelöscht). Zur Sicherheit gibt es unter *Profil → Sicherung* den Sicherungscode.
 
@@ -63,15 +81,17 @@ Was die iPhone-App zusätzlich kann:
 
 - **Tägliche Erinnerung** als Mitteilung zur gewünschten Uhrzeit (Profil → Einstellungen), mit Hinweis auf die laufende Serie.
 - **Vibration** bei richtigen und falschen Antworten (abschaltbar), Töne respektieren den Lautlos-Schalter.
-- **Diagramm** der XP der letzten 7 Tage (antippen zeigt den Wert eines Tages).
+- **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
+- **Diagramm** der XP der letzten 7 Tage im Profil (antippen zeigt den Wert eines Tages).
 - Der **Sicherungscode** ist mit der Web-Version kompatibel: Fortschritt aus der Web-Version lässt sich übernehmen (Profil → Sicherung → Sicherungscode einfügen) und umgekehrt.
 
 ### Aufbau der iPhone-App
 
 | Teil | Inhalt |
 | --- | --- |
-| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Serie, Erfolge, Sicherungscode. Läuft auch unter Linux. |
-| `ios/Kopfkapital` | SwiftUI-Oberfläche: Lernpfad, Lektion, Ergebnis, Lernkarten, Training, Wissen, Profil, Einstieg; Töne, Vibration, Erinnerungen. |
+| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Sicherungscode. Läuft auch unter Linux. |
+| `ios/Kopfkapital` | SwiftUI-Oberfläche: Lernpfad, Lektion, Ergebnis, Lernkarten, Training, Wissen, Statistik, Profil, Einstieg; Töne, Vibration, Erinnerungen. |
+| `ios/install-iphone.sh` | Baut die App und spielt sie auf ein per Kabel verbundenes iPhone (siehe oben). |
 | `ios/project.yml` | Projektbeschreibung für [XcodeGen](https://github.com/yonaskolb/XcodeGen); das erzeugte `Kopfkapital.xcodeproj` liegt bereits bei. |
 | `ios/screenshots` | Bildschirmfotos aus dem iOS-Simulator (automatisch erzeugt). |
 
