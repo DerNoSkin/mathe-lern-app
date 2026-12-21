@@ -171,6 +171,19 @@ public func withUnit(_ x: Double, _ u: String = "") -> String {
     return fmt(x) + (u.isEmpty ? "" : NB + u)
 }
 
+/// Einzahl nach einer alleinstehenden 1: „1 Monat“ statt „1 Monate“ (ebenso Tag, Jahr, Rate, Teil, Prozentpunkt).
+/// „21 Tage“, „0,1 Prozentpunkte“ oder „1 Tagen“ bleiben unverändert.
+public func singular(_ s: String) -> String {
+    guard s.contains("1") else { return s }
+    var out = s
+    for (pl, sg) in singularForms {
+        out = out.replacingOccurrences(of: "(?<![0-9.,])1([ \\u00A0])" + pl + "(?![A-Za-zÄÖÜäöüß])", with: "1$1" + sg, options: .regularExpression)
+    }
+    return out
+}
+
+private let singularForms: [(String, String)] = [("Monate", "Monat"), ("Tage", "Tag"), ("Jahre", "Jahr"), ("Raten", "Rate"), ("Teile", "Teil"), ("Prozentpunkte", "Prozentpunkt")]
+
 /// Formatiert die Tastatureingabe (Ziffern + Komma) mit Tausenderpunkten.
 public func fmtTyping(_ s: String) -> String {
     if s.isEmpty { return "" }

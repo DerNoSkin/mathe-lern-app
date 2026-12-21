@@ -118,4 +118,14 @@ final class RobustnessTests: XCTestCase {
         XCTAssert(parseInput("1,2,3").isNaN)
         XCTAssertFalse(parseInput("99999999999999999999999999").isNaN)
     }
+
+    /// „1 Monat“ statt „1 Monate“ – aber „21 Tage“, „0,1 Prozentpunkte“ und „1 Tagen“ bleiben.
+    func testSingularAfterOne() {
+        XCTAssertEqual(singular("Antwort: 1\u{A0}Monate"), "Antwort: 1\u{A0}Monat")
+        XCTAssertEqual(singular("1 Teile: 200 €"), "1 Teil: 200 €")
+        XCTAssertEqual(singular("+ 1 Prozentpunkte"), "+ 1 Prozentpunkt")
+        for same in ["21 Tage", "0,1 Prozentpunkte", "1 Tagen", "11 Jahre", "1.001 Raten", "2 Raten"] {
+            XCTAssertEqual(singular(same), same)
+        }
+    }
 }

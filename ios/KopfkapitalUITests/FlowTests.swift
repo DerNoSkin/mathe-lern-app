@@ -40,13 +40,15 @@ final class FlowTests: XCTestCase {
     /// `scrolls`: liegt evtl. außerhalb des Bildschirms in einer Liste – dann scrollt XCTest selbst hin.
     private func tap(_ e: XCUIElement, _ what: String, scrolls: Bool = false, file: StaticString = #filePath, line: UInt = #line) {
         wait(e, what, file: file, line: line)
-        if !scrolls && !(e.isHittable && e.isEnabled) {
+        let f = e.frame
+        let p = CGPoint(x: f.midX, y: f.midY)
+        // Außerhalb des Bildschirms (Liste) scrollt e.tap() selbst hin – dafür nicht erst warten.
+        if !scrolls && app.frame.contains(p) && !(e.isHittable && e.isEnabled) {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: e)
             _ = XCTWaiter().wait(for: [ready], timeout: 5)
+            // Sichtbar auf dem Bildschirm, laut XCTest aber verdeckt: festhalten, was dort liegt (für die
+            // CI-Auswertung), und direkt auf die Mitte tippen.
             if !e.isHittable {
-                // Für die CI-Auswertung festhalten, was an der Stelle liegt, und direkt auf die Mitte tippen
-                let f = e.frame
-                let p = CGPoint(x: f.midX, y: f.midY)
                 print("KKDIAG \(what): nicht antippbar bei \(Int(p.x)),\(Int(p.y)) – \(elements(covering: p))")
                 e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 return

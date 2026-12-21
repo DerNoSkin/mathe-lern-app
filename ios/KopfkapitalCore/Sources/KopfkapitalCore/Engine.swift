@@ -70,6 +70,18 @@ public enum Engine {
 
     /// Rohaufgabe → fertige Aufgabe.
     public static func finalize(_ raw: Raw, _ skill: Skill, _ level: Int, forceInput: Bool = false) -> Question {
+        var q = assemble(raw, skill, level, forceInput: forceInput)
+        // Einzahl nach „1“ in allem, was man liest (Abweichung von der Web-Version, die „1 Monate“ schreibt)
+        q.story = singular(q.story)
+        q.prompt = singular(q.prompt)
+        q.steps = q.steps.map { singular($0) }
+        q.options = q.options?.map { singular($0) }
+        q.claim = q.claim.map { singular($0) }
+        q.answerText = singular(q.answerText)
+        return q
+    }
+
+    private static func assemble(_ raw: Raw, _ skill: Skill, _ level: Int, forceInput: Bool) -> Question {
         let tidy = { (t: String) in t.replacingOccurrences(of: "..", with: ".") }
         qid += 1
         var q = Question(id: qid, skill: skill.id, level: level, story: tidy(raw.story ?? ""), prompt: tidy(raw.q),

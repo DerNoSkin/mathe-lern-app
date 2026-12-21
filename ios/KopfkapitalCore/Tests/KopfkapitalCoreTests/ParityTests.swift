@@ -140,19 +140,19 @@ func diffQuestion(_ s: Question, _ j: FixQuestion) -> [String] {
     }
     chk("skill", s.skill == j.skill, s.skill, j.skill)
     chk("level", s.level == j.level, s.level, j.level)
-    chk("story", s.story == j.story, s.story, j.story)
-    chk("prompt", s.prompt == j.prompt, s.prompt, j.prompt)
+    chk("story", s.story == singular(j.story), s.story, j.story)
+    chk("prompt", s.prompt == singular(j.prompt), s.prompt, j.prompt)
     chk("unit", s.unit == j.unit, s.unit, j.unit)
     chk("expr", s.expr == j.expr, s.expr, j.expr)
-    chk("steps", s.steps == j.steps, s.steps, j.steps)
+    chk("steps", s.steps == j.steps.map { singular($0) }, s.steps, j.steps)
     chk("type", s.type.rawValue == j.type, s.type, j.type)
     chk("label", s.label == j.label, s.label, j.label)
-    chk("options", s.options == j.options, s.options, j.options)
+    chk("options", s.options == j.options?.map { singular($0) }, s.options, j.options)
     chk("correctIndex", s.correctIndex == j.correctIndex, s.correctIndex, j.correctIndex)
     chk("correctBool", s.correctBool == j.correctBool, s.correctBool, j.correctBool)
     chk("answer", same(s.answer, j.answer), s.answer, j.answer)
-    chk("answerText", s.answerText == j.answerText, s.answerText, j.answerText)
-    chk("claim", s.claim == j.claim, s.claim, j.claim)
+    chk("answerText", s.answerText == singular(j.answerText), s.answerText, j.answerText)
+    chk("claim", s.claim == j.claim.map { singular($0) }, s.claim, j.claim)
     return d
 }
 
