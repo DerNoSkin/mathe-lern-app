@@ -267,7 +267,7 @@ private struct UnitSection: View, Equatable {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                Taler(mood: u.done ? .cheer : u.locked ? .think : .happy, size: 104)
+                Taler(mood: u.done ? .cheer : u.locked ? .think : .happy, size: 104, animated: !u.done && !u.locked)
                     .opacity(u.locked ? 0.45 : 1)
                     .saturation(u.locked ? 0.3 : 1)
                     .padding(.horizontal, 4)
@@ -570,7 +570,7 @@ private struct Finale: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Taler(mood: .cheer, size: 120)
+            Taler(mood: .cheer, size: 120, animated: false)
             Text("Alles geschafft!").font(rounded(26)).foregroundColor(K.ink)
             Text("Du hast alle Einheiten gemeistert. Halte dein Kopfkapital im Training frisch.")
                 .font(.system(size: 16))

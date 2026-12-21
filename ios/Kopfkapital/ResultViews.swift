@@ -221,7 +221,7 @@ private struct ResultTile<V: View>: View {
         VStack(spacing: 6) {
             Text(label.uppercased())
                 .font(rounded(12, .heavy))
-                .foregroundColor(gold ? K.gold2 : K.ink3)
+                .foregroundColor(gold ? K.goldInk : K.ink3)
             value
                 .font(rounded(22, .heavy))
                 .foregroundColor(gold ? K.goldInk : K.ink)

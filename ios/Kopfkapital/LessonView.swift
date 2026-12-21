@@ -82,7 +82,10 @@ private struct LessonStage: View {
         } message: {
             Text("Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.")
         }
-        .onAppear { armClock(l) }
+        .onAppear {
+            armClock(l)
+            Haptics.prepare()
+        }
         .onChange(of: l.start) { _ in armClock(model.session) }
         .onDisappear { clock.stop() }
     }
