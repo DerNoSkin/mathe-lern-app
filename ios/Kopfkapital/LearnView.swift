@@ -162,7 +162,7 @@ struct LearnView: View {
         if reduceMotion { return }
         for k in pop {
             later(move && k == target ? 0.7 : 0) {
-                withAnimation(.linear(duration: 0.55)) { pops[k, default: 0] += 1 }
+                withAnimation(Motion.keyframes(0.55)) { pops[k, default: 0] += 1 }
             }
         }
     }
@@ -292,7 +292,7 @@ private struct UnitSection: View, Equatable {
                 }
                 .buttonStyle(PressableStyle())
                 .padding(.top, 12)
-                .transition(.opacity)
+                .transition(AnyTransition.opacity.animation(Motion.fade))
             }
             ZStack(alignment: side > 0 ? .leading : .trailing) {
                 VStack(spacing: 22) {
@@ -407,6 +407,7 @@ private struct PathNodeView: View, Equatable {
                         Image(systemName: st == .lock ? "lock.fill" : "lock.shield.fill")
                             .font(.system(size: 30, weight: .bold))
                             .foregroundColor(fg)
+                            .contentTransition(.opacity)
                     }
                 }
                 .frame(width: 76, height: 76)
@@ -419,9 +420,12 @@ private struct PathNodeView: View, Equatable {
         .modifier(PathPopModifier(count: CGFloat(n.pop), color: st == .done ? K.gold : K.unit(n.unit)))
     }
 
-    /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom (sonst nur Überblendung)
+    /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom und blenden ruhig aus
     private var accentTransition: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.7).combined(with: .opacity)
+        let fade = AnyTransition.opacity.animation(Motion.fade)
+        if reduceMotion { return fade }
+        let zoom = AnyTransition.scale(scale: 0.7).combined(with: .opacity).animation(Motion.bouncy)
+        return AnyTransition.asymmetric(insertion: zoom, removal: fade)
     }
 }
 
@@ -442,6 +446,7 @@ private struct PathCurrentAccent: View {
                 Text(text)
                     .font(rounded(15))
                     .foregroundColor(color)
+                    .contentTransition(.opacity)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(BubbleShape().fill(K.bg))
@@ -529,9 +534,7 @@ private struct PathNodeButtonBody: View {
     }
 
     private func press(_ down: Bool) -> Animation {
-        if down { return Motion.press }
-        if reduceMotion { return .easeOut(duration: 0.12) }
-        return Motion.release
+        down ? Motion.press : Motion.pick(Motion.release, reduceMotion)
     }
 }
 
@@ -540,6 +543,7 @@ struct LevelRing: View {
     let lv: Int
     let color: Color
     var lineWidth: CGFloat = 6
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let n = Curriculum.levels
@@ -549,7 +553,7 @@ struct LevelRing: View {
             LevelArcs(fill: CGFloat(min(max(lv, 0), n)), count: n).stroke(color, style: style)
         }
         .padding(lineWidth / 2)
-        .animation(Motion.grow, value: lv)
+        .animation(Motion.pick(Motion.grow, reduceMotion), value: lv)
         .accessibilityHidden(true)
     }
 }
