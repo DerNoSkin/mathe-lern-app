@@ -22,24 +22,36 @@ struct KnowView: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open: Set<Int> = []
+    /// Abschnitte sind eingeblendet (nur beim ersten Erscheinen)
+    @State private var shown = false
 
     var body: some View {
+        // In einem Durchgang über den Lernpfad: Einheiten, in denen noch etwas offen ist
+        let s = store.state
+        let unfinished = Set(Curriculum.nodes.filter { !s.nodeDone($0) }.map(\.unit))
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Wissen").font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+                        .entrance(shown)
                     Text("Die wichtigsten Formeln und alle Lernkarten zum Nachschlagen.")
                         .font(.system(size: 16))
                         .foregroundColor(K.ink2)
+                        .entrance(shown)
                     SectionTitle(text: "Spickzettel")
+                        .entrance(shown, index: 1)
                     // Ändert sich nie: eigene Ansicht ohne Store, wird bei Store-Änderungen übersprungen
                     KnowCheatSheet()
+                        .entrance(shown, index: 2)
                     SectionTitle(text: "Lernkarten")
+                        .entrance(shown, index: 3)
                     ForEach(Curriculum.units.indices, id: \.self) { i in
-                        KnowUnitCards(i: i, done: store.state.unitDone(i), isOpen: open.contains(i),
-                                      onToggle: { toggle(i) },
-                                      onCard: { id in store.showCard(id) })
+                        KnowUnitCards(i: i, done: !unfinished.contains(i), isOpen: open.contains(i),
+                                      onToggle: { toggle(i, proxy) },
+                                      // Zweiter Tipp, während die Karte schon aufgeht: nichts tun
+                                      onCard: { id in if store.screen == nil { store.showCard(id) } })
                             .equatable()
+                            .entrance(shown, index: 4 + i)
                             .id("ku-\(i)")
                     }
                 }
@@ -49,32 +61,38 @@ struct KnowView: View {
             }
             .background(K.bg)
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
-            .onAppear { jump(proxy) }
+            .onAppear {
+                shown = true
+                jump(proxy)
+            }
             .onChange(of: store.knowOpen) { _ in jump(proxy) }
         }
     }
 
     /// Auf- oder zuklappen (die Animation setzt die Karte selbst, siehe KnowUnitCards)
-    private func toggle(_ i: Int) {
+    private func toggle(_ i: Int, _ proxy: ScrollViewProxy) {
         if open.contains(i) {
             _ = open.remove(i)
-        } else {
-            _ = open.insert(i)
+            return
+        }
+        _ = open.insert(i)
+        // Ragt der Inhalt unten aus dem Bild, gleitet die Liste gerade so weit nach, dass er sichtbar ist
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            guard open.contains(i) else { return }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { proxy.scrollTo("ku-\(i)") }
         }
     }
 
-    /// Vom Lernpfad aus (Buch-Knopf): Einheit weich aufklappen und hinscrollen
+    /// Vom Lernpfad aus (Buch-Knopf): Einheit aufklappen und hinscrollen. Aufgeklappt wird ohne Animation –
+    /// der Tab geht gerade erst auf, und die Liste ist sofort lang genug für das Scrollziel (letzte Einheiten).
     private func jump(_ proxy: ScrollViewProxy) {
         guard let i = store.knowOpen else { return }
         store.knowOpen = nil
         guard Curriculum.units.indices.contains(i) else { return }
-        if !open.contains(i) {
-            withAnimation(knowExpandAnimation(reduceMotion)) { _ = open.insert(i) }
-        }
-        let still = reduceMotion
+        _ = open.insert(i)
         // Erst nach dem Layout scrollen, damit das Ziel an der richtigen Stelle steht
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            if still {
+            if reduceMotion {
                 proxy.scrollTo("ku-\(i)", anchor: .top)
             } else {
                 withAnimation(Motion.smooth) { proxy.scrollTo("ku-\(i)", anchor: .top) }
@@ -87,7 +105,8 @@ struct KnowView: View {
 
 private struct KnowCheatSheet: View {
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 10)], spacing: 10) {
+        // Nicht „lazy“: Geschätzte Höhen würden das Scrollziel der Lernkarten darunter verschieben
+        VStack(spacing: 10) {
             ForEach(CHEAT.indices, id: \.self) { i in
                 KnowCheatCard(title: CHEAT[i].0, formula: CHEAT[i].1)
             }
@@ -140,13 +159,14 @@ private struct KnowUnitCards: View, Equatable {
     var body: some View {
         let u = Curriculum.units[i]
         let uc = K.unit(i)
-        // Inhalt blendet ein und rutscht dabei ein kleines Stück nach unten; die Karte schneidet ihn zu
+        // Inhalt blendet ein und rutscht dabei ein kleines Stück nach unten; die Karte schneidet ihn zu.
+        // Beim Zuklappen ist er schnell weg, während die Karte sich schließt.
         let insert: AnyTransition = reduceMotion
             ? AnyTransition.opacity
             : AnyTransition.opacity.combined(with: AnyTransition.offset(y: -8))
         VStack(spacing: 0) {
             Button {
-                withAnimation(knowExpandAnimation(reduceMotion)) { onToggle() }
+                withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { onToggle() }
             } label: {
                 HStack(spacing: 12) {
                     Text("\(i + 1)")
@@ -198,7 +218,7 @@ private struct KnowUnitCards: View, Equatable {
                         .overlay(alignment: .top) { K.line.frame(height: 1).padding(.leading, 66) }
                     }
                 }
-                .transition(.asymmetric(insertion: insert, removal: .opacity))
+                .transition(.asymmetric(insertion: insert, removal: AnyTransition.opacity.animation(Motion.fade)))
             }
         }
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
@@ -206,11 +226,6 @@ private struct KnowUnitCards: View, Equatable {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(K.line, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
-}
-
-/// Weiches Auf- und Zuklappen; bei „Bewegung reduzieren“ kurz und ohne Federn
-private func knowExpandAnimation(_ reduceMotion: Bool) -> Animation {
-    Motion.pick(Motion.snappy, reduceMotion)
 }
 
 // MARK: VoiceOver

@@ -7,8 +7,7 @@ struct CardView: View {
     @EnvironmentObject var store: Store
     let skill: Skill
     let intro: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Blöcke sind eingeblendet (einmal beim Öffnen, kurz gestaffelt)
+    /// Abschnitte sind eingeblendet (einmal beim Öffnen, kurz gestaffelt)
     @State private var shown = false
     /// Ein Knopf wurde schon gedrückt: Ein zweiter Tipp während des Ausblendens bleibt wirkungslos
     @State private var acted = false
@@ -48,9 +47,10 @@ struct CardView: View {
                         }
                     }
                     .padding(.bottom, 4)
+                    .entrance(shown)
                     ForEach(skill.card.indices, id: \.self) { k in
                         CardBlockView(block: skill.card[k], color: K.unitInk(skill.unit))
-                            .modifier(CardViewAppear(shown: shown, index: k, reduceMotion: reduceMotion))
+                            .entrance(shown, index: k + 1)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -78,9 +78,9 @@ struct CardView: View {
             .background(K.bg.ignoresSafeArea(edges: .bottom).overlay(alignment: .top) { K.line.frame(height: 1) })
         }
         .background(K.bg.ignoresSafeArea())
-        .onAppear {
-            if !shown { shown = true }
-        }
+        .onAppear { shown = true }
+        // VoiceOver: Zwei-Finger-Geste „Zurück“ schließt die Karte
+        .accessibilityAction(.escape) { act { store.closeCard() } }
     }
 
     /// Knopfaktion nur einmal ausführen. Ein schneller zweiter Tipp (während die Karte ausblendet)
@@ -91,25 +91,6 @@ struct CardView: View {
         f()
         // Steht die Karte danach noch (Lektion konnte nicht starten), bleibt sie bedienbar
         if case .card = store.screen { acted = false }
-    }
-}
-
-/// Block erscheint beim Öffnen der Karte kurz gestaffelt (nur einmal); bei „Bewegung reduzieren“ nur Überblendung.
-private struct CardViewAppear: ViewModifier {
-    let shown: Bool
-    let index: Int
-    let reduceMotion: Bool
-
-    func body(content: Content) -> some View {
-        let delay: Double = 0.05 + 0.06 * Double(min(index, 6))
-        let anim: Animation = reduceMotion
-            ? Motion.fade
-            : Motion.smooth.delay(delay)
-        let dy: CGFloat = (shown || reduceMotion) ? 0 : 14
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: dy)
-            .animation(anim, value: shown)
     }
 }
 

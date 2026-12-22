@@ -18,6 +18,10 @@ struct LearnView: View {
     @State private var frozen: AppState?
     /// Zähler je Knoten – jede Erhöhung lässt den Knoten einmal aufploppen
     @State private var pops: [Int: Int] = [:]
+    /// Zähler der Rückkehren aus einem Vollbild – jede lässt den aktuellen Knoten ein paarmal atmen
+    @State private var wake = 0
+    /// Der Pfad steht an der richtigen Stelle und darf einblenden (nur beim ersten Erscheinen)
+    @State private var shown = false
     /// Planungsdaten (Klasse: Änderungen lösen kein Neuzeichnen aus)
     @State private var plan = PathPlan()
 
@@ -32,18 +36,17 @@ struct LearnView: View {
     }
 
     var body: some View {
-        let s = frozen ?? store.state
-        let cur = s.currentNode
-        let all = cur >= Curriculum.nodes.count
-        let curUnit = all ? Curriculum.units.count : Curriculum.nodes[cur].unit
-        let units = PathUnitInfo.all(s, pops: pops)
+        let path = plan.path(frozen ?? store.state, pops: pops, wake: wake)
+        let all = path.current >= Curriculum.nodes.count
+        let title = all ? "Alles geschafft" : Curriculum.units[Curriculum.nodes[path.current].unit].title
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(units, id: \.i) { u in
+                    ForEach(path.units, id: \.i) { u in
                         UnitSection(u: u,
                                     onNode: { k in sheet = .node(k) },
-                                    onJump: { sheet = .jump(u.i) },
+                                    // Gerade freigeschaltet, der Knopf verschwindet gleich: kein Test mehr nötig
+                                    onJump: { if u.i > store.state.currentUnit { sheet = .jump(u.i) } },
                                     onGuide: {
                                         store.knowOpen = u.i
                                         store.tab = .know
@@ -60,9 +63,11 @@ struct LearnView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 28)
             }
+            // Außen an der Liste: So bleibt der Sprung zum aktuellen Knoten beim Start unsichtbar
+            .entrance(shown)
             .background(K.bg)
             .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(title: all ? "Alles geschafft" : Curriculum.units[curUnit].title)
+                TopBar(title: title)
             }
             .onAppear { appear(proxy) }
             .onChange(of: store.screen) { scr in
@@ -93,13 +98,16 @@ struct LearnView: View {
         sheet = nil
     }
 
-    /// Erstes Erscheinen: ohne Animation zum aktuellen Knoten. Beim Zurückwechseln auf den Tab bleibt die Position.
+    /// Erstes Erscheinen: ohne Animation zum aktuellen Knoten. Beim Zurückwechseln auf den Tab bleibt die Position,
+    /// außer es ging inzwischen woanders weiter (z. B. Sicherungscode eingespielt).
     private func appear(_ proxy: ScrollViewProxy) {
         freezeIfCovered()
-        if !plan.appeared {
-            plan.appeared = true
-            let t = store.state.currentNode
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { scroll(proxy, to: t, animated: false) }
+        let missed = frozen == nil && plan.scrolledTo != store.state.currentNode
+        if !shown || missed {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                scroll(proxy, to: store.state.currentNode, animated: false)
+                shown = true
+            }
         }
         if let k = store.demoSheet {
             store.demoSheet = nil
@@ -115,44 +123,46 @@ struct LearnView: View {
     /// Mehrere Auslöser (Vollbild zu, scrollToCurrent) laufen zu einem einzigen Zurückkehren zusammen.
     private func scheduleReveal(_ proxy: ScrollViewProxy, delay: Double) {
         plan.generation += 1
+        later(delay) { reveal(proxy) }
+    }
+
+    /// Verzögerter Schritt des Zurückkehrens. Er entfällt, sobald das nächste Vollbild offen ist
+    /// (dessen Schließen löst ein neues Zurückkehren aus) oder ein neueres Zurückkehren begonnen hat.
+    private func later(_ delay: Double, _ step: @escaping () -> Void) {
         let gen = plan.generation
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard plan.generation == gen, store.screen == nil else { return }
-            reveal(proxy)
+            step()
         }
     }
 
-    /// Zurück im Pfad: nur wenn sich der aktuelle Knoten geändert hat, weich hinscrollen; danach den neuen Stand zeigen.
+    /// Zurück im Pfad: sofort den neuen Stand zeigen (der fertige Knoten ploppt auf), dann weich zum neuen Knoten
+    /// scrollen, der bei der Ankunft aufploppt. Gescrollt wird immer zuletzt: Mit einer freigeschalteten Einheit
+    /// verschwinden Knöpfe über dem Ziel, vorher stünde es an der falschen Stelle.
     private func reveal(_ proxy: ScrollViewProxy) {
+        // Inzwischen ein anderer Tab: still übernehmen; gescrollt wird beim Zurückwechseln (appear)
+        guard store.tab == .learn else {
+            frozen = nil
+            return
+        }
         let live = store.state
         let target = live.currentNode
         let pop: [Int] = frozen.map { PathUnitInfo.popNodes(old: $0, new: live) } ?? []
         let move = plan.scrolledTo != target
-        // Das Finale entsteht erst beim Auftauen – dorthin erst danach scrollen
-        let scrollFirst = move && target < Curriculum.nodes.count
-        if scrollFirst { scroll(proxy, to: target, animated: true) }
-        let wait: Double = scrollFirst ? 0.55 : 0
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-            guard store.screen == nil else { return }
-            thaw(pop)
-            if move && !scrollFirst {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { scroll(proxy, to: target, animated: true) }
+        withAnimation(Motion.pick(Motion.smooth, reduceMotion)) {
+            frozen = nil
+            wake += 1
+        }
+        if !pop.isEmpty { Haptics.bump() }
+        if move {
+            later(0.35) {
+                if store.tab == .learn { scroll(proxy, to: target, animated: true) }
             }
         }
-    }
-
-    /// Festgehaltenen Stand freigeben; neu freie oder gestiegene Knoten ploppen nacheinander auf.
-    private func thaw(_ pop: [Int]) {
-        guard frozen != nil else { return }
-        if reduceMotion {
-            withAnimation(Motion.fade) { frozen = nil }
-            return
-        }
-        withAnimation(Motion.smooth) { frozen = nil }
-        if !pop.isEmpty { Haptics.bump() }
-        for (n, k) in pop.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15 * Double(n)) {
-                withAnimation(.linear(duration: 0.55)) { pops[k, default: 0] += 1 }
+        if reduceMotion { return }
+        for k in pop {
+            later(move && k == target ? 0.7 : 0) {
+                withAnimation(Motion.keyframes(0.55)) { pops[k, default: 0] += 1 }
             }
         }
     }
@@ -170,9 +180,37 @@ struct LearnView: View {
 
 /// Planungsdaten des Pfads. Als Klasse in @State: Änderungen zeichnen nichts neu.
 private final class PathPlan {
-    var appeared = false
     var generation = 0
     var scrolledTo: Int?
+    private var cache: PathContent?
+
+    /// Inhalt des Pfads. Der Store meldet auch Hinweise, Tab-Wechsel und Vollbilder – neu gerechnet wird
+    /// nur, wenn sich am Fortschritt etwas geändert hat.
+    func path(_ s: AppState, pops: [Int: Int], wake: Int) -> PathContent {
+        if let c = cache, c.pops == pops, c.wake == wake, c.skills == s.skills, c.reviews == s.reviews { return c }
+        let c = PathContent(s, pops: pops, wake: wake)
+        cache = c
+        return c
+    }
+}
+
+/// Alles, was der Pfad zeigt, zusammen mit den Daten, aus denen es berechnet wurde.
+private struct PathContent {
+    let skills: [String: SkillProgress]
+    let reviews: [String: String]
+    let pops: [Int: Int]
+    let wake: Int
+    let current: Int
+    let units: [PathUnitInfo]
+
+    init(_ s: AppState, pops: [Int: Int], wake: Int) {
+        skills = s.skills
+        reviews = s.reviews
+        self.pops = pops
+        self.wake = wake
+        current = s.currentNode
+        units = PathUnitInfo.all(s, current: current, pops: pops, wake: wake)
+    }
 }
 
 /// Ein Knoten, wie ihn der Pfad zeichnet – nur einfache Werte, damit SwiftUI unveränderte Knoten überspringt.
@@ -185,6 +223,8 @@ private struct PathNodeInfo: Equatable {
     let lv: Int
     /// Zähler fürs Aufploppen
     let pop: Int
+    /// Zähler der Rückkehren (nur beim aktuellen Knoten): Er atmet dann noch einmal
+    let wake: Int
 
     static func level(_ s: AppState, _ n: PathNode) -> Int {
         n.skillId.map { min(s.skillLv($0), Curriculum.levels) } ?? 0
@@ -198,13 +238,13 @@ private struct PathUnitInfo: Equatable {
     let locked: Bool
     let nodes: [PathNodeInfo]
 
-    static func all(_ s: AppState, pops: [Int: Int]) -> [PathUnitInfo] {
-        let cur = s.currentNode
+    static func all(_ s: AppState, current cur: Int, pops: [Int: Int], wake: Int) -> [PathUnitInfo] {
         let curUnit = cur >= Curriculum.nodes.count ? Curriculum.units.count : Curriculum.nodes[cur].unit
         var byUnit: [[PathNodeInfo]] = Array(repeating: [], count: Curriculum.units.count)
         for (k, n) in Curriculum.nodes.enumerated() {
             let st: NodeState = s.nodeDone(n) ? .done : (k == cur ? .cur : .lock)
-            let info = PathNodeInfo(k: k, unit: n.unit, skill: n.skillId, state: st, lv: PathNodeInfo.level(s, n), pop: pops[k] ?? 0)
+            let info = PathNodeInfo(k: k, unit: n.unit, skill: n.skillId, state: st, lv: PathNodeInfo.level(s, n),
+                                    pop: pops[k] ?? 0, wake: st == .cur ? wake : 0)
             byUnit[n.unit].append(info)
         }
         return Curriculum.units.indices.map { i in
@@ -252,7 +292,7 @@ private struct UnitSection: View, Equatable {
                 }
                 .buttonStyle(PressableStyle())
                 .padding(.top, 12)
-                .transition(.opacity)
+                .transition(AnyTransition.opacity.animation(Motion.fade))
             }
             ZStack(alignment: side > 0 ? .leading : .trailing) {
                 VStack(spacing: 22) {
@@ -304,6 +344,7 @@ private struct UnitBanner: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(locked ? "gesperrt" : "")
             Button(action: onGuide) {
                 Image(systemName: "book.fill")
                     .font(.system(size: 22, weight: .semibold))
@@ -347,7 +388,7 @@ private struct PathNodeView: View, Equatable {
         let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         ZStack {
             if st == .cur {
-                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unitInk(n.unit))
+                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unitInk(n.unit), wake: n.wake)
                     .transition(accentTransition)
             }
             if sk != nil && st != .lock {
@@ -366,59 +407,56 @@ private struct PathNodeView: View, Equatable {
                         Image(systemName: st == .lock ? "lock.fill" : "lock.shield.fill")
                             .font(.system(size: 30, weight: .bold))
                             .foregroundColor(fg)
+                            .contentTransition(.opacity)
                     }
                 }
                 .frame(width: 76, height: 76)
             }
             .buttonStyle(NodeButtonStyle(face: face, edge: edge, ring: st != .lock))
             .accessibilityLabel("\(name) – \(status)")
+            .accessibilityValue(st == .cur ? "aktuell" : "")
         }
         .frame(width: 100, height: 100)
         .modifier(PathPopModifier(count: CGFloat(n.pop), color: st == .done ? K.gold : K.unit(n.unit)))
     }
 
-    /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom (sonst nur Überblendung)
+    /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom und blenden ruhig aus
     private var accentTransition: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.7).combined(with: .opacity)
+        let fade = AnyTransition.opacity.animation(Motion.fade)
+        if reduceMotion { return fade }
+        let zoom = AnyTransition.scale(scale: 0.7).combined(with: .opacity).animation(Motion.bouncy)
+        return AnyTransition.asymmetric(insertion: zoom, removal: fade)
     }
 }
 
 /// Hervorhebung des aktuellen Knotens: sanft atmender Schein und wippende Sprechblase.
-/// Beides hängt an einer einzigen Endlos-Animation. Sie läuft nur, solange der Knoten angezeigt wird,
-/// und steht bei „Bewegung reduzieren“ und im Vorführmodus (Oberflächentests warten sonst auf Leerlauf) still.
+/// Ein paar Atemzüge, wenn der Pfad erscheint oder man in ihn zurückkehrt (`wake`), danach steht alles still.
 private struct PathCurrentAccent: View {
     let text: String
     let color: Color
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var up = false
+    let wake: Int
 
     var body: some View {
-        let moving = up && !reduceMotion && Demo.scene == nil
-        ZStack {
-            Circle()
-                .fill(color.opacity(0.16))
-                .frame(width: 118, height: 118)
-                .scaleEffect(moving ? 1.05 : 0.92)
-            Text(text)
-                .font(rounded(15))
-                .foregroundColor(color)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(BubbleShape().fill(K.bg))
-                .overlay(BubbleShape().stroke(K.line, lineWidth: 2))
-                .fixedSize()
-                .offset(y: moving ? -83 : -78)
+        IdleBreath(restart: wake) { up in
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.16))
+                    .frame(width: 118, height: 118)
+                    .scaleEffect(up ? 1.05 : 0.92)
+                Text(text)
+                    .font(rounded(15))
+                    .foregroundColor(color)
+                    .contentTransition(.opacity)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(BubbleShape().fill(K.bg))
+                    .overlay(BubbleShape().stroke(K.line, lineWidth: 2))
+                    .fixedSize()
+                    .offset(y: up ? -83 : -78)
+            }
         }
-        .animation(breath(moving), value: moving)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        // Erst nach dem ersten Layout starten, damit die Endlos-Animation nicht auf die Position übergreift
-        .onAppear { DispatchQueue.main.async { up = true } }
-        .onDisappear { up = false }
-    }
-
-    private func breath(_ on: Bool) -> Animation {
-        on ? .easeInOut(duration: 1.4).repeatForever(autoreverses: true) : Motion.fade
     }
 }
 
@@ -496,9 +534,7 @@ private struct PathNodeButtonBody: View {
     }
 
     private func press(_ down: Bool) -> Animation {
-        if down { return Motion.press }
-        if reduceMotion { return .easeOut(duration: 0.12) }
-        return Motion.release
+        down ? Motion.press : Motion.pick(Motion.release, reduceMotion)
     }
 }
 
@@ -507,6 +543,7 @@ struct LevelRing: View {
     let lv: Int
     let color: Color
     var lineWidth: CGFloat = 6
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let n = Curriculum.levels
@@ -516,7 +553,7 @@ struct LevelRing: View {
             LevelArcs(fill: CGFloat(min(max(lv, 0), n)), count: n).stroke(color, style: style)
         }
         .padding(lineWidth / 2)
-        .animation(Motion.grow, value: lv)
+        .animation(Motion.pick(Motion.grow, reduceMotion), value: lv)
         .accessibilityHidden(true)
     }
 }
@@ -590,7 +627,7 @@ private struct Finale: View {
 /// Rahmen eines Blatts: nur so hoch wie sein Inhalt (wie bei Apple), auf kleinen iPhones scrollbar
 private struct FittedSheet<Content: View>: View {
     /// Gemessene Höhe des Inhalts; der Startwert passt schon fast, damit sich beim Öffnen nichts sichtbar anpasst
-    @State private var height: CGFloat = 290
+    @State var height: CGFloat = 290
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -600,12 +637,12 @@ private struct FittedSheet<Content: View>: View {
                 .padding(.top, 8)
                 .background(GeometryReader { g in
                     Color.clear
-                        .onAppear { height = g.size.height }
-                        .onChange(of: g.size.height) { h in height = h }
+                        .onAppear { height = g.size.height.rounded(.up) }
+                        .onChange(of: g.size.height) { h in height = h.rounded(.up) }
                 })
         }
         .softBounce()
-        .background(K.bg)
+        .background(K.sheet)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
     }
@@ -647,7 +684,8 @@ private struct Note: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.bg2))
+        // Eine Stufe kräftiger als K.bg2: hebt sich auch im Dunkelmodus vom Blatt ab
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.bg3))
     }
 }
 
@@ -680,7 +718,9 @@ struct NodeSheet: View {
         let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         let uc = K.unit(n.unit)
         let ue = K.unitEdge(n.unit)
-        FittedSheet {
+        // Nur ein Knopf (Lernkarte noch ungelesen, Tresor): Das Blatt ist niedriger
+        let short: Bool = n.skillId.map { st == .cur && s.skills[$0]?.seen != true } ?? (st != .done)
+        FittedSheet(height: short ? 225 : 290) {
             switch n {
             case let .skill(_, id):
                 let sk = Curriculum.skill(id)
