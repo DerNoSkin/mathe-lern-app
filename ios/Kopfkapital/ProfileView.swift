@@ -8,8 +8,48 @@ import UserNotifications
 // Teile, die sich selten ändern, sind eigene Ansichten mit einfachen Werten (Equatable):
 // SwiftUI überspringt sie, wenn sich im Store etwas anderes ändert (z. B. ein Hinweis unten).
 
+/// Alles, was der Tab aus dem Lernstand rechnet. Vor allem der Sicherungscode (ganzer Stand als JSON) soll nicht
+/// bei jedem Hinweis und jedem getippten Zeichen neu entstehen.
+private struct ProfileData {
+    let today: String
+    let streak: Int
+    let best: Int
+    let total: Int
+    let todayXP: Int
+    let lessons: Int
+    let perfect: Int
+    let accuracy: Int?
+    let since: String
+    let week: [Int]
+    let units: [Int]
+    let got: [Bool]
+    let gotCount: Int
+    let code: String
+
+    init(_ s: AppState, today: String) {
+        self.today = today
+        streak = s.streak(today)
+        best = s.bestStreak
+        total = s.totalXP
+        todayXP = s.todayXP(today)
+        lessons = s.lessonsDone
+        perfect = s.perfect
+        accuracy = s.lessonsDone > 0 ? wholePercent(s.accuracy) : nil
+        since = Day.long(s.createdAt)
+        week = (0 ..< 7).map { s.days[Day.add(today, $0 - 6)]?.xp ?? 0 }
+        units = Curriculum.units.indices.map { wholePercent(s.unitProgress($0)) }
+        let reached: [Bool] = Achievement.all.map { !(s.ach[$0.id] ?? "").isEmpty }
+        got = reached
+        gotCount = reached.filter { $0 }.count
+        code = s.exportCode()
+    }
+}
+
 struct ProfileView: View {
     @EnvironmentObject var store: Store
+    @State private var memo = TabMemo<ProfileData>()
+    /// Karten sind eingeblendet (nur beim ersten Erscheinen des Tabs)
+    @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var code = ""
     @State private var restoreOpen = false
@@ -27,42 +67,16 @@ struct ProfileView: View {
     @State private var copyTick = 0
 
     var body: some View {
-        let s = store.state
-        let today = Day.str()
-        let st = s.streak(today)
-        let n = s.lessonsDone
-        let acc: Int? = n > 0 ? wholePercent(s.accuracy) : nil
-        let week: [Int] = (0 ..< 7).map { s.days[Day.add(today, $0 - 6)]?.xp ?? 0 }
-        let units: [Int] = Curriculum.units.indices.map { wholePercent(s.unitProgress($0)) }
-        let got: [Bool] = Achievement.all.map { !(s.ach[$0.id] ?? "").isEmpty }
-        let gotCount = got.filter { $0 }.count
+        let d: ProfileData? = memo.refresh(store, .profile) { ProfileData($0, today: $1) }
         ScrollViewReader { proxy in
             page {
-                ProfileHeader(cheer: st > 0, since: Day.long(s.createdAt))
-                ProfileStats(streak: st, best: s.bestStreak, total: s.totalXP, todayXP: s.todayXP(today),
-                             lessons: n, perfect: s.perfect, accuracy: acc)
-                    .equatable()
-                ProfileWeekChart(today: today, xps: week, goal: s.settings.goal)
-                    .equatable()
-                    .padding(.top, 4)
-                Button { store.tab = .stats } label: {
-                    Label("Alle Statistiken ansehen", systemImage: "chart.bar.fill")
-                }
-                .buttonStyle(GhostButtonStyle(fg: K.pri))
-
-                SectionTitle(text: "Einheiten")
-                ProfileUnits(progress: units)
-                    .equatable()
-
-                SectionTitle(text: "Erfolge", trailing: "\(gotCount) von \(Achievement.all.count)")
-                ProfileAchievements(got: got)
-                    .equatable()
+                if let d { overview(d) }
 
                 SectionTitle(text: "Einstellungen")
                 settings
 
                 SectionTitle(text: "Sicherung")
-                backup
+                if let d { backup(d.code) }
 
                 if let i = Installation.info {
                     SectionTitle(text: "Installation").id("installation")
@@ -82,6 +96,7 @@ struct ProfileView: View {
                     .padding(.top, 8)
             }
             .onAppear {
+                appeared = true
                 checkPermission()
                 // Vorführmodus: für Bildschirmfotos zu einem Abschnitt springen
                 guard let a = Demo.profileAnchor else { return }
@@ -118,6 +133,37 @@ struct ProfileView: View {
         } message: {
             Text("Erlaube Mitteilungen für Kopfkapital in den iPhone-Einstellungen, damit die Erinnerung ankommt.")
         }
+    }
+
+    /// Kennzahlen, Wochendiagramm, Einheiten und Erfolge
+    @ViewBuilder
+    private func overview(_ d: ProfileData) -> some View {
+        ProfileHeader(cheer: d.streak > 0, since: d.since)
+            .entrance(appeared, index: 0)
+        ProfileStats(streak: d.streak, best: d.best, total: d.total, todayXP: d.todayXP,
+                     lessons: d.lessons, perfect: d.perfect, accuracy: d.accuracy)
+            .equatable()
+            .entrance(appeared, index: 1)
+        ProfileWeekChart(today: d.today, xps: d.week, goal: store.state.settings.goal)
+            .equatable()
+            .padding(.top, 4)
+            .entrance(appeared, index: 2)
+        Button { store.tab = .stats } label: {
+            Label("Alle Statistiken ansehen", systemImage: "chart.bar.fill")
+        }
+        .buttonStyle(GhostButtonStyle(fg: K.pri))
+        .entrance(appeared, index: 3)
+
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "Einheiten")
+            ProfileUnits(progress: d.units)
+                .equatable()
+        }
+        .entrance(appeared, index: 4)
+
+        SectionTitle(text: "Erfolge", trailing: "\(d.gotCount) von \(d.got.count)")
+        ProfileAchievements(got: d.got)
+            .equatable()
     }
 
     /// Scrollender Rahmen des Tabs mit Kopfzeile
@@ -208,7 +254,7 @@ struct ProfileView: View {
     private func setReminder(_ on: Bool) {
         guard on else {
             reminderAsking = false
-            withAnimation(Motion.smooth) { store.state.settings.reminder = false }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { store.state.settings.reminder = false }
             store.commit()
             return
         }
@@ -228,7 +274,7 @@ struct ProfileView: View {
             notifDenied = true
             return
         }
-        withAnimation(Motion.smooth) {
+        withAnimation(Motion.pick(Motion.smooth, reduceMotion)) {
             notifAllowed = true
             store.state.settings.reminder = true
         }
@@ -245,16 +291,15 @@ struct ProfileView: View {
             let ok = st != .denied && st != .notDetermined
             DispatchQueue.main.async {
                 guard ok != notifAllowed, !reminderAsking else { return }
-                withAnimation(Motion.smooth) { notifAllowed = ok }
+                withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { notifAllowed = ok }
             }
         }
     }
 
     // MARK: Sicherung
 
-    private var backup: some View {
-        let exportCode = store.state.exportCode()
-        return VStack(alignment: .leading, spacing: 10) {
+    private func backup(_ exportCode: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 16, weight: .bold))
@@ -287,7 +332,7 @@ struct ProfileView: View {
                 }
                 .buttonStyle(GhostButtonStyle())
             }
-            DisclosureGroup(isExpanded: $restoreOpen) {
+            DisclosureGroup(isExpanded: $restoreOpen.animation(Motion.pick(Motion.smooth, reduceMotion))) {
                 VStack(alignment: .leading, spacing: 10) {
                     TextEditor(text: $code)
                         .font(.system(size: 14, design: .monospaced))
@@ -337,7 +382,7 @@ struct ProfileView: View {
         store.showToast("Sicherungscode kopiert")
         copyTick += 1
         let tick = copyTick
-        withAnimation(Motion.snappy) { copied = true }
+        withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { copied = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             guard tick == copyTick else { return }
             withAnimation(Motion.fade) { copied = false }
@@ -348,7 +393,7 @@ struct ProfileView: View {
         do {
             try store.restore(code)
             code = ""
-            withAnimation(Motion.smooth) { restoreOpen = false }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { restoreOpen = false }
             Haptics.success()
             store.showToast("Fortschritt übernommen")
         } catch {
@@ -398,7 +443,10 @@ private struct ProfileHeader: View {
         HStack(spacing: 14) {
             Taler(mood: cheer ? .cheer : .happy, size: 88)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Dein Fortschritt").font(rounded(28)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+                Text("Dein Fortschritt").font(rounded(28)).foregroundColor(K.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Dabei seit \(since)").font(.system(size: 15)).foregroundColor(K.ink3)
             }
         }
@@ -441,10 +489,8 @@ private struct ProfileStatTile<Icon: View>: View {
 
     var body: some View {
         // Zahlen rollen beim Wechsel weich um; bei „Bewegung reduzieren“ nur Überblendung
-        let change: ContentTransition = reduceMotion ? ContentTransition.opacity : ContentTransition.numericText()
-        let anim: Animation = reduceMotion
-            ? Motion.fade
-            : Motion.smooth
+        let change: ContentTransition = numberChange(reduceMotion)
+        let anim: Animation = Motion.pick(Motion.smooth, reduceMotion)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 icon.font(.system(size: 14))
@@ -515,7 +561,7 @@ private struct ProfileUnits: View, Equatable {
                 let p = progress[i]
                 let title = Curriculum.units.indices.contains(i) ? Curriculum.units[i].title : ""
                 let pct = "\(p)\u{00A0}%"
-                let v: Double = filled ? Double(p) / 100 : 0
+                let v: Double = filled || reduceMotion ? Double(p) / 100 : 0
                 HStack(spacing: 12) {
                     Text("\(i + 1)")
                         .font(rounded(14, .heavy))
@@ -524,7 +570,7 @@ private struct ProfileUnits: View, Equatable {
                         .background(Circle().fill(K.unit(i)))
                     VStack(alignment: .leading, spacing: 5) {
                         Text(title).font(rounded(15)).foregroundColor(K.ink)
-                        Meter(value: v, color: K.unitInk(i), height: 8)
+                        Meter(value: v, color: K.unitInk(i), height: 8, animation: Motion.grow.delay(0.15))
                     }
                     Text(pct)
                         .font(rounded(14).monospacedDigit())
@@ -535,19 +581,7 @@ private struct ProfileUnits: View, Equatable {
                 .accessibilityLabel("Einheit \(i + 1), \(title): \(p) Prozent geschafft")
             }
         }
-        .onAppear { fill() }
-    }
-
-    private func fill() {
-        guard !filled else { return }
-        if reduceMotion {
-            // Ohne Füll-Animation (Meter animiert sonst selbst)
-            var tr = Transaction()
-            tr.disablesAnimations = true
-            withTransaction(tr) { filled = true }
-        } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { filled = true }
-        }
+        .onAppear { filled = true }
     }
 }
 
@@ -605,9 +639,10 @@ private struct ProfileAchievementTile: View {
         .onChange(of: has) { _ in shine() }
     }
 
-    /// Erreichte Erfolge bekommen beim ersten Erscheinen einen kurzen Glanz (nicht bei „Bewegung reduzieren“)
+    /// Erreichte Erfolge bekommen beim ersten Erscheinen einmal einen kurzen Glanz
+    /// (nicht bei „Bewegung reduzieren“, im Stromsparmodus und im Vorführmodus)
     private func shine() {
-        guard has, !shone, !reduceMotion else { return }
+        guard has, !shone, !reduceMotion, !Energy.shared.saving, !Demo.still else { return }
         shone = true
         shining = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { shining = false }
@@ -634,7 +669,7 @@ private struct ProfileShine: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.75).delay(delay)) { run = true }
+            withAnimation(Motion.draw.delay(delay)) { run = true }
         }
     }
 }
@@ -649,8 +684,8 @@ private struct ProfileWeekChart: View, Equatable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selected: String?
     @State private var selTick = 0
-    /// Wie viele Balken schon gewachsen sind (beim ersten Erscheinen von links nach rechts)
-    @State private var grown = 0
+    /// Balken wachsen beim ersten Erscheinen
+    @State private var grown = false
     @State private var showTable = false
 
     nonisolated static func == (a: ProfileWeekChart, b: ProfileWeekChart) -> Bool {
@@ -738,7 +773,8 @@ private struct ProfileWeekChart: View, Equatable {
                 }
             }
             .frame(height: 180)
-            DisclosureGroup("Als Tabelle anzeigen", isExpanded: $showTable) {
+            .animation(Motion.grow.delay(0.15), value: grown)
+            DisclosureGroup("Als Tabelle anzeigen", isExpanded: $showTable.animation(Motion.pick(Motion.smooth, reduceMotion))) {
                 VStack(spacing: 0) {
                     ForEach(bars) { d in
                         HStack {
@@ -747,6 +783,7 @@ private struct ProfileWeekChart: View, Equatable {
                             Text("\(fmt(Double(d.xp))) XP").font(rounded(14).monospacedDigit()).foregroundColor(K.ink)
                         }
                         .padding(.vertical, 6)
+                        .accessibilityElement(children: .combine)
                         Divider()
                     }
                 }
@@ -758,13 +795,13 @@ private struct ProfileWeekChart: View, Equatable {
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(K.line, lineWidth: 1))
-        .onAppear { grow() }
+        .onAppear { grown = true }
     }
 
     private func makeBars() -> [Bar] {
         let t = today
         let sel = selected
-        let up = grown
+        let up: Bool = grown || reduceMotion
         return xps.indices.map { (k: Int) -> Bar in
             let id = Day.add(t, k - 6)
             let xp = xps[k]
@@ -774,7 +811,7 @@ private struct ProfileWeekChart: View, Equatable {
             let note: String?
             if isSel {
                 note = "\(fmt(Double(xp))) XP · \(name)"
-            } else if sel == nil && isToday && xp > 0 && k < up {
+            } else if sel == nil && isToday && xp > 0 && up {
                 note = fmt(Double(xp))
             } else {
                 note = nil
@@ -791,35 +828,19 @@ private struct ProfileWeekChart: View, Equatable {
                 align = .center
             }
             let color: Color = isToday ? K.pri : K.pri.opacity(isSel ? 0.85 : 0.45)
-            return Bar(id: id, xp: xp, shown: k < up ? xp : 0, label: name, color: color, note: note, boxed: isSel, align: align)
+            return Bar(id: id, xp: xp, shown: up ? xp : 0, label: name, color: color, note: note, boxed: isSel, align: align)
         }
     }
 
-    /// Balken wachsen beim ersten Erscheinen nacheinander; danach ändern sich Werte ohne Animation
-    private func grow() {
-        let n = xps.count
-        guard grown < n else { return }
-        if reduceMotion {
-            grown = n
-            return
-        }
-        for k in 0 ..< n {
-            let delay: Double = 0.12 + 0.05 * Double(k)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                withAnimation(Motion.grow) { grown = max(grown, k + 1) }
-            }
-        }
-    }
-
-    /// Tag antippen: Wert zeigen (nochmal antippen blendet ihn aus), nach 2,5 s verschwindet er von selbst
+    /// Tag antippen: Wert zeigen (nochmal antippen blendet ihn aus), nach 4 s verschwindet er von selbst
     private func select(_ d: String) {
-        Haptics.tap()
+        Haptics.selection()
         selTick += 1
         let tick = selTick
-        withAnimation(Motion.snappy) { selected = selected == d ? nil : d }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+        withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { selected = selected == d ? nil : d }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             guard tick == selTick else { return }
-            withAnimation(Motion.smooth) { selected = nil }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { selected = nil }
         }
     }
 
