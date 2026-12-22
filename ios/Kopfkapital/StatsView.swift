@@ -6,21 +6,114 @@ import SwiftUI
 // Fortschritt im Lernpfad mit Prognose, Verbesserung pro Thema, Stärken und Schwächen,
 // Einheiten, Lernkalender, Tageszeiten und Rekorde. Die Zahlen kommen fertig aus dem Kern (Stats.swift).
 
+/// Fertig gerechnete Werte eines Tabs. Alle fünf Tabs bleiben am Leben und bauen sich bei jeder Änderung im Store
+/// neu auf, auch verdeckt. Gerechnet wird deshalb nur, solange der Tab zu sehen ist und sich Lernstand oder Tag
+/// geändert haben; sonst bleiben die letzten Werte stehen. (Klasse in @State: Merken zeichnet nichts neu.)
+final class TabMemo<Value> {
+    private(set) var value: Value?
+    /// Nummer der Berechnung – Ansichten vergleichen nur sie statt aller Werte
+    private(set) var rev = 0
+    private var state: AppState?
+    private var today = ""
+
+    func refresh(_ store: Store, _ tab: Tab, _ make: (AppState, String) -> Value) -> Value? {
+        guard store.tab == tab, store.screen == nil else { return value }
+        let t = Day.str()
+        // Der Vergleich ist billig: Unveränderte Wörterbücher teilen sich den Speicher
+        if value != nil && today == t && state == store.state { return value }
+        state = store.state
+        today = t
+        value = make(store.state, t)
+        rev += 1
+        return value
+    }
+}
+
+/// Alle Zahlen der Statistik für einen Lernstand. Die Zeiträume folgen erst, wenn sie gewählt werden.
+private final class StatsData {
+    let today: String
+    let empty: Bool
+    let goal: Int
+    let path: PathStats
+    let forecast: Forecast?
+    let improvement: Improvement?
+    let trends: [SkillTrend]
+    let strong: [SkillStat]
+    let weak: [SkillStat]
+    let units: [UnitStat]
+    let weeks: [[CalendarDay]]
+    let parts: [DayPart]
+    let records: Records
+    private let state: AppState
+    private var periods: [StatsRange: StatsPeriod] = [:]
+
+    init(_ s: AppState, today: String) {
+        self.today = today
+        state = s
+        empty = s.lessonsDone == 0
+        goal = s.settings.goal
+        path = s.pathStats
+        forecast = s.forecast(today: today)
+        improvement = s.improvement()
+        trends = s.skillTrends
+        strong = s.strengths()
+        weak = s.weaknesses()
+        units = s.unitStats.filter { $0.answers > 0 }
+        weeks = s.activityCalendar(weeks: 16, today: today)
+        parts = s.dayParts
+        records = s.records
+    }
+
+    func period(_ r: StatsRange) -> StatsPeriod {
+        if let p = periods[r] { return p }
+        let p = StatsPeriod(sum: state.summary(r, today: today), points: state.series(r, today: today))
+        periods[r] = p
+        return p
+    }
+}
+
+private struct StatsPeriod {
+    let sum: PeriodSummary
+    let points: [StatPoint]
+}
+
 struct StatsView: View {
     @EnvironmentObject var store: Store
     @State private var range: StatsRange = .week
+    @State private var memo = TabMemo<StatsData>()
 
     var body: some View {
-        let s = store.state
-        let today = Day.str()
+        let d: StatsData? = memo.refresh(store, .stats) { StatsData($0, today: $1) }
+        StatsPage(rev: memo.rev, range: range, d: d, store: store, selection: $range)
+            .equatable()
+    }
+}
+
+/// Inhalt des Tabs: wird nur neu aufgebaut, wenn neu gerechnet oder ein anderer Zeitraum gewählt wurde
+private struct StatsPage: View, Equatable {
+    let rev: Int
+    let range: StatsRange
+    let d: StatsData?
+    let store: Store
+    let selection: Binding<StatsRange>
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Karten sind eingeblendet (nur beim ersten Erscheinen des Tabs)
+    @State private var appeared = false
+
+    nonisolated static func == (a: StatsPage, b: StatsPage) -> Bool { a.rev == b.rev && a.range == b.range }
+
+    var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Statistik").font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
-                    if s.lessonsDone == 0 {
-                        StatsEmpty { store.tab = .learn }
-                    } else {
-                        content(s, today)
+                    if let d {
+                        if d.empty {
+                            StatsEmpty { store.tab = .learn }
+                                .entrance(appeared)
+                        } else {
+                            content(d, d.period(range))
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -30,6 +123,7 @@ struct StatsView: View {
             .background(K.bg)
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
             .onAppear {
+                appeared = true
                 // Vorführmodus: für Bildschirmfotos zu einem Abschnitt springen
                 guard let a = Demo.statsAnchor else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(a, anchor: .top) }
@@ -38,13 +132,11 @@ struct StatsView: View {
     }
 
     @ViewBuilder
-    private func content(_ s: AppState, _ today: String) -> some View {
-        let sum = s.summary(range, today: today)
-        let points = s.series(range, today: today)
+    private func content(_ d: StatsData, _ p: StatsPeriod) -> some View {
         Text("Wie viel du lernst, wie sicher und wie schnell du rechnest – und wie du besser wirst.")
             .font(.system(size: 16))
             .foregroundColor(K.ink2)
-        Picker("Zeitraum", selection: $range.animation(Motion.smooth)) {
+        Picker("Zeitraum", selection: selection.animation(Motion.pick(Motion.smooth, reduceMotion))) {
             ForEach(StatsRange.allCases) { r in
                 Text(r.title).tag(r)
             }
@@ -52,52 +144,98 @@ struct StatsView: View {
         .pickerStyle(.segmented)
         .padding(.vertical, 2)
 
-        StatsKPIs(range: range, sum: sum)
-        StatsTimeChart(range: range, points: points, today: today)
+        StatsKPIs(range: range, sum: p.sum, today: d.today)
+            .entrance(appeared, index: 0)
+        StatsTimeChart(range: range, points: p.points, today: d.today)
             .equatable()
+            .entrance(appeared, index: 1)
             .id("charts")
-        StatsTrendChart(kind: .accuracy, range: range, points: points, total: sum.now)
+        StatsTrendChart(kind: .accuracy, range: range, points: p.points, total: p.sum.now)
             .equatable()
-        StatsTrendChart(kind: .speed, range: range, points: points, total: sum.now)
+            .entrance(appeared, index: 2)
+        StatsTrendChart(kind: .speed, range: range, points: p.points, total: p.sum.now)
             .equatable()
+            .entrance(appeared, index: 3)
+        StatsSections(rev: rev, d: d) { store.practice($0) }
+            .equatable()
+            .entrance(appeared, index: 4)
+    }
+}
 
-        SectionTitle(text: "Fortschritt").id("progress")
-        StatsProgress(path: s.pathStats, forecast: s.forecast(today: today), goal: s.settings.goal)
+/// Alles, was nicht vom Zeitraum abhängt: bleibt beim Umschalten unberührt
+private struct StatsSections: View, Equatable {
+    let rev: Int
+    let d: StatsData
+    let practice: (String) -> Void
 
-        SectionTitle(text: "Verbesserung")
-        StatsImprovement(overall: s.improvement(), trends: s.skillTrends)
+    nonisolated static func == (a: StatsSections, b: StatsSections) -> Bool { a.rev == b.rev }
 
-        SectionTitle(text: "Stärken & Schwächen").id("skills")
-        StatsSkills(strong: s.strengths(), weak: s.weaknesses()) { store.practice($0) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "Fortschritt").id("progress")
+            StatsProgress(path: d.path, forecast: d.forecast, goal: d.goal)
 
-        let units = s.unitStats.filter { $0.answers > 0 }
-        if !units.isEmpty {
-            SectionTitle(text: "Einheiten", trailing: "Trefferquote")
-            StatsUnits(units: units)
+            SectionTitle(text: "Verbesserung")
+            StatsImprovement(overall: d.improvement, trends: d.trends, today: d.today)
+
+            SectionTitle(text: "Stärken & Schwächen").id("skills")
+            StatsSkills(strong: d.strong, weak: d.weak, practice: practice)
+
+            if !d.units.isEmpty {
+                SectionTitle(text: "Einheiten", trailing: "Trefferquote")
+                StatsUnits(units: d.units)
+            }
+            more
         }
+    }
 
+    @ViewBuilder private var more: some View {
         SectionTitle(text: "Lernkalender").id("calendar")
-        StatsCalendar(weeks: s.activityCalendar(weeks: 16, today: today), today: today)
+        StatsCalendar(weeks: d.weeks, today: d.today)
             .equatable()
 
-        let parts = s.dayParts
-        if parts.contains(where: { $0.lessons > 0 }) {
+        if d.parts.contains(where: { $0.lessons > 0 }) {
             SectionTitle(text: "Wann du lernst")
-            StatsDayParts(parts: parts)
+            StatsDayParts(parts: d.parts)
         }
 
         SectionTitle(text: "Rekorde").id("records")
-        StatsRecords(r: s.records)
+        StatsRecords(r: d.records, today: d.today)
     }
 }
 
 // MARK: Hilfen
 
-/// 0,873 → "87 %"
-private func pct(_ v: Double) -> String { "\(Int(jsRound(v * 100)))\(NB)%" }
+/// Ganze Prozent. 100 nur, wenn wirklich alles stimmt, und 0 nur, wenn nichts stimmt (249 von 250 sind 99 %).
+func wholePercent(_ v: Double) -> Int {
+    let n = Int(jsRound(v * 100))
+    if n >= 100 && v < 1 { return 99 }
+    if n <= 0 && v > 0 { return 1 }
+    return n
+}
 
-/// Gerundete Minuten wie in der Anzeige ("15 Min.")
-private func minutes(_ ms: Int) -> Int { Int(jsRound(Double(max(0, ms)) / 60000)) }
+/// 0,873 → "87 %"
+private func pct(_ v: Double) -> String { "\(wholePercent(v))\(NB)%" }
+
+/// Zahlen rollen beim Wechsel weich um; bei „Bewegung reduzieren“ nur Überblendung
+func numberChange(_ reduceMotion: Bool) -> ContentTransition {
+    reduceMotion ? ContentTransition.opacity : ContentTransition.numericText()
+}
+
+/// "18.12." – mit Jahr, wenn es nicht das laufende ist ("18.12.2025")
+private func shortDay(_ day: String, _ today: String) -> String {
+    day.prefix(4) == today.prefix(4) ? Day.short(day) : Day.short(day) + String(day.prefix(4))
+}
+
+/// Zeitspanne: "15.11.–19.11.", bei einem einzigen Tag nur "15.11."
+private func shortSpan(_ from: String, _ to: String, _ today: String) -> String {
+    from == to ? shortDay(from, today) : "\(shortDay(from, today))–\(shortDay(to, today))"
+}
+
+/// Beschriftung der Lernzeit-Achse: Minuten, bei langen Zeiten Stunden (statt „1.200 Min.“)
+private func axisTime(_ min: Double, _ top: Double) -> String {
+    top >= 120 ? "\(one(min / 60))\(NB)Std." : "\(fmt(min))\(NB)Min."
+}
 
 /// Kommazahl mit höchstens einer Nachkommastelle: 2.0 → "2", 2.46 → "2,5"
 private func one(_ v: Double) -> String { fmt(jsRound(v * 10) / 10) }
@@ -141,14 +279,21 @@ private struct StatsTapLayer: View {
     }
 }
 
-/// Auswahl im Diagramm: antippen zeigt den Wert, nochmal antippen oder nach 4 s wieder aus
+/// Auswahl im Diagramm: antippen zeigt den Wert, nochmal antippen oder nach 4 s wieder aus.
+/// Sie gilt nur für den Zeitraum, in dem getippt wurde (Tage und Wochen können dieselbe Kennung haben).
 private struct StatsSelection {
     var id: String?
     var tick = 0
+    private var range: StatsRange?
 
-    mutating func toggle(_ new: String) -> Int {
+    init() {}
+
+    func active(in r: StatsRange) -> String? { range == r ? id : nil }
+
+    mutating func toggle(_ new: String, in r: StatsRange) -> Int {
         tick += 1
-        id = id == new ? nil : new
+        id = active(in: r) == new ? nil : new
+        range = r
         return tick
     }
 }
@@ -178,7 +323,7 @@ private struct StatsDelta: Equatable {
     static func accuracy(_ now: Double?, _ before: Double?) -> StatsDelta? {
         guard let now, let before else { return nil }
         // Aus den gerundeten Prozentwerten, damit „65 % → 87 %“ auch „+22 Pkt.“ ergibt
-        let pp = Int(jsRound(now * 100)) - Int(jsRound(before * 100))
+        let pp = wholePercent(now) - wholePercent(before)
         if pp == 0 { return .same }
         return StatsDelta(text: (pp > 0 ? "+" : "−") + "\(abs(pp))\(NB)Pkt.",
                           spoken: "\(abs(pp)) Prozentpunkte \(pp > 0 ? "besser" : "schlechter") als davor",
@@ -220,10 +365,11 @@ private struct StatsTable: View {
     }
 
     let rows: [Row]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open = false
 
     var body: some View {
-        DisclosureGroup("Als Tabelle anzeigen", isExpanded: $open) {
+        DisclosureGroup("Als Tabelle anzeigen", isExpanded: $open.animation(Motion.pick(Motion.smooth, reduceMotion))) {
             VStack(spacing: 0) {
                 ForEach(rows) { r in
                     HStack {
@@ -232,6 +378,7 @@ private struct StatsTable: View {
                         Text(r.value).font(rounded(14).monospacedDigit()).foregroundColor(K.ink)
                     }
                     .padding(.vertical, 6)
+                    .accessibilityElement(children: .combine)
                     Divider()
                 }
             }
@@ -247,6 +394,7 @@ private struct StatsChartHeader: View {
     let title: String
     let value: String
     let caption: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -257,11 +405,13 @@ private struct StatsChartHeader: View {
                     .foregroundColor(K.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .contentTransition(numberChange(reduceMotion))
                 Text(caption)
                     .font(.system(size: 13))
                     .foregroundColor(K.ink3)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                    .contentTransition(.opacity)
             }
         }
         .accessibilityElement(children: .combine)
@@ -295,17 +445,20 @@ private struct StatsEmpty: View {
 private struct StatsKPIs: View {
     let range: StatsRange
     let sum: PeriodSummary
+    let today: String
 
     var body: some View {
         let n = sum.now
         let b = sum.before
         let accText: String = n.accuracy.map { pct($0) } ?? "–"
         let speedText: String = n.avgAnswerMs.map { seconds($0) } ?? "–"
-        let perDay: String = n.activeDays > 0 ? "Ø \(duration(n.ms / n.activeDays)) pro Lerntag" : "noch nicht gelernt"
+        let perDay: String = n.activeDays > 0 ? "Ø \(duration(n.ms / n.activeDays)) pro Lerntag" : "nicht gelernt"
+        // In Sekunden verglichen: „+1 Min.“ neben „45 Sek.“ wäre falsch
+        let time: StatsDelta? = StatsDelta.amount(n.ms / 1000, b.map { $0.ms / 1000 }) { duration($0 * 1000) }
         VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 StatsTile(label: "Lernzeit", icon: "clock.fill", tint: K.pri, value: duration(n.ms),
-                          delta: StatsDelta.amount(minutes(n.ms), b.map { minutes($0.ms) }) { "\($0)\(NB)Min." }, sub: perDay)
+                          delta: time, sub: perDay)
                 StatsTile(label: "Aufgaben", icon: "checklist", tint: K.pri, value: fmt(Double(n.answers)),
                           delta: StatsDelta.amount(n.answers, b?.answers) { fmt(Double($0)) }, sub: "\(fmt(Double(n.correct))) richtig")
                 StatsTile(label: "Trefferquote", icon: "target", tint: K.pri, value: accText,
@@ -315,14 +468,22 @@ private struct StatsKPIs: View {
                 StatsTile(label: "Lektionen", icon: "book.closed.fill", tint: K.pri, value: fmt(Double(n.lessons)),
                           delta: StatsDelta.amount(n.lessons, b?.lessons) { fmt(Double($0)) }, sub: "\(fmt(Double(n.path))) im Lernpfad")
                 StatsTile(label: "Lerntage", icon: "calendar", tint: K.pri, value: "\(n.activeDays) von \(n.days)",
-                          delta: StatsDelta.amount(n.activeDays, b?.activeDays) { "\($0)" }, sub: "seit \(Day.short(sum.from))")
+                          delta: StatsDelta.amount(n.activeDays, b?.activeDays) { "\($0)" }, sub: "seit \(shortDay(sum.from, today))")
             }
-            if b != nil {
-                Text("Pfeile: Vergleich mit den \(range == .month ? "30" : "7") Tagen davor.")
-                    .font(.system(size: 13))
-                    .foregroundColor(K.ink3)
-            }
+            // Immer genau eine Zeile, damit beim Umschalten nichts darunter springt
+            Text(hint)
+                .font(.system(size: 13))
+                .foregroundColor(K.ink3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .contentTransition(.opacity)
         }
+    }
+
+    private var hint: String {
+        if range == .all { return "Alles seit deinem Start am \(Day.long(sum.from))." }
+        if sum.before == nil { return "Vergleich mit davor: sobald du länger dabei bist." }
+        return "Pfeile: Vergleich mit den \(range == .month ? "30" : "7") Tagen davor."
     }
 }
 
@@ -336,7 +497,6 @@ private struct StatsTile: View {
     let sub: String
 
     var body: some View {
-        let change: ContentTransition = reduceMotion ? ContentTransition.opacity : ContentTransition.numericText()
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundColor(tint)
@@ -347,7 +507,7 @@ private struct StatsTile: View {
                 .foregroundColor(K.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.55)
-                .contentTransition(change)
+                .contentTransition(numberChange(reduceMotion))
             Group {
                 if let delta {
                     StatsDeltaChip(delta: delta)
@@ -374,6 +534,7 @@ private struct StatsTimeChart: View, Equatable {
     let today: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sel = StatsSelection()
+    /// Balken wachsen beim ersten Erscheinen
     @State private var grown = false
 
     nonisolated static func == (a: StatsTimeChart, b: StatsTimeChart) -> Bool {
@@ -381,54 +542,65 @@ private struct StatsTimeChart: View, Equatable {
     }
 
     var body: some View {
-        let mins: [Double] = points.map { Double($0.stats.ms) / 60000 }
-        let top: Double = niceTop(max(1, mins.max() ?? 0), [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 600])
+        let chosen: String? = sel.active(in: range)
+        let picked: StatPoint? = points.first { $0.id == chosen }
         let total: Int = points.reduce(0) { $0 + $1.stats.ms }
-        let picked: StatPoint? = points.first { $0.id == sel.id }
-        let ids: [String] = axisIDs(points)
-        let ratio: Double = range == .month ? 0.7 : 0.6
-        let corner: CGFloat = range == .month ? 2 : 4
         let rows: [StatsTable.Row] = points.reversed().map { StatsTable.Row(id: $0.id, label: $0.detail, value: duration($0.stats.ms)) }
         CardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 StatsChartHeader(title: "Lernzeit", value: duration(picked?.stats.ms ?? total),
                                  caption: picked?.detail ?? (range == .all ? "seit Beginn" : "zusammen"))
-                Chart {
-                    ForEach(points) { p in
-                        BarMark(x: .value("Zeitraum", p.id), y: .value("Minuten", grown ? Double(p.stats.ms) / 60000 : 0),
-                                width: .ratio(ratio))
-                            .foregroundStyle(color(p, picked?.id))
-                            .cornerRadius(corner)
-                            .accessibilityLabel(p.detail)
-                            .accessibilityValue(duration(p.stats.ms))
-                    }
+                // Neuer Zeitraum: Das ganze Diagramm blendet über, statt Achsen und Balken ineinander zu schieben
+                ZStack {
+                    chart(picked?.id)
+                        .id(range)
+                        .transition(.opacity)
                 }
-                .chartYScale(domain: 0 ... top)
-                .chartYAxis {
-                    AxisMarks(position: .trailing, values: [0, top / 2, top]) { v in
-                        AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(K.line)
-                        AxisValueLabel {
-                            if let m = v.as(Double.self) { Text("\(fmt(m))\(NB)Min.").font(.system(size: 11)).foregroundColor(K.ink3) }
-                        }
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: ids) { v in
-                        AxisValueLabel {
-                            if let d = v.as(String.self) { StatsAxisLabel(text: label(d), strong: isCurrent(d)) }
-                        }
-                    }
-                }
-                .chartOverlay { proxy in StatsTapLayer(proxy: proxy) { select($0) } }
                 .frame(height: 170)
                 StatsTable(rows: rows)
             }
         }
-        .onAppear { grow() }
+        .onAppear { grown = true }
+    }
+
+    private func chart(_ picked: String?) -> some View {
+        let up: Bool = grown || reduceMotion
+        let most: Double = points.map { Double($0.stats.ms) / 60000 }.max() ?? 0
+        let top: Double = niceTop(max(1, most), [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 600])
+        let ids: [String] = axisIDs(points)
+        let ratio: Double = range == .month ? 0.7 : 0.6
+        let corner: CGFloat = range == .month ? 2 : 4
+        return Chart {
+            ForEach(points) { p in
+                BarMark(x: .value("Zeitraum", p.id), y: .value("Minuten", up ? Double(p.stats.ms) / 60000 : 0),
+                        width: .ratio(ratio))
+                    .foregroundStyle(color(p, picked))
+                    .cornerRadius(corner)
+                    .accessibilityLabel(p.detail)
+                    .accessibilityValue(duration(p.stats.ms))
+            }
+        }
+        .chartYScale(domain: 0 ... top)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [0, top / 2, top]) { v in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(K.line)
+                AxisValueLabel {
+                    if let m = v.as(Double.self) { Text(axisTime(m, top)).font(.system(size: 11)).foregroundColor(K.ink3) }
+                }
+            }
+        }
+        .chartXAxis {
+            AxisMarks(values: ids) { v in
+                AxisValueLabel {
+                    if let d = v.as(String.self) { StatsAxisLabel(text: label(d), strong: isCurrent(d)) }
+                }
+            }
+        }
+        .chartOverlay { proxy in StatsTapLayer(proxy: proxy) { select($0) } }
+        .animation(Motion.grow.delay(0.15), value: grown)
     }
 
     /// Gewählter Balken kräftig, die anderen blass; ohne Auswahl ist der laufende Abschnitt kräftig.
-    /// (Die Auswahl zählt nur, wenn es sie im aktuellen Zeitraum gibt – sonst wären nach dem Umschalten alle blass.)
     private func color(_ p: StatPoint, _ picked: String?) -> Color {
         if let picked { return p.id == picked ? K.pri : K.pri.opacity(0.3) }
         return p.current ? K.pri : K.pri.opacity(0.45)
@@ -442,23 +614,14 @@ private struct StatsTimeChart: View, Equatable {
         return p.label
     }
 
-    private func grow() {
-        guard !grown else { return }
-        if reduceMotion {
-            grown = true
-        } else {
-            withAnimation(Motion.grow.delay(0.1)) { grown = true }
-        }
-    }
-
     private func select(_ id: String) {
         Haptics.selection()
         var s = sel
-        let tick = s.toggle(id)
-        withAnimation(Motion.snappy) { sel = s }
+        let tick = s.toggle(id, in: range)
+        withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { sel = s }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             guard sel.tick == tick else { return }
-            withAnimation(Motion.smooth) { sel.id = nil }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { sel.id = nil }
         }
     }
 }
@@ -486,6 +649,7 @@ private struct StatsTrendChart: View, Equatable {
     let points: [StatPoint]
     /// Summe des Zeitraums (für den großen Wert oben)
     let total: PeriodStats
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sel = StatsSelection()
 
     nonisolated static func == (a: StatsTrendChart, b: StatsTrendChart) -> Bool {
@@ -502,76 +666,96 @@ private struct StatsTrendChart: View, Equatable {
 
     var body: some View {
         let dots: [Dot] = makeDots()
-        let ids: [String] = points.map(\.id)
-        let lo: Double = lower(dots)
-        let hi: Double = upper(dots)
-        let picked: Dot? = dots.first { $0.id == sel.id }
-        let labels: [String] = axisIDs(points)
-        let showPoints: Bool = dots.count <= 14
+        let chosen: String? = sel.active(in: range)
+        let picked: Dot? = dots.first { $0.id == chosen }
         let accuracy: Bool = kind == .accuracy
-        let name: String = accuracy ? "Trefferquote" : "Antwortzeit"
         let overall: String = accuracy ? (total.accuracy.map { pct($0) } ?? "–") : (total.avgAnswerMs.map { seconds($0) } ?? "–")
         let caption: String = accuracy ? "im Schnitt" : "im Schnitt · weniger ist besser"
         let rows: [StatsTable.Row] = dots.reversed().map { StatsTable.Row(id: $0.id, label: $0.detail, value: $0.text) }
-        let fill = LinearGradient(colors: [K.pri.opacity(0.22), K.pri.opacity(0.02)], startPoint: .top, endPoint: .bottom)
         CardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 StatsChartHeader(title: accuracy ? "Trefferquote" : "Ø Antwortzeit", value: picked?.text ?? overall,
                                  caption: picked?.detail ?? caption)
-                if dots.count < 2 {
-                    Text("Noch zu wenig Daten. Lerne an mindestens zwei \(range == .all ? "Wochen" : "Tagen"), dann siehst du hier deinen Verlauf.")
-                        .font(.system(size: 14))
-                        .foregroundColor(K.ink3)
-                        .frame(maxWidth: .infinity, minHeight: 90, alignment: .leading)
-                } else {
-                    Chart {
-                        ForEach(dots) { d in
-                            AreaMark(x: .value("Zeitraum", d.id), yStart: .value("Basis", lo), yEnd: .value(name, d.v))
-                                .interpolationMethod(.monotone)
-                                .foregroundStyle(fill)
-                            LineMark(x: .value("Zeitraum", d.id), y: .value(name, d.v))
-                                .interpolationMethod(.monotone)
-                                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                                .foregroundStyle(K.pri)
-                                .accessibilityLabel(d.detail)
-                                .accessibilityValue(d.text)
-                            if showPoints || d.id == sel.id {
-                                PointMark(x: .value("Zeitraum", d.id), y: .value(name, d.v))
-                                    .symbolSize(d.id == sel.id ? 120 : 56)
-                                    .foregroundStyle(K.pri)
-                            }
-                        }
-                        if let picked {
-                            RuleMark(x: .value("Zeitraum", picked.id))
-                                .foregroundStyle(K.ink3.opacity(0.6))
-                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        }
+                // Diagramm und Hinweis sind gleich hoch: Beim Umschalten blendet nur der Inhalt über
+                ZStack(alignment: .leading) {
+                    if dots.count < 2 {
+                        Text(tooLittle)
+                            .font(.system(size: 14))
+                            .foregroundColor(K.ink3)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .transition(.opacity)
+                    } else {
+                        chart(dots, picked)
+                            .id(range)
+                            .transition(.opacity)
                     }
-                    .chartXScale(domain: ids)
-                    .chartYScale(domain: lo ... hi)
-                    .chartYAxis {
-                        AxisMarks(position: .trailing, values: [lo, (lo + hi) / 2, hi]) { v in
-                            AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(K.line)
-                            AxisValueLabel {
-                                if let x = v.as(Double.self) {
-                                    Text(accuracy ? "\(fmt(x))\(NB)%" : "\(fmt(x))\(NB)s").font(.system(size: 11)).foregroundColor(K.ink3)
-                                }
-                            }
-                        }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 150)
+                if !rows.isEmpty { StatsTable(rows: rows) }
+            }
+        }
+    }
+
+    private var tooLittle: String {
+        // „Gesamt“ zeigt Wochen und ab einem halben Jahr Monate (Beschriftung ohne Punkt: „Dez“)
+        let monthly: Bool = points.last.map { !$0.label.contains(".") } ?? false
+        let span: String = range != .all ? "an mindestens zwei Tagen" : (monthly ? "in mindestens zwei Monaten" : "in mindestens zwei Wochen")
+        return "Noch zu wenig Daten. Lerne \(span), dann siehst du hier deinen Verlauf."
+    }
+
+    private func chart(_ dots: [Dot], _ picked: Dot?) -> some View {
+        let ids: [String] = points.map(\.id)
+        let labels: [String] = axisIDs(points)
+        let lo: Double = lower(dots)
+        let hi: Double = upper(dots)
+        let accuracy: Bool = kind == .accuracy
+        let name: String = accuracy ? "Trefferquote" : "Antwortzeit"
+        let showPoints: Bool = dots.count <= 14
+        let fill = LinearGradient(colors: [K.pri.opacity(0.22), K.pri.opacity(0.02)], startPoint: .top, endPoint: .bottom)
+        return Chart {
+            ForEach(dots) { d in
+                AreaMark(x: .value("Zeitraum", d.id), yStart: .value("Basis", lo), yEnd: .value(name, d.v))
+                    .interpolationMethod(.monotone)
+                    .foregroundStyle(fill)
+                LineMark(x: .value("Zeitraum", d.id), y: .value(name, d.v))
+                    .interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(K.pri)
+                    .accessibilityLabel(d.detail)
+                    .accessibilityValue(d.text)
+                if showPoints || d.id == picked?.id {
+                    PointMark(x: .value("Zeitraum", d.id), y: .value(name, d.v))
+                        .symbolSize(d.id == picked?.id ? 120 : 56)
+                        .foregroundStyle(K.pri)
+                }
+            }
+            if let picked {
+                RuleMark(x: .value("Zeitraum", picked.id))
+                    .foregroundStyle(K.ink3.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+        }
+        .chartXScale(domain: ids)
+        .chartYScale(domain: lo ... hi)
+        .chartYAxis {
+            AxisMarks(position: .trailing, values: [lo, (lo + hi) / 2, hi]) { v in
+                AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(K.line)
+                AxisValueLabel {
+                    if let x = v.as(Double.self) {
+                        Text(accuracy ? "\(fmt(x))\(NB)%" : "\(fmt(x))\(NB)s").font(.system(size: 11)).foregroundColor(K.ink3)
                     }
-                    .chartXAxis {
-                        AxisMarks(values: labels) { v in
-                            AxisValueLabel {
-                                if let d = v.as(String.self) { StatsAxisLabel(text: label(d), strong: isCurrent(d)) }
-                            }
-                        }
-                    }
-                    .chartOverlay { proxy in StatsTapLayer(proxy: proxy) { select($0, dots) } }
-                    .frame(height: 150)
-                    StatsTable(rows: rows)
                 }
             }
         }
+        .chartXAxis {
+            AxisMarks(values: labels) { v in
+                AxisValueLabel {
+                    if let d = v.as(String.self) { StatsAxisLabel(text: label(d), strong: isCurrent(d)) }
+                }
+            }
+        }
+        .chartOverlay { proxy in StatsTapLayer(proxy: proxy) { select($0, dots) } }
     }
 
     private func makeDots() -> [Dot] {
@@ -607,14 +791,15 @@ private struct StatsTrendChart: View, Equatable {
     private func select(_ id: String, _ dots: [Dot]) {
         // Nur Abschnitte mit Wert sind wählbar; ein Tipp daneben hebt die Auswahl auf
         let has = dots.contains(where: { $0.id == id })
-        guard has || sel.id != nil else { return }
+        let old: String? = sel.active(in: range)
+        guard has || old != nil else { return }
         Haptics.selection()
         var s = sel
-        let tick = s.toggle(has ? id : (sel.id ?? id))
-        withAnimation(Motion.snappy) { sel = s }
+        let tick = s.toggle(has ? id : (old ?? id), in: range)
+        withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { sel = s }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             guard sel.tick == tick else { return }
-            withAnimation(Motion.smooth) { sel.id = nil }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { sel.id = nil }
         }
     }
 }
@@ -704,23 +889,22 @@ private struct StatsProgress: View {
 private struct StatsRing: View {
     let value: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown: Double = 0
+    @State private var shown = false
 
     var body: some View {
         let v = min(1, max(0, value))
+        let to: CGFloat = shown || reduceMotion ? CGFloat(v) : 0
         ZStack {
             Circle().stroke(K.bg3, lineWidth: 10)
             Circle()
-                .trim(from: 0, to: CGFloat(shown))
+                .trim(from: 0, to: to)
                 .stroke(K.pri, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text("\(Int(jsRound(v * 100)))\(NB)%").font(rounded(19, .heavy)).foregroundColor(K.ink)
+            Text(pct(v)).font(rounded(19, .heavy)).foregroundColor(K.ink)
         }
         .frame(width: 84, height: 84)
-        .onAppear {
-            if reduceMotion { shown = v } else { withAnimation(Motion.grow.delay(0.15)) { shown = v } }
-        }
-        .onChange(of: v) { nv in withAnimation(Motion.pick(Motion.grow, reduceMotion)) { shown = nv } }
+        .animation(Motion.grow.delay(0.15), value: shown)
+        .onAppear { shown = true }
         .accessibilityHidden(true)
     }
 }
@@ -777,6 +961,8 @@ private struct StatsLevelBar: View {
 private struct StatsImprovement: View {
     let overall: Improvement?
     let trends: [SkillTrend]
+    let today: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showAll = false
 
     var body: some View {
@@ -796,7 +982,7 @@ private struct StatsImprovement: View {
                                          now: o.recent.avgAnswerMs.map { seconds($0) },
                                          delta: StatsDelta.speed(o.recent.avgAnswerMs, o.early.avgAnswerMs))
                         }
-                        Text("Anfang: \(Day.short(o.earlyFrom))–\(Day.short(o.earlyTo)) · jetzt: \(Day.short(o.recentFrom))–\(Day.short(o.recentTo))")
+                        Text("Anfang: \(shortSpan(o.earlyFrom, o.earlyTo, today)) · jetzt: \(shortSpan(o.recentFrom, o.recentTo, today))")
                             .font(.system(size: 12))
                             .foregroundColor(K.ink3)
                     }
@@ -811,7 +997,7 @@ private struct StatsImprovement: View {
                         }
                         if trends.count > 4 {
                             Button(showAll ? "Weniger anzeigen" : "Alle \(trends.count) Themen anzeigen") {
-                                withAnimation(Motion.smooth) { showAll.toggle() }
+                                withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { showAll.toggle() }
                             }
                             .font(rounded(15, .semibold))
                             .foregroundColor(K.pri)
@@ -970,14 +1156,14 @@ private struct StatsUnits: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(units) { u in
                     let acc: String = u.acc.map { pct($0) } ?? "–"
-                    let detail: String = "\(fmt(Double(u.answers))) Aufgaben" + (u.avgMs.map { " · Ø \(seconds($0))" } ?? "")
+                    let detail: String = plural(u.answers, "Aufgabe", "Aufgaben") + (u.avgMs.map { " · Ø \(seconds($0))" } ?? "")
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text("\(u.id + 1). \(u.title)").font(rounded(15, .semibold)).foregroundColor(K.ink).lineLimit(1)
                             Spacer(minLength: 6)
                             Text(acc).font(rounded(15, .heavy).monospacedDigit()).foregroundColor(K.ink)
                         }
-                        Meter(value: u.acc ?? 0, color: K.unitInk(u.id), height: 8)
+                        Meter(value: u.acc ?? 0, color: K.unitInk(u.id), height: 8, animation: Motion.grow)
                         Text(detail).font(.system(size: 12)).foregroundColor(K.ink3)
                     }
                     .accessibilityElement(children: .ignore)
@@ -993,7 +1179,9 @@ private struct StatsUnits: View {
 private struct StatsCalendar: View, Equatable {
     let weeks: [[CalendarDay]]
     let today: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var picked: String?
+    @State private var tick = 0
 
     nonisolated static func == (a: StatsCalendar, b: StatsCalendar) -> Bool { a.weeks == b.weeks && a.today == b.today }
 
@@ -1002,14 +1190,14 @@ private struct StatsCalendar: View, Equatable {
         let learned = past.filter { $0.xp > 0 }.count
         let goalDays = past.filter { $0.level >= 3 }.count
         let sel: CalendarDay? = past.first { $0.id == picked }
-        let title: String = sel.map { "\(Day.weekdays[Day.weekday($0.id)]), \(Day.short($0.id))" } ?? "Letzte \(weeks.count) Wochen"
+        let title: String = sel.map { "\(Day.weekdays[Day.weekday($0.id)]), \(shortDay($0.id, today))" } ?? "Letzte \(weeks.count) Wochen"
         let info: String = sel.map { $0.xp > 0 ? "\(fmt(Double($0.xp))) XP" : "nicht gelernt" } ?? plural(learned, "Lerntag", "Lerntage")
         CardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(rounded(15, .semibold)).foregroundColor(K.ink)
+                    Text(title).font(rounded(15, .semibold)).foregroundColor(K.ink).contentTransition(.opacity)
                     Spacer()
-                    Text(info).font(.system(size: 13)).foregroundColor(K.ink3)
+                    Text(info).font(.system(size: 13)).foregroundColor(K.ink3).contentTransition(.opacity)
                 }
                 HStack(spacing: 3) {
                     Color.clear.frame(maxWidth: .infinity, minHeight: 12, maxHeight: 12)
@@ -1038,9 +1226,17 @@ private struct StatsCalendar: View, Equatable {
                         VStack(spacing: 3) {
                             ForEach(weeks[w]) { d in
                                 StatsCalendarCell(day: d, today: d.id == today, selected: d.id == picked)
-                                    .onTapGesture { pick(d) }
                             }
                         }
+                    }
+                }
+                .overlay {
+                    // Eine Fläche für alle Felder: trifft auch zwischen den kleinen Kästchen
+                    GeometryReader { g in
+                        Rectangle().fill(Color.clear).contentShape(Rectangle())
+                            .gesture(SpatialTapGesture().onEnded { v in
+                                if let d = day(at: v.location, width: g.size.width) { pick(d) }
+                            })
                     }
                 }
                 HStack(spacing: 4) {
@@ -1074,10 +1270,27 @@ private struct StatsCalendar: View, Equatable {
 
     private func month(_ id: String) -> Int { max(1, min(12, Int(id.dropFirst(5).prefix(2)) ?? 1)) }
 
+    /// Feld unter dem Finger. 17 gleich breite Spalten mit 3 Punkt Abstand, die erste trägt die Wochentage.
+    private func day(at p: CGPoint, width: CGFloat) -> CalendarDay? {
+        let pitch: CGFloat = (width + 3) / CGFloat(weeks.count + 1)
+        guard pitch > 0, p.x >= pitch, p.y >= 0 else { return nil }
+        let w = Int(p.x / pitch) - 1
+        let r = Int(p.y / pitch)
+        guard weeks.indices.contains(w), weeks[w].indices.contains(r) else { return nil }
+        return weeks[w][r]
+    }
+
+    /// Wie in den Diagrammen: nochmal antippen oder nach 4 s wieder aus
     private func pick(_ d: CalendarDay) {
         guard !d.future else { return }
         Haptics.selection()
-        withAnimation(Motion.snappy) { picked = picked == d.id ? nil : d.id }
+        tick += 1
+        let t = tick
+        withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { picked = picked == d.id ? nil : d.id }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            guard tick == t else { return }
+            withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { picked = nil }
+        }
     }
 }
 
@@ -1127,7 +1340,8 @@ private struct StatsDayParts: View {
                             Text(p.hours).font(.system(size: 11)).foregroundColor(K.ink3)
                         }
                         .frame(width: 96, alignment: .leading)
-                        Meter(value: top > 0 ? Double(p.lessons) / Double(top) : 0, color: p.id == fav?.id ? K.pri : K.pri.opacity(0.45), height: 8)
+                        Meter(value: top > 0 ? Double(p.lessons) / Double(top) : 0, color: p.id == fav?.id ? K.pri : K.pri.opacity(0.45), height: 8,
+                              animation: Motion.grow)
                         Text("\(p.lessons)").font(rounded(14, .heavy).monospacedDigit()).foregroundColor(K.ink).frame(width: 34, alignment: .trailing)
                     }
                     .accessibilityElement(children: .ignore)
@@ -1142,20 +1356,21 @@ private struct StatsDayParts: View {
 
 private struct StatsRecords: View {
     let r: Records
+    let today: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                StatsRecordTile(icon: "flame.fill", tint: K.flame, label: "Längste Serie", value: plural(r.bestStreak, "Tag", "Tage"), day: nil)
-                StatsRecordTile(icon: "star.fill", tint: K.gold, label: "Bester Tag", value: r.bestXP.map { "\(fmt(Double($0.value))) XP" } ?? "–", day: r.bestXP?.day)
-                StatsRecordTile(icon: "checklist", tint: K.pri, label: "Meiste Aufgaben", value: r.mostAnswers.map { fmt(Double($0.value)) } ?? "–", day: r.mostAnswers?.day)
-                StatsRecordTile(icon: "clock.fill", tint: K.pri, label: "Längste Lernzeit", value: r.longestTime.map { duration($0.value) } ?? "–", day: r.longestTime?.day)
-                StatsRecordTile(icon: "hare.fill", tint: K.pri, label: "Schnellster Tag", value: r.fastestDay.map { "Ø " + seconds(Double($0.value)) } ?? "–", day: r.fastestDay?.day)
-                StatsRecordTile(icon: "checkmark.seal.fill", tint: K.pri, label: "Richtig in Folge", value: fmt(Double(r.comboBest)), day: nil)
-                StatsRecordTile(icon: "bolt.fill", tint: K.gold, label: "Blitz-Rekord", value: plural(r.blitzBest, "Punkt", "Punkte"), day: nil)
-                StatsRecordTile(icon: "sparkles", tint: K.gold, label: "Fehlerfrei", value: plural(r.perfect, "Lektion", "Lektionen"), day: nil)
+                StatsRecordTile(icon: "flame.fill", tint: K.flame, label: "Längste Serie", value: plural(r.bestStreak, "Tag", "Tage"), day: nil, today: today)
+                StatsRecordTile(icon: "star.fill", tint: K.gold, label: "Bester Tag", value: r.bestXP.map { "\(fmt(Double($0.value))) XP" } ?? "–", day: r.bestXP?.day, today: today)
+                StatsRecordTile(icon: "checklist", tint: K.pri, label: "Meiste Aufgaben", value: r.mostAnswers.map { fmt(Double($0.value)) } ?? "–", day: r.mostAnswers?.day, today: today)
+                StatsRecordTile(icon: "clock.fill", tint: K.pri, label: "Längste Lernzeit", value: r.longestTime.map { duration($0.value) } ?? "–", day: r.longestTime?.day, today: today)
+                StatsRecordTile(icon: "hare.fill", tint: K.pri, label: "Schnellster Tag", value: r.fastestDay.map { "Ø " + seconds(Double($0.value)) } ?? "–", day: r.fastestDay?.day, today: today)
+                StatsRecordTile(icon: "checkmark.seal.fill", tint: K.pri, label: "Richtig in Folge", value: r.comboBest > 0 ? fmt(Double(r.comboBest)) : "–", day: nil, today: today)
+                StatsRecordTile(icon: "bolt.fill", tint: K.gold, label: "Blitz-Rekord", value: r.blitzBest > 0 ? plural(r.blitzBest, "Punkt", "Punkte") : "–", day: nil, today: today)
+                StatsRecordTile(icon: "sparkles", tint: K.gold, label: "Fehlerfrei", value: plural(r.perfect, "Lektion", "Lektionen"), day: nil, today: today)
             }
-            Text("Insgesamt \(duration(r.totalMs)) Lernzeit und \(fmt(Double(r.totalAnswers))) Aufgaben an \(plural(r.activeDays, "Lerntag", "Lerntagen")).")
+            Text("Insgesamt \(duration(r.totalMs)) Lernzeit und \(plural(r.totalAnswers, "Aufgabe", "Aufgaben")) an \(plural(r.activeDays, "Lerntag", "Lerntagen")).")
                 .font(.system(size: 13))
                 .foregroundColor(K.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1169,9 +1384,10 @@ private struct StatsRecordTile: View {
     let label: String
     let value: String
     let day: String?
+    let today: String
 
     var body: some View {
-        let when: String = day.map { "am \(Day.short($0))" } ?? " "
+        let when: String = day.map { "am \(shortDay($0, today))" } ?? " "
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundColor(tint)

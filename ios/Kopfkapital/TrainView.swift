@@ -3,68 +3,70 @@ import SwiftUI
 
 // Training: Tagestraining, Blitzrunde, Schwächen und gezieltes Üben einzelner Fertigkeiten.
 
+/// Alles, was der Tab zeigt, fertig gerechnet
+private struct TrainData {
+    /// Fertigkeit mit der Trefferquote der letzten Antworten in Prozent (nil: noch keine Antwort)
+    struct Row: Identifiable {
+        let id: String
+        let acc: Int?
+    }
+
+    struct Section: Identifiable {
+        /// Nummer der Einheit
+        let id: Int
+        let rows: [Row]
+    }
+
+    let blitzBest: Int
+    let openMistakes: Int
+    let weak: [Row]
+    /// Einheiten mit mindestens einer begonnenen Fertigkeit
+    let sections: [Section]
+
+    init(_ s: AppState) {
+        blitzBest = s.blitzBest
+        openMistakes = s.openMistakes
+        let row = { (id: String) -> Row in Row(id: id, acc: s.skills[id]?.currentAcc.map { wholePercent($0) }) }
+        // Dieselben Themen wie unter „Schwächen“ in der Statistik (nach den letzten Antworten)
+        weak = s.weaknesses(3).map { row($0.id) }
+        let started = Set(s.startedSkills)
+        sections = Curriculum.units.indices.compactMap { i -> Section? in
+            let ids = Curriculum.units[i].skills.map(\.id).filter { started.contains($0) }
+            return ids.isEmpty ? nil : Section(id: i, rows: ids.map(row))
+        }
+    }
+}
+
 struct TrainView: View {
     @EnvironmentObject var store: Store
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var memo = TabMemo<TrainData>()
+
+    var body: some View {
+        let d: TrainData? = memo.refresh(store, .train) { s, _ in TrainData(s) }
+        TrainPage(rev: memo.rev, d: d, store: store)
+            .equatable()
+    }
+}
+
+/// Inhalt des Tabs: wird nur neu aufgebaut, wenn neu gerechnet wurde (nicht bei Hinweisen, Tab-Wechseln, Vollbild)
+private struct TrainPage: View, Equatable {
+    let rev: Int
+    let d: TrainData?
+    let store: Store
     /// Karten sind eingeblendet (nur beim ersten Erscheinen des Tabs)
     @State private var appeared = false
 
+    nonisolated static func == (a: TrainPage, b: TrainPage) -> Bool { a.rev == b.rev }
+
     var body: some View {
-        let s = store.state
-        let started = s.startedSkills
-        let startedSet = Set(started)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Training").font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
-                if started.isEmpty {
-                    VStack(spacing: 12) {
-                        Taler(mood: .think, size: 120)
-                        Text("Noch nichts zu trainieren").font(rounded(22)).foregroundColor(K.ink)
-                        Text("Schließe deine erste Lektion ab – dann kannst du hier gemischt wiederholen und dich in der Blitzrunde messen.")
-                            .font(.system(size: 16))
-                            .foregroundColor(K.ink2)
-                            .multilineTextAlignment(.center)
-                        Button("Zur ersten Lektion") { store.tab = .learn }
-                            .buttonStyle(ChunkyButtonStyle())
-                            .padding(.top, 6)
-                    }
-                    .padding(.top, 30)
-                    .frame(maxWidth: .infinity)
-                    .modifier(TrainAppear(shown: appeared, index: 0, reduceMotion: reduceMotion))
-                } else {
-                    Text("Wiederhole, was du gelernt hast – so bleibt dein Kopfkapital frisch.")
-                        .font(.system(size: 16))
-                        .foregroundColor(K.ink2)
-                    TrainCard(icon: "target", title: "Tagestraining", text: "10 gemischte Aufgaben. Was dir schwerfällt, kommt öfter dran.",
-                              tag: "+10 XP", color: K.pri, edge: K.pri2) { start { store.startDaily() } }
-                        .modifier(TrainAppear(shown: appeared, index: 0, reduceMotion: reduceMotion))
-                    TrainCard(icon: "bolt.fill", title: "Blitzrunde", text: "60 Sekunden – so viele Aufgaben wie möglich.",
-                              tag: s.blitzBest > 0 ? "Rekord \(s.blitzBest)" : "Neu", color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00")) { start { store.startBlitz() } }
-                        .modifier(TrainAppear(shown: appeared, index: 1, reduceMotion: reduceMotion))
-                    // Dieselben Themen wie unter „Schwächen“ in der Statistik (nach den letzten Antworten)
-                    let weak = s.weaknesses(3)
-                    if !weak.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Hier lohnt sich Übung", systemImage: "exclamationmark.triangle.fill")
-                                .font(rounded(17))
-                                .foregroundColor(K.badInk)
-                            ForEach(weak) { SkillRow(id: $0.id) }
-                        }
-                        .padding(14)
-                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(K.badSoft))
-                        .modifier(TrainAppear(shown: appeared, index: 2, reduceMotion: reduceMotion))
-                    }
-                    SectionTitle(text: "Gezielt üben", trailing: "zuletzt richtig")
-                    ForEach(Curriculum.units.indices, id: \.self) { i in
-                        let ids = Curriculum.units[i].skills.map(\.id).filter { startedSet.contains($0) }
-                        if !ids.isEmpty {
-                            Text("Einheit \(i + 1) · \(Curriculum.units[i].title)")
-                                .font(rounded(15, .semibold))
-                                .foregroundColor(K.ink3)
-                                .padding(.top, 6)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(ids, id: \.self) { SkillRow(id: $0) }
-                        }
+                if let d {
+                    if d.sections.isEmpty {
+                        empty.entrance(appeared)
+                    } else {
+                        content(d)
                     }
                 }
             }
@@ -74,8 +76,72 @@ struct TrainView: View {
         }
         .background(K.bg)
         .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
-        .onAppear {
-            if !appeared { appeared = true }
+        .onAppear { appeared = true }
+    }
+
+    private var empty: some View {
+        VStack(spacing: 12) {
+            Taler(mood: .think, size: 120)
+            Text("Noch nichts zu trainieren").font(rounded(22)).foregroundColor(K.ink)
+            Text("Schließe deine erste Lektion ab – dann kannst du hier gemischt wiederholen und dich in der Blitzrunde messen.")
+                .font(.system(size: 16))
+                .foregroundColor(K.ink2)
+                .multilineTextAlignment(.center)
+            Button("Zur ersten Lektion") { store.tab = .learn }
+                .buttonStyle(ChunkyButtonStyle())
+                .padding(.top, 6)
+        }
+        .padding(.top, 30)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func content(_ d: TrainData) -> some View {
+        Text("Wiederhole, was du gelernt hast – so bleibt dein Kopfkapital frisch.")
+            .font(.system(size: 16))
+            .foregroundColor(K.ink2)
+        TrainCard(icon: "target", title: "Tagestraining", text: "10 gemischte Aufgaben. Was dir schwerfällt, kommt öfter dran.",
+                  tag: "+10 XP", color: K.pri, edge: K.pri2) { start { store.startDaily() } }
+            .entrance(appeared, index: 0)
+        TrainCard(icon: "bolt.fill", title: "Blitzrunde", text: "60 Sekunden – so viele Aufgaben wie möglich.",
+                  tag: d.blitzBest > 0 ? "Rekord \(d.blitzBest)" : "Neu", color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00")) { start { store.startBlitz() } }
+            .entrance(appeared, index: 1)
+        // Offene Fehler ändern sich nur im Vollbild: Beim Zurückkehren ist die Kachel schon da oder schon weg,
+        // ohne dass sichtbar etwas verrutscht. Violett wie Einheit 4 (weiße Schrift 7:1, im Abzeichen 4,6:1).
+        if d.openMistakes > 0 {
+            TrainCard(icon: "arrow.counterclockwise", title: "Fehler wiederholen", text: "Neue Aufgaben genau von der Art, die zuletzt falsch war.",
+                      tag: "\(d.openMistakes) offen", color: K.unit(3), edge: K.unitEdge(3)) { start { store.startMistakes() } }
+                .entrance(appeared, index: 2)
+        }
+        if !d.weak.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Hier lohnt sich Übung", systemImage: "exclamationmark.triangle.fill")
+                    .font(rounded(17))
+                    .foregroundColor(K.badInk)
+                rows(d.weak)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(K.badSoft))
+            .entrance(appeared, index: 3)
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitle(text: "Gezielt üben", trailing: "zuletzt richtig")
+            ForEach(d.sections) { u in
+                Text("Einheit \(u.id + 1) · \(Curriculum.units[u.id].title)")
+                    .font(rounded(15, .semibold))
+                    .foregroundColor(K.ink3)
+                    .padding(.top, 6)
+                    .accessibilityAddTraits(.isHeader)
+                rows(u.rows)
+            }
+        }
+        .entrance(appeared, index: 4)
+    }
+
+    private func rows(_ list: [TrainData.Row]) -> some View {
+        ForEach(list) { r in
+            SkillRow(id: r.id, acc: r.acc) { start { store.practice(r.id) } }
+                .equatable()
         }
     }
 
@@ -83,26 +149,6 @@ struct TrainView: View {
     private func start(_ f: () -> Void) {
         guard store.screen == nil else { return }
         f()
-    }
-}
-
-/// Dezentes Einblenden beim ersten Erscheinen, leicht gestaffelt; bei „Bewegung reduzieren“ nur Überblendung.
-/// Der Zustand springt sofort um – Knöpfe sind also gleich antippbar, nur das Bild läuft nach.
-private struct TrainAppear: ViewModifier {
-    let shown: Bool
-    let index: Int
-    let reduceMotion: Bool
-
-    func body(content: Content) -> some View {
-        let delay: Double = 0.04 + 0.06 * Double(index)
-        let anim: Animation = reduceMotion
-            ? Motion.fade
-            : Motion.smooth.delay(delay)
-        let dy: CGFloat = (shown || reduceMotion) ? 0 : 16
-        content
-            .opacity(shown ? 1 : 0)
-            .offset(y: dy)
-            .animation(anim, value: shown)
     }
 }
 
@@ -128,9 +174,11 @@ private struct TrainCard: View {
                     Text(title).font(rounded(20))
                     Text(text).font(.system(size: 15)).opacity(0.9).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Text(tag)
                     .font(rounded(13, .heavy))
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Color.white.opacity(0.22)))
@@ -164,9 +212,7 @@ private struct TrainPressBody: View {
     var body: some View {
         let p = configuration.isPressed
         // Runter schnell, beim Loslassen mit leichtem Nachfedern
-        let anim: Animation = reduceMotion
-            ? Animation.easeOut(duration: 0.08)
-            : (p ? Motion.press : Motion.release)
+        let anim: Animation = p ? Motion.press : Motion.pick(Motion.release, reduceMotion)
         let dy: CGFloat = p ? 4 : 0
         let scale: CGFloat = (p && !reduceMotion) ? 0.985 : 1
         configuration.label
@@ -180,22 +226,7 @@ private struct TrainPressBody: View {
 }
 
 /// Zeile einer Fertigkeit mit aktueller Trefferquote (zum Üben antippen)
-struct SkillRow: View {
-    @EnvironmentObject var store: Store
-    let id: String
-
-    var body: some View {
-        let acc: Int? = store.state.skills[id]?.currentAcc.map { Int(jsRound($0 * 100)) }
-        // Inhalt mit einfachen Werten: wird bei fremden Änderungen am Store übersprungen
-        TrainSkillRowBody(id: id, acc: acc, action: {
-            guard store.screen == nil else { return }
-            store.practice(id)
-        })
-        .equatable()
-    }
-}
-
-private struct TrainSkillRowBody: View, Equatable {
+private struct SkillRow: View, Equatable {
     let id: String
     /// Trefferquote der letzten Antworten in Prozent (nil: noch keine Antwort)
     let acc: Int?
@@ -204,21 +235,19 @@ private struct TrainSkillRowBody: View, Equatable {
     /// Balken füllt sich beim ersten Erscheinen
     @State private var filled = false
 
-    nonisolated static func == (a: TrainSkillRowBody, b: TrainSkillRowBody) -> Bool {
-        a.id == b.id && a.acc == b.acc
-    }
+    nonisolated static func == (a: SkillRow, b: SkillRow) -> Bool { a.id == b.id && a.acc == b.acc }
 
     var body: some View {
         let sk = Curriculum.skill(id)
         let uc = K.unit(sk.unit)
         let accText: String = acc.map { "\($0)\u{00A0}%" } ?? "–"
-        let rate: Double = filled ? Double(acc ?? 0) / 100 : 0
+        let rate: Double = filled || reduceMotion ? Double(acc ?? 0) / 100 : 0
         Button(action: action) {
             HStack(spacing: 12) {
                 CoinBadge(skill: sk, size: 40, color: uc)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(sk.title).font(rounded(16)).foregroundColor(K.ink).lineLimit(2)
-                    Meter(value: rate, color: K.unitInk(sk.unit), height: 8)
+                    Meter(value: rate, color: K.unitInk(sk.unit), height: 8, animation: Motion.grow.delay(0.15))
                 }
                 Text(accText)
                     .font(rounded(15).monospacedDigit())
@@ -233,19 +262,6 @@ private struct TrainSkillRowBody: View, Equatable {
         .buttonStyle(PressableStyle())
         .accessibilityLabel("\(sk.title), \(acc.map { "zuletzt \($0) Prozent richtig" } ?? "noch keine Antworten")")
         .accessibilityHint("Zum Üben antippen")
-        .onAppear { fill() }
-    }
-
-    private func fill() {
-        guard !filled else { return }
-        if reduceMotion {
-            // Ohne Füll-Animation (Meter animiert sonst selbst)
-            var tr = Transaction()
-            tr.disablesAnimations = true
-            withTransaction(tr) { filled = true }
-        } else {
-            // Kurz nach dem Einblenden der Karten füllen sich die Balken
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { filled = true }
-        }
+        .onAppear { filled = true }
     }
 }
