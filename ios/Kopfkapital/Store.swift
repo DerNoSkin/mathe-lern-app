@@ -86,7 +86,10 @@ final class Store: ObservableObject {
             guard !waiting else {
                 for n in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
                     _ = NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
-                        if let self, self.waiting { self.load(final: true) }
+                        guard let self, self.waiting else { return }
+                        self.load(final: true)
+                        // Ein Schnellstart kam vielleicht schon vor dem Laden an und wartet noch
+                        NotificationCenter.default.post(name: QuickStart.requested, object: nil)
                     }
                 }
                 return

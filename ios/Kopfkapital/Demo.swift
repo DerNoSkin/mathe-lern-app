@@ -110,10 +110,10 @@ enum Demo {
                 }
             }
             if scene == "feedback-long" {
-                // Längster Lösungsweg der App: Zinseszins über drei Jahre
+                // Längster Lösungsweg der App: Kapital berechnen, 6 Schritte
                 for _ in 0 ..< 300 {
-                    let q = Engine.makeQuestion("zz", 3, forceInput: true)
-                    if q.steps.count >= 4 { qs = [q]; break }
+                    let q = Engine.makeQuestion("zk", 2, forceInput: true)
+                    if q.steps.count >= 6 { qs = [q]; break }
                 }
             }
             if qs.isEmpty { qs = (0 ..< 8).map { _ in Engine.makeQuestion(u1[1], 2, forceInput: true) } }
