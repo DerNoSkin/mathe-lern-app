@@ -26,16 +26,20 @@ extension Color {
 }
 
 enum K {
-    static let bg = Color.dyn("#ffffff", "#0c0f1f")
-    static let bg2 = Color.dyn("#f2f4fc", "#161a31")
-    static let bg3 = Color.dyn("#e5e9f6", "#21263f")
-    static let line = Color.dyn("#dfe4f1", "#272d4a")
+    // Dunkelmodus wie bei Apple: echtes Schwarz als Grund (OLED-Punkte sind dann aus), darüber Stufe für Stufe heller –
+    // Blatt, Karte, Fläche auf der Karte. `LaunchBackground` in den Assets muss zu `bg` passen, sonst blitzt der Start.
+    static let bg = Color.dyn("#ffffff", "#000000")
+    /// Grund von Blättern, die über dem Bildschirm liegen
+    static let sheet = Color.dyn("#ffffff", "#11131d")
+    static let bg2 = Color.dyn("#f2f4fc", "#171926")
+    static let bg3 = Color.dyn("#e5e9f6", "#2a2d40")
+    static let line = Color.dyn("#dfe4f1", "#31354b")
     static let ink = Color.dyn("#0e1330", "#eef0fb")
     static let ink2 = Color.dyn("#4b5274", "#aeb4cf")
-    static let ink3 = Color.dyn("#7f86a3", "#7c82a2")
+    static let ink3 = Color.dyn("#7f86a3", "#868cab")
     static let pri = Color.dyn("#1240e0", "#5577ff")
     static let pri2 = Color.dyn("#0b2ca8", "#2c4bd1")
-    static let priSoft = Color.dyn("#e8eeff", "#1b2452")
+    static let priSoft = Color.dyn("#e8eeff", "#151c42")
     static let gold = Color(hex: "#f5b400")
     static let gold2 = Color(hex: "#c08700")
     static let goldInk = Color.dyn("#6e4a00", "#f5c842")
@@ -52,10 +56,12 @@ enum K {
     static let bad2 = Color.dyn("#b8333a", "#c7434a")
     static let badInk = Color.dyn("#a32c33", "#ff9a9d")
     static let badSoft = Color.dyn("#fdeceb", "#3a1618")
-    static let lock = Color.dyn("#dde2ef", "#262c48")
-    static let lock2 = Color.dyn("#c3c9db", "#1a1f37")
-    static let lockInk = Color.dyn("#8b92ad", "#6c7395")
+    static let lock = Color.dyn("#dde2ef", "#2c2f43")
+    static let lock2 = Color.dyn("#c3c9db", "#1d1f2e")
+    static let lockInk = Color.dyn("#8b92ad", "#7f86a5")
     static let flame = Color(hex: "#ff7a1a")
+    /// Hinweis unten: immer dunkel mit weißer Schrift, im Dunkelmodus hell genug, um sich vom Schwarz abzuheben
+    static let toast = Color.dyn("#0e1330", "#34384f")
 
     /// Einheitsfarben einmal umgerechnet (sie werden in vielen Ansichten bei jedem Neuaufbau abgefragt)
     private static let unitFaces: [Color] = Curriculum.units.map { Color(hex: $0.color) }
