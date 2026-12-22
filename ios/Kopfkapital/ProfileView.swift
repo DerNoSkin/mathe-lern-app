@@ -396,6 +396,8 @@ struct ProfileView: View {
             withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { restoreOpen = false }
             Haptics.success()
             store.showToast("Fortschritt übernommen")
+            // Mit dem Code kann die Erinnerung eingeschaltet ankommen, ohne dass sie hier erlaubt ist
+            checkPermission()
         } catch {
             errorText = (error as? LocalizedError)?.errorDescription ?? "Der Code ist unvollständig oder beschädigt."
             Haptics.error()

@@ -77,12 +77,23 @@ struct LearnView: View {
                 // Während des Vollbilds übernimmt das Zurückkehren (reveal) das Scrollen
                 if store.screen == nil { scheduleReveal(proxy, delay: frozen == nil ? 0.05 : 0.45) }
             }
+            // Start vor dem ersten Entsperren: Der Stand kommt erst mit dem Aktivwerden (Store.load) – dann noch hinspringen.
+            // Einen Durchlauf später, damit der Store sicher vorher dran war.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                DispatchQueue.main.async { if shown && store.tab == .learn { appear(proxy) } }
+            }
         }
-        // Wer die App verlässt, kommt vielleicht über den Schnellstart zurück – ein offenes Blatt stünde ihm im Weg
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in sheet = nil }
+        // Wer die App verlässt, kommt vielleicht über den Schnellstart zurück – ein offenes Blatt stünde ihm im Weg.
+        // Ohne Animation: Bis sie zu Ende ist, gälte das Blatt noch als offen, und iOS hält die App vorher an.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { sheet = nil }
+        }
         .sheet(item: $sheet, onDismiss: {
             let p = pending
             pending = nil
+            plan.fromPath = p != nil
             p?()
         }) { k in
             Group {
@@ -142,6 +153,7 @@ struct LearnView: View {
     /// scrollen, der bei der Ankunft aufploppt. Gescrollt wird immer zuletzt: Mit einer freigeschalteten Einheit
     /// verschwinden Knöpfe über dem Ziel, vorher stünde es an der falschen Stelle.
     private func reveal(_ proxy: ScrollViewProxy) {
+        defer { plan.fromPath = false }
         // Inzwischen ein anderer Tab: still übernehmen; gescrollt wird beim Zurückwechseln (appear)
         guard store.tab == .learn else {
             frozen = nil
@@ -150,7 +162,8 @@ struct LearnView: View {
         let live = store.state
         let target = live.currentNode
         let pop: [Int] = frozen.map { PathUnitInfo.popNodes(old: $0, new: live) } ?? []
-        let move = plan.scrolledTo != target
+        // Stufe geschafft, aber nicht vom Pfad aus gestartet (Schnellstart): Der Knoten ist vielleicht gar nicht zu sehen
+        let move = plan.scrolledTo != target || (!plan.fromPath && pop.contains(target))
         withAnimation(Motion.pick(Motion.smooth, reduceMotion)) {
             frozen = nil
             wake += 1
@@ -184,6 +197,8 @@ struct LearnView: View {
 private final class PathPlan {
     var generation = 0
     var scrolledTo: Int?
+    /// Das Vollbild wurde auf einem Blatt des Pfads gestartet, sein Knoten ist also zu sehen
+    var fromPath = false
     private var cache: PathContent?
 
     /// Inhalt des Pfads. Der Store meldet auch Hinweise, Tab-Wechsel und Vollbilder – neu gerechnet wird
