@@ -13,15 +13,10 @@ final class TabMemo<Value> {
     private(set) var value: Value?
     /// Nummer der Berechnung – Ansichten vergleichen nur sie statt aller Werte
     private(set) var rev = 0
-    /// Der Tab war beim Neurechnen schon offen (Rückkehr aus dem Vollbild): Nur dann darf sich etwas sichtbar bewegen.
-    private(set) var inPlace = false
     private var state: AppState?
     private var today = ""
-    private var wasOpen = false
 
     func refresh(_ store: Store, _ tab: Tab, _ make: (AppState, String) -> Value) -> Value? {
-        let stayed = wasOpen
-        wasOpen = store.tab == tab
         guard store.tab == tab, store.screen == nil else { return value }
         let t = Day.str()
         // Der Vergleich ist billig: Unveränderte Wörterbücher teilen sich den Speicher
@@ -30,7 +25,6 @@ final class TabMemo<Value> {
         today = t
         value = make(store.state, t)
         rev += 1
-        inPlace = stayed
         return value
     }
 }
