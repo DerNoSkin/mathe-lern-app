@@ -715,11 +715,9 @@ private struct StatsTrendChart: View, Equatable {
         let fill = LinearGradient(colors: [K.pri.opacity(0.22), K.pri.opacity(0.02)], startPoint: .top, endPoint: .bottom)
         return Chart {
             ForEach(dots) { d in
-                // VoiceOver liest jeden Wert einmal: nur die Linie trägt Beschriftungen
                 AreaMark(x: .value("Zeitraum", d.id), yStart: .value("Basis", lo), yEnd: .value(name, d.v))
                     .interpolationMethod(.monotone)
                     .foregroundStyle(fill)
-                    .accessibilityHidden(true)
                 LineMark(x: .value("Zeitraum", d.id), y: .value(name, d.v))
                     .interpolationMethod(.monotone)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
@@ -730,14 +728,12 @@ private struct StatsTrendChart: View, Equatable {
                     PointMark(x: .value("Zeitraum", d.id), y: .value(name, d.v))
                         .symbolSize(d.id == picked?.id ? 120 : 56)
                         .foregroundStyle(K.pri)
-                        .accessibilityHidden(true)
                 }
             }
             if let picked {
                 RuleMark(x: .value("Zeitraum", picked.id))
                     .foregroundStyle(K.ink3.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                    .accessibilityHidden(true)
             }
         }
         .chartXScale(domain: ids)
