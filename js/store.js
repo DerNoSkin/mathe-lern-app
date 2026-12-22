@@ -1,0 +1,250 @@
+// Zustand der App und alle Aktionen – Gegenstück zu ios/Kopfkapital/Store.swift
+import { NODES, UNITS } from './curriculum/index.js';
+import * as St from './state.js';
+import * as L from './lesson.js';
+import { Sync } from './sync.js';
+import { pushCloud } from './cloud.js';
+import { setSound, setHaptics } from './sound.js';
+import { shutSheets, toast, TEST } from './ui.js';
+import { dayStr } from './util.js';
+
+export const store = {
+  S: St.loadLocal(),
+  tab: 'learn',
+  /** null | {name:'onboarding'} | {name:'card', id, intro} | {name:'lesson'} | {name:'results'} */
+  screen: null,
+  lesson: null,
+  flow: [],
+  /** Zählt mit jeder Änderung des Lernstands hoch: Ansichten rechnen nur neu, wenn sich etwas getan hat */
+  rev: 0,
+  today: dayStr(),
+  localOK: true,
+};
+
+const listeners = new Set();
+/** fn(art): 'state' | 'screen' | 'tab' | 'sync' */
+export const listen = (fn) => listeners.add(fn);
+const emit = (what) => listeners.forEach((fn) => fn(what));
+
+let afterCard = null;
+
+// ---------- Speichern ----------
+export const sync = new Sync({
+  get: () => store.S,
+  apply: (s) => {
+    store.S = s;
+    keep();
+    leaveOnboarding();
+  },
+  onChange: () => emit('sync'),
+});
+
+function keep() {
+  store.localOK = St.saveLocal(store.S);
+  applySettings();
+  store.rev++;
+  emit('state');
+}
+
+export function commit(now = Date.now()) {
+  store.S.updatedAt = now;
+  save();
+}
+
+function save() {
+  keep();
+  pushCloud();
+  sync.soon();
+}
+
+export function applySettings() {
+  setSound(store.S.settings.sound);
+  setHaptics(store.S.settings.haptics);
+}
+
+/** Stand aus einem anderen Fenster derselben App oder aus dem Claude-Konto einarbeiten */
+export function absorb(remote) {
+  store.S = St.merge(store.S, remote);
+  keep();
+  leaveOnboarding();
+}
+
+/** Ein anderes Fenster hat gespeichert */
+export function reload() {
+  const s = St.loadLocal();
+  if (St.toJSON(s) === St.toJSON(store.S)) return;
+  store.S = s;
+  applySettings();
+  store.rev++;
+  emit('state');
+  leaveOnboarding();
+}
+
+/** Beim ersten Abgleich kommt ein fertiger Lernstand: Der Einstieg ist dann überflüssig */
+function leaveOnboarding() {
+  if (store.S.onboarded && store.screen?.name === 'onboarding') show(null);
+}
+
+/** Mitternacht vorbei? Dann gelten Tagesziel und Serie neu. */
+export function refreshDay() {
+  const t = dayStr();
+  if (t === store.today) return;
+  store.today = t;
+  store.rev++;
+  emit('state');
+}
+
+// ---------- Bildschirme ----------
+function show(screen) {
+  store.screen = screen;
+  if (screen) shutSheets();
+  emit('screen');
+}
+const at = (name) => store.screen?.name === name;
+
+export function selectTab(tab) {
+  store.tab = tab;
+  emit('tab');
+}
+
+// ---------- Lektionen starten ----------
+function open(l) {
+  // Doppeltipp: eine laufende Lektion nicht durch eine neue ersetzen
+  if (!l || !l.items.length || at('lesson')) return;
+  store.lesson = l;
+  show({ name: 'lesson' });
+}
+
+/** Knoten im Lernpfad starten (aktuelle Lektion oder Tresor) */
+export function startNode(k) {
+  const n = NODES[k];
+  if (!n) return;
+  if (n.type === 'review') open(L.reviewLesson(n.unit));
+  else startSkill(n.skill);
+}
+
+export function startSkill(id) {
+  const go = () => open(L.skillLesson(id, store.S));
+  if (store.S.skills[id]?.seen) go();
+  else showCard(id, { intro: true, then: go });
+}
+export const startReview = (u) => open(L.reviewLesson(u));
+export const practice = (id) => open(L.practiceLesson(id, store.S));
+export const startJump = (target, from = St.currentUnit(store.S)) => open(L.jumpLesson(target, from));
+export const startDaily = () => open(L.dailyLesson(store.S));
+const blitzMs = TEST ? Number(new URLSearchParams(location.search).get('blitz')) || L.BLITZ_MS : L.BLITZ_MS;
+export const startBlitz = () => open(L.blitzLesson(store.S, { ms: blitzMs }));
+export const startMistakes = () => open(L.mistakesLesson(store.S));
+
+/** Schnellstart über die Kurzbefehle am App-Symbol (?start=…) */
+export function quickStart(what) {
+  if (!store.S.onboarded || store.screen) return;
+  if (what === 'next') St.currentNode(store.S) < NODES.length ? startNode(St.currentNode(store.S)) : toast('Du hast alle Lektionen geschafft');
+  else if (what === 'daily' || what === 'blitz') {
+    if (!St.startedSkills(store.S).length) toast('Schließe erst eine Lektion ab');
+    else what === 'daily' ? startDaily() : startBlitz();
+  } else if (what === 'mistakes') St.openMistakes(store.S) ? startMistakes() : toast('Keine Fehler offen');
+}
+
+// ---------- Lernkarte ----------
+export function showCard(id, { intro = false, then = null } = {}) {
+  afterCard = then;
+  show({ name: 'card', id, intro });
+}
+
+/** „Los geht’s“ auf der Lernkarte: Karte gilt als gelesen, dann geht es weiter (meist in die Lektion). */
+export function cardGo() {
+  // Nur solange die Karte offen ist – ein zweiter Tipp darf die gerade gestartete Lektion nicht schließen
+  if (!at('card')) return;
+  const { id } = store.screen;
+  const next = afterCard;
+  afterCard = null;
+  const k = (store.S.skills[id] ??= St.newSkill());
+  if (!k.seen) {
+    k.seen = true;
+    commit();
+  }
+  if (next) next();
+  else show(null);
+}
+
+export function closeCard() {
+  if (!at('card')) return;
+  afterCard = null;
+  show(null);
+}
+
+// ---------- Lektion beenden ----------
+export function quitLesson() {
+  // Läuft die Blitzrunde ab, während noch gefragt wird, bleibt das Ergebnis stehen
+  if (at('lesson')) show(null);
+}
+
+export function finishLesson() {
+  if (!at('lesson')) return;
+  const r = store.lesson.finish(store.S, Date.now());
+  store.today = r.today;
+  save();
+  store.flow = [
+    { type: 'result', r },
+    ...(r.streakStarted ? [{ type: 'streak', r }] : []),
+    ...(r.goalReached ? [{ type: 'goal', r }] : []),
+    ...r.achievements.map((a) => ({ type: 'achievement', a })),
+  ];
+  show({ name: 'results' });
+}
+
+/** Nächster Bildschirm nach der Lektion */
+export function nextFlow() {
+  if (!at('results')) return;
+  if (store.flow.length > 1) {
+    store.flow.shift();
+    show({ name: 'results' });
+  } else show(null);
+}
+
+// ---------- Einstellungen & Sicherung ----------
+export function setSetting(name, value) {
+  if (store.S.settings[name] === value) return;
+  store.S.settings[name] = value;
+  commit();
+}
+
+export function startOnboarding() {
+  show({ name: 'onboarding' });
+}
+
+/** Einstieg abschließen und direkt mit der ersten Lektion (oder dem Einstufungstest) loslegen */
+export function finishOnboarding(goal, target) {
+  if (!at('onboarding')) return;
+  store.S.settings.goal = goal;
+  store.S.onboarded = true;
+  commit();
+  selectTab('learn');
+  if (target) startJump(target, 0);
+  else startNode(St.currentNode(store.S));
+  if (at('onboarding')) show(null);
+}
+
+/** Sicherungscode einspielen (wird mit dem aktuellen Stand zusammengeführt). Ungültiger Code: Error mit Text. */
+export function restore(code) {
+  const imp = St.importCode(code);
+  imp.resetAt = 0;
+  imp.updatedAt = Math.max(imp.updatedAt, store.S.resetAt + 1);
+  store.S = St.merge(store.S, imp);
+  store.S.onboarded = true;
+  commit();
+  leaveOnboarding();
+}
+
+export function resetAll() {
+  const s = St.defaultState();
+  s.resetAt = Date.now();
+  s.settings = { ...store.S.settings, goal: 20 };
+  store.S = s;
+  commit();
+  selectTab('learn');
+  startOnboarding();
+}
+
+export const unitName = (u) => UNITS[u]?.title;

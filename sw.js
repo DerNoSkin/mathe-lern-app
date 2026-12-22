@@ -1,23 +1,19 @@
-// Service Worker: App offline verfügbar machen (zuerst aus dem Speicher, im Hintergrund aktualisieren).
-const CACHE = 'kopfkapital-v1';
+// Service Worker: Die App startet immer aus dem Speicher und läuft auch ohne Internet.
+// Eine neue Version wird als Ganzes geladen und gilt ab dem nächsten Start – nie alte und neue Dateien gemischt.
+// STAMP und FILES schreibt tools/sw.mjs; nach jeder Änderung an der App laufen lassen (tests/pwa.test.mjs prüft es).
+const STAMP = '3775d9d06a';
 const FILES = [
   './',
-  'index.html',
-  'manifest.webmanifest',
   'css/app.css',
-  'css/font.css',
-  'fonts/space-grotesk-latin.woff2',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'icons/icon-maskable-512.png',
+  'icons/icon.svg',
   'js/app.js',
-  'js/engine.js',
-  'js/icons.js',
-  'js/sound.js',
-  'js/state.js',
-  'js/util.js',
-  'js/curriculum/index.js',
+  'js/cloud.js',
   'js/curriculum/helpers.js',
+  'js/curriculum/index.js',
   'js/curriculum/u01-grundlagen.js',
   'js/curriculum/u02-tricks.js',
   'js/curriculum/u03-euro.js',
@@ -29,13 +25,38 @@ const FILES = [
   'js/curriculum/u09-anlegen.js',
   'js/curriculum/u10-devisen.js',
   'js/curriculum/u11-kredite.js',
+  'js/engine.js',
+  'js/icons.js',
+  'js/lesson.js',
+  'js/sound.js',
+  'js/state.js',
+  'js/stats.js',
+  'js/store.js',
+  'js/sync.js',
+  'js/ui.js',
+  'js/util.js',
+  'js/version.js',
+  'js/views/card.js',
+  'js/views/charts.js',
+  'js/views/know.js',
+  'js/views/lesson.js',
+  'js/views/onboarding.js',
+  'js/views/path.js',
+  'js/views/profile.js',
+  'js/views/results.js',
+  'js/views/stats.js',
+  'js/views/sync.js',
+  'js/views/train.js',
+  'manifest.webmanifest',
 ];
+const CACHE = `kopfkapital-${STAMP}`;
 
 self.addEventListener('install', (e) => {
+  // reload: am Zwischenspeicher des Browsers vorbei, sonst kämen bis zu 10 Minuten alte Dateien
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(FILES))
+      .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -44,7 +65,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('kopfkapital-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -55,20 +76,12 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.open(CACHE).then(async (c) => {
       const hit = await c.match(req, { ignoreSearch: true });
-      const net = fetch(req)
-        .then((res) => {
-          if (res.ok) c.put(req, res.clone());
-          return res;
-        })
-        .catch(() => null);
-      if (hit) {
-        e.waitUntil(net);
-        return hit;
+      if (hit) return hit;
+      try {
+        return await fetch(req);
+      } catch {
+        return (req.mode === 'navigate' && (await c.match('./'))) || Response.error();
       }
-      const res = await net;
-      if (res) return res;
-      if (req.mode === 'navigate') return (await c.match('index.html')) || Response.error();
-      return Response.error();
     }),
   );
 });

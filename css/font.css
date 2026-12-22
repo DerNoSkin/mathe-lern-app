@@ -1,7 +1,0 @@
-/* Schrift aus dem App-Ordner (nur in der installierten App, siehe index.html). */
-@font-face {
-  font-family: 'Space Grotesk';
-  src: url('../fonts/space-grotesk-latin.woff2') format('woff2');
-  font-weight: 300 700;
-  font-display: swap;
-}

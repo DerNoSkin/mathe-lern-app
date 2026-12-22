@@ -4,7 +4,7 @@
 import { NODES, UNITS, LEVELS } from './curriculum/index.js';
 import { dayStr, addDays, validDay, shuffle } from './util.js';
 
-const KEY = 'kopfkapital.v1';
+export const KEY = 'kopfkapital.v1';
 
 /** Länge der Verläufe „Anfang“ und „zuletzt“ je Fertigkeit */
 export const HISTORY = 10;
