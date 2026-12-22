@@ -14,33 +14,37 @@ struct OnboardingView: View {
     @State private var pendingCode: String?
     /// Einstieg schon abgeschlossen (gegen schnelle Doppeltipps auf die letzte Auswahl)
     @State private var finished = false
+    /// Auftritt der Begrüßung – nur beim ersten Erscheinen, nicht beim Zurückblättern
+    @State private var shown = false
+    /// Zeitpunkt des letzten Umblätterns
+    @State private var turned = Date.distantPast
 
     enum Step: Int { case hello, goal, level, pick }
 
     var body: some View {
         ZStack {
             K.bg.ignoresSafeArea()
-            VStack(spacing: 0) {
-                // Der Kopf bleibt stehen (nur der Balken füllt sich), die Schritte gleiten darunter durch
-                if step != .hello {
-                    header
-                        .transition(.opacity)
-                }
-                ZStack {
-                    Group {
-                        switch step {
-                        case .hello: hello
-                        case .goal: goalStep
-                        case .level: levelStep
-                        case .pick: pickStep
-                        }
+            ZStack {
+                Group {
+                    switch step {
+                    case .hello: hello
+                    case .goal: goalStep.padding(.top, OnboardingView.headerHeight)
+                    case .level: levelStep.padding(.top, OnboardingView.headerHeight)
+                    case .pick: pickStep.padding(.top, OnboardingView.headerHeight)
                     }
-                    .id(step)
-                    .transition(stepTransition)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(step)
+                .transition(stepTransition)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        // Der Kopf bleibt stehen (nur der Balken füllt sich), die Schritte gleiten darunter durch. Er liegt darüber,
+        // statt Platz zu belegen – sonst rückte die Begrüßung beim Weiterblättern nach unten.
+        .overlay(alignment: .top) {
+            // VoiceOver liest den Kopf trotzdem zuerst
+            if step != .hello { header.accessibilitySortPriority(1).transition(.opacity) }
+        }
+        .onAppear { shown = true }
         .sheet(isPresented: $showRestore, onDismiss: {
             guard let c = pendingCode else { return }
             pendingCode = nil
@@ -62,6 +66,7 @@ struct OnboardingView: View {
     private func go(_ s: Step) {
         guard s != step else { return }
         let fwd = s.rawValue > step.rawValue
+        turned = Date()
         Haptics.tap()
         let anim: Animation = Motion.pick(Motion.smooth, reduceMotion)
         if fwd == forward {
@@ -94,24 +99,12 @@ struct OnboardingView: View {
 
     private var hello: some View {
         VStack(spacing: 0) {
-            ZStack {
-                ZStack {
-                    ForEach(DECO.indices, id: \.self) { i in
-                        let d = DECO[i]
-                        GeometryReader { g in
-                            Text(d.0)
-                                .font(rounded(d.3, .heavy))
-                                .foregroundColor(K.pri.opacity(0.16))
-                                .position(x: g.size.width * d.1 / 100, y: g.size.height * d.2 / 100)
-                        }
-                    }
-                }
-                .modifier(OnboardingEntrance(delay: 0.2, scale: 0.85, rise: 0))
-                Taler(mood: .cheer, size: 190)
-                    .modifier(OnboardingEntrance(delay: 0.05, scale: 0.5, rise: 28))
-            }
-            .frame(maxHeight: 300)
-            .accessibilityHidden(true)
+            // Nimmt den freien Platz: Auf kleinen iPhones wird Taler kleiner, statt den Titel zu überdecken
+            GeometryReader { g in hero(g.size) }
+                .frame(maxHeight: 300)
+                .layoutPriority(1)
+                .accessibilityHidden(true)
+                .entrance(shown)
             VStack(alignment: .leading, spacing: 14) {
                 Text("Kopfkapital").font(rounded(40, .heavy)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
                 Text("Kopfrechnen für Bankkaufleute – in fünf Minuten am Tag.")
@@ -126,21 +119,47 @@ struct OnboardingView: View {
                 .padding(.top, 6)
             }
             .padding(.horizontal, 24)
+            .entrance(shown, index: 1)
             Spacer(minLength: 12)
             VStack(spacing: 6) {
                 Button("Los geht’s") { go(.goal) }
                     .buttonStyle(ChunkyButtonStyle())
-                Button("Ich habe schon einen Sicherungscode") { showRestore = true }
-                    .font(rounded(16))
-                    .foregroundColor(K.pri)
-                    .frame(minHeight: 44)
+                Button { showRestore = true } label: {
+                    Text("Ich habe schon einen Sicherungscode")
+                        .font(rounded(16))
+                        .foregroundColor(K.pri)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
+            .entrance(shown, index: 2)
         }
     }
 
+    /// Taler zwischen Rechenzeichen
+    private func hero(_ area: CGSize) -> some View {
+        let taler: CGFloat = min(190, area.height)
+        return ZStack {
+            ForEach(DECO.indices, id: \.self) { i in
+                let d = DECO[i]
+                Text(d.0)
+                    .font(rounded(d.3, .heavy))
+                    .foregroundColor(K.pri.opacity(0.16))
+                    .position(x: area.width * d.1 / 100, y: area.height * d.2 / 100)
+            }
+            Taler(mood: .cheer, size: taler)
+        }
+        .frame(width: area.width, height: area.height)
+    }
+
     // MARK: Schritte
+
+    private static let headerHeight: CGFloat = 52
 
     /// Zurück-Knopf und Fortschritt (steht über allen Schritten außer der Begrüßung)
     private var header: some View {
@@ -152,13 +171,14 @@ struct OnboardingView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("Zurück")
             Meter(value: progress, color: K.ok, height: 16)
                 .accessibilityHidden(true)
         }
         .padding(.leading, 6)
         .padding(.trailing, 16)
-        .padding(.vertical, 4)
+        .frame(height: OnboardingView.headerHeight)
     }
 
     private var progress: Double {
@@ -173,7 +193,6 @@ struct OnboardingView: View {
     private func say(_ text: String, mood: Taler.Mood) -> some View {
         HStack(alignment: .center, spacing: 10) {
             Taler(mood: mood, size: 84)
-                .modifier(OnboardingEntrance(delay: 0.08, scale: 0.6, rise: 10))
             Text(text)
                 .font(rounded(19, .semibold))
                 .foregroundColor(K.ink)
@@ -182,7 +201,6 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(K.line, lineWidth: 1.5))
-                .modifier(OnboardingEntrance(delay: 0.16, scale: 0.94, rise: 6))
         }
     }
 
@@ -194,7 +212,8 @@ struct OnboardingView: View {
                         .padding(.bottom, 8)
                     ForEach(GOALS, id: \.xp) { g in
                         Choice(selected: goal == g.xp, action: {
-                            Haptics.tap()
+                            guard goal != g.xp else { return }
+                            Haptics.selection()
                             goal = g.xp
                         }) {
                             VStack(alignment: .leading, spacing: 2) {
@@ -255,7 +274,11 @@ struct OnboardingView: View {
                     .padding(.bottom, 8)
                 ForEach(1 ..< Curriculum.units.count, id: \.self) { i in
                     let u = Curriculum.units[i]
-                    Choice(selected: false, action: { finish(jumpTo: i) }) {
+                    Choice(selected: false, action: {
+                        // Der zweite Tipp eines Doppeltipps auf „Ich habe Vorkenntnisse“ landet schon hier
+                        guard Date().timeIntervalSince(turned) > 0.35 else { return }
+                        finish(jumpTo: i)
+                    }) {
                         Text("\(i + 1)")
                             .font(rounded(16, .heavy))
                             .foregroundColor(.white)
@@ -322,55 +345,9 @@ private struct Choice<Content: View>: View {
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(selected ? K.priSoft : K.bg))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(selected ? K.pri : K.line, lineWidth: 2))
         }
-        .buttonStyle(OnboardingChoiceStyle())
-        .animation(Motion.fade, value: selected)
+        .buttonStyle(PressableStyle())
+        .animation(Motion.snappy, value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// Auswahlkarte gibt beim Drücken sofort nach und federt beim Loslassen zurück
-private struct OnboardingChoiceStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        OnboardingChoiceBody(configuration: configuration)
-    }
-}
-
-private struct OnboardingChoiceBody: View {
-    let configuration: ButtonStyleConfiguration
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let p = configuration.isPressed
-        configuration.label
-            .scaleEffect(p ? 0.96 : 1)
-            .opacity(p ? 0.9 : 1)
-            .animation(press(p), value: p)
-    }
-
-    private func press(_ down: Bool) -> Animation {
-        if down { return Motion.press }
-        if reduceMotion { return .easeOut(duration: 0.15) }
-        return Motion.release
-    }
-}
-
-/// Auftritt beim Erscheinen: kommt mit Feder herein (bei „Bewegung reduzieren“ nur Einblenden)
-private struct OnboardingEntrance: ViewModifier {
-    var delay: Double = 0
-    var scale: CGFloat = 0.6
-    var rise: CGFloat = 16
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = false
-
-    func body(content: Content) -> some View {
-        content
-            .scaleEffect(shown || reduceMotion ? 1 : scale)
-            .offset(y: shown || reduceMotion ? 0 : rise)
-            .opacity(shown ? 1 : 0)
-            .onAppear {
-                let anim: Animation = Motion.pick(Motion.bouncy, reduceMotion)
-                withAnimation(anim.delay(delay)) { shown = true }
-            }
     }
 }
 
@@ -384,45 +361,13 @@ struct RestoreSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Füge deinen Code ein – er beginnt mit „KK1:“.")
-                    .font(.system(size: 16))
-                    .foregroundColor(K.ink2)
-                TextEditor(text: $code)
-                    .font(.system(size: 14, design: .monospaced))
-                    .frame(height: 140)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(K.bg2))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(K.line, lineWidth: 1.5))
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .accessibilityLabel("Sicherungscode")
-                PasteButton(payloadType: String.self) { items in
-                    // Kann außerhalb des Hauptthreads ankommen
-                    guard let t = items.first else { return }
-                    DispatchQueue.main.async { code = t }
-                }
-                .labelStyle(.titleAndIcon)
-                .buttonBorderShape(.capsule)
-                .tint(K.pri)
-                Spacer()
-                Button("Fortschritt übernehmen") {
-                    do {
-                        _ = try AppState.importCode(code)
-                        Haptics.success()
-                        onValid(code)
-                        dismiss()
-                    } catch {
-                        errorText = (error as? LocalizedError)?.errorDescription ?? "Der Code ist unvollständig oder beschädigt."
-                        Haptics.error()
-                    }
-                }
-                .buttonStyle(ChunkyButtonStyle())
-                .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            ScrollView {
+                fields.padding(20)
             }
-            .padding(20)
-            .background(K.bg.ignoresSafeArea())
+            .scrollDismissesKeyboard(.interactively)
+            // Der Knopf bleibt über der Tastatur stehen, auch auf kleinen iPhones
+            .safeAreaInset(edge: .bottom, spacing: 0) { confirm }
+            .background(K.sheet.ignoresSafeArea())
             .navigationTitle("Sicherungscode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -435,5 +380,51 @@ struct RestoreSheet: View {
             }
         }
         .presentationDetents([.large])
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Füge deinen Code ein – er beginnt mit „KK1:“.")
+                .font(.system(size: 16))
+                .foregroundColor(K.ink2)
+            TextEditor(text: $code)
+                .font(.system(size: 14, design: .monospaced))
+                .frame(height: 140)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(K.bg2))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(K.line, lineWidth: 1.5))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityLabel("Sicherungscode")
+            PasteButton(payloadType: String.self) { items in
+                // Kann außerhalb des Hauptthreads ankommen
+                guard let t = items.first else { return }
+                DispatchQueue.main.async { code = t }
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonBorderShape(.capsule)
+            .tint(K.pri)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var confirm: some View {
+        Button("Fortschritt übernehmen") {
+            do {
+                _ = try AppState.importCode(code)
+                Haptics.success()
+                onValid(code)
+                dismiss()
+            } catch {
+                errorText = (error as? LocalizedError)?.errorDescription ?? "Der Code ist unvollständig oder beschädigt."
+                Haptics.error()
+            }
+        }
+        .buttonStyle(ChunkyButtonStyle())
+        .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(K.sheet)
     }
 }
