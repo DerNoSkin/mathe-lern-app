@@ -34,14 +34,22 @@ final class Vault {
     /// Warten, bis alles gesichert ist (im Hintergrund hält iOS die App kurz danach an)
     func finish() { queue.sync {} }
 
-    static func read() -> AppState? {
+    static func read() -> VaultPlan.Stored<AppState> {
         var query = item
         query[kSecReturnData] = true
         var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else { return nil }
-        if let s = AppState.from(json: data) { return s }
-        guard let json = try? (data as NSData).decompressed(using: .zlib) else { return nil }
-        return AppState.from(json: json as Data)
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        if status == errSecInteractionNotAllowed { return .locked }
+        guard status == errSecSuccess, let data = found as? Data else { return .missing }
+        let json = try? (data as NSData).decompressed(using: .zlib) as Data
+        guard let s = AppState.from(json: json ?? data) else { return .missing }
+        return .found(s)
+    }
+
+    /// Fortschrittsdatei lesen: Was da ist, sich aber nicht lesen lässt, gilt als gesperrt
+    static func readFile(_ url: URL) -> VaultPlan.Stored<Data> {
+        if let data = try? Data(contentsOf: url) { return .found(data) }
+        return FileManager.default.fileExists(atPath: url.path) ? .locked : .missing
     }
 
     private static func write(_ json: Data) -> Bool {

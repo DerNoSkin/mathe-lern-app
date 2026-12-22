@@ -17,7 +17,7 @@ final class VaultTests: XCTestCase {
         XCTAssertTrue(s.hasProgress)
         XCTAssertEqual(VaultPlan.action(for: s), .write)
         // Aus der Kopie kommt derselbe Stand zurück
-        let back = VaultPlan.launch(file: nil) { AppState.from(json: s.json()) }
+        let back = VaultPlan.launch(file: .missing, copy: { .found(AppState.from(json: s.json())!) }, final: false)
         XCTAssertEqual(back.source, .copy)
         XCTAssertEqual(back.state, s)
     }
@@ -45,26 +45,52 @@ final class VaultTests: XCTestCase {
 
     func testReadableFileAlwaysWins() throws {
         var asked = false
-        let start = VaultPlan.launch(file: sample) { asked = true; return nil }
+        let start = VaultPlan.launch(file: .found(sample), copy: { asked = true; return .missing }, final: false)
         XCTAssertEqual(start.source, .file)
         XCTAssertEqual(start.state, AppState.from(json: sample))
         XCTAssertFalse(asked, "Kopie ohne Not gelesen")
         // Auch ein leerer Stand: Er kann bewusst zurückgesetzt sein
-        let empty = VaultPlan.launch(file: AppState().json()) { AppState.from(json: self.sample) }
-        XCTAssertEqual(empty.source, .file)
+        let copy = try XCTUnwrap(AppState.from(json: sample))
+        XCTAssertEqual(VaultPlan.launch(file: .found(AppState().json()), copy: { .found(copy) }, final: false).source, .file)
     }
+
+    private let broken: [VaultPlan.Stored<Data>] = [.found(Data()), .found(Data("{\"v\":1,".utf8)), .found(Data(#"{"v":2}"#.utf8))]
 
     func testCopyReplacesMissingOrBrokenFile() throws {
         var copy = try XCTUnwrap(AppState.from(json: sample))
         copy.onboarded = false
-        for file in [nil, Data(), Data("{\"v\":1,".utf8), Data(#"{"v":2}"#.utf8)] {
-            let start = VaultPlan.launch(file: file) { copy }
+        for file in broken + [.missing] {
+            let start = VaultPlan.launch(file: file, copy: { .found(copy) }, final: false)
             XCTAssertEqual(start.source, .copy)
             XCTAssertTrue(start.state.onboarded, "Einstieg nicht übersprungen")
             XCTAssertEqual(start.state.skills, copy.skills)
             // Keine oder eine leere Kopie: von vorne
-            XCTAssertEqual(VaultPlan.launch(file: file) { nil }.source, .new)
-            XCTAssertEqual(VaultPlan.launch(file: file) { AppState() }.source, .new)
+            XCTAssertEqual(VaultPlan.launch(file: file, copy: { .missing }, final: false).source, .new)
+            XCTAssertEqual(VaultPlan.launch(file: file, copy: { .found(AppState()) }, final: false).source, .new)
+        }
+    }
+
+    /// iPhone seit dem Neustart noch nicht entsperrt: warten statt von vorne beginnen
+    func testLockedMeansWaiting() throws {
+        let copy = try XCTUnwrap(AppState.from(json: sample))
+        // Datei gesperrt – auch dann, wenn die Kopie lesbar wäre: Die Datei ist die Hauptquelle
+        for c in [VaultPlan.Stored<AppState>.locked, .missing, .found(copy)] {
+            XCTAssertEqual(VaultPlan.launch(file: .locked, copy: { c }, final: false).source, .waiting)
+        }
+        // Keine brauchbare Datei und der Schlüsselbund ist gesperrt: Das heißt nicht „keine Kopie“
+        for file in broken + [.missing] {
+            XCTAssertEqual(VaultPlan.launch(file: file, copy: { .locked }, final: false).source, .waiting)
+        }
+    }
+
+    /// Nach dem Entsperren wird nicht mehr gewartet, auch wenn etwas unlesbar bleibt
+    func testFinalAttemptAlwaysStarts() throws {
+        let copy = try XCTUnwrap(AppState.from(json: sample))
+        XCTAssertEqual(VaultPlan.launch(file: .found(sample), copy: { .locked }, final: true).source, .file)
+        for file in broken + [.missing, .locked] {
+            XCTAssertEqual(VaultPlan.launch(file: file, copy: { .found(copy) }, final: true).source, .copy)
+            XCTAssertEqual(VaultPlan.launch(file: file, copy: { .missing }, final: true).source, .new)
+            XCTAssertEqual(VaultPlan.launch(file: file, copy: { .locked }, final: true).source, .new)
         }
     }
 }

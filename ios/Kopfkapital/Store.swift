@@ -66,30 +66,50 @@ final class Store: ObservableObject {
     /// So liegt der Stand in der Datei – geschrieben wird nur, was sich seitdem geändert hat
     private var saved: AppState?
     private let vault = Vault()
+    /// Vor dem ersten Entsperren gestartet: Der Fortschritt ist noch nicht geladen, also auch nichts schreiben
+    private var waiting = false
 
     init() {
         let dir = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? FileManager.default.temporaryDirectory
         url = dir.appendingPathComponent("kopfkapital-progress.json")
         persist = Demo.scene == nil
-        let start = persist ? VaultPlan.launch(file: try? Data(contentsOf: url), copy: Vault.read) : (Demo.state(), .file)
-        state = start.state
-        // Datei da, aber nicht lesbar (beschädigt oder aus einer neueren Version): nicht beim nächsten
-        // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
-        if start.source != .file, (try? url.checkResourceIsReachable()) == true {
-            let aside = dir.appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
-            try? FileManager.default.moveItem(at: url, to: aside)
-        }
-        if start.source == .copy {
-            save()
-            // Kurz warten, bis die App zu sehen ist
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.welcomeBack() }
-        } else {
-            saved = state
+        state = persist ? AppState() : Demo.state()
+        load(final: false)
+        Demo.apply(self)
+    }
+
+    /// Stand laden. Ist noch alles gesperrt (siehe `VaultPlan.launch`), bleibt es unberührt, bis das iPhone entsperrt ist.
+    private func load(final: Bool) {
+        if persist {
+            let start = VaultPlan.launch(file: Vault.readFile(url), copy: Vault.read, final: final)
+            waiting = start.source == .waiting
+            guard !waiting else {
+                for n in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
+                    _ = NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in
+                        if let self, self.waiting { self.load(final: true) }
+                    }
+                }
+                return
+            }
+            state = start.state
+            // Datei da, aber nicht zu gebrauchen (beschädigt oder aus einer neueren Version): nicht beim nächsten
+            // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
+            if start.source != .file, (try? url.checkResourceIsReachable()) == true {
+                let aside = url.deletingLastPathComponent()
+                    .appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
+                try? FileManager.default.moveItem(at: url, to: aside)
+            }
+            if start.source == .copy {
+                save()
+                // Kurz warten, bis die App zu sehen ist
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.welcomeBack() }
+            } else {
+                saved = state
+            }
         }
         applySettings()
         if !state.onboarded { screen = .onboarding }
-        Demo.apply(self)
     }
 
     // MARK: Speichern
@@ -100,7 +120,7 @@ final class Store: ObservableObject {
     }
 
     func save() {
-        guard persist else { return }
+        guard persist, !waiting else { return }
         if state != saved {
             if write() { saved = state }
             applySettings()
@@ -142,7 +162,7 @@ final class Store: ObservableObject {
     func applySettings() {
         SoundPlayer.shared.enabled = state.settings.sound
         Haptics.enabled = state.settings.haptics
-        if persist { Reminder.reschedule(state) }
+        if persist, !waiting { Reminder.reschedule(state) }
     }
 
     // MARK: Lektionen starten

@@ -13,13 +13,23 @@ public enum VaultPlan {
         return s.resetAt > 0 ? .delete : .keep
     }
 
-    public enum Source { case file, copy, new }
+    /// Ergebnis eines Leseversuchs. `locked`: Es liegt etwas da, lässt sich aber nicht lesen – vor dem ersten Entsperren
+    /// nach einem Neustart sind Datei und Schlüsselbund noch gesperrt, und iOS kann die App dann schon vorab starten.
+    public enum Stored<T> { case missing, locked, found(T) }
+
+    public enum Source { case file, copy, new, waiting }
 
     /// Womit die App startet: Eine lesbare Datei zählt immer. Nur ohne sie wird nach der Kopie gefragt.
-    public static func launch(file: Data?, copy: () -> AppState?) -> (state: AppState, source: Source) {
-        if let s = file.flatMap({ AppState.from(json: $0) }) { return (s, .file) }
-        guard var s = copy(), s.hasProgress else { return (AppState(), .new) }
-        s.onboarded = true
-        return (s, .copy)
+    /// Ist etwas gesperrt, wird gewartet statt neu begonnen. `final`: letzter Versuch nach dem Entsperren – die App bleibt nie hängen.
+    public static func launch(file: Stored<Data>, copy: () -> Stored<AppState>, final: Bool) -> (state: AppState, source: Source) {
+        if case let .found(data) = file, let s = AppState.from(json: data) { return (s, .file) }
+        if case .locked = file, !final { return (AppState(), .waiting) }
+        switch copy() {
+        case var .found(s) where s.hasProgress:
+            s.onboarded = true
+            return (s, .copy)
+        case .locked where !final: return (AppState(), .waiting)
+        default: return (AppState(), .new)
+        }
     }
 }
