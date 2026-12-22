@@ -4,6 +4,7 @@ import UIKit
 
 @main
 struct KopfkapitalApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = Store()
     @Environment(\.scenePhase) private var phase
     /// Tag der letzten Aktivierung – nur an einem neuen Tag muss alles neu gezeichnet werden
@@ -25,12 +26,22 @@ struct KopfkapitalApp: App {
                         }
                         store.applySettings()
                         warnBeforeExpiry()
+                        QuickStart.run(on: store, active: true)
                     } else if p == .background {
                         store.saveForBackground()
+                        QuickStart.cancel()
+                        QuickStart.updateMenu(store.state)
                     }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: QuickStart.requested)) { _ in startWish() }
+                .onChange(of: store.screen) { s in
+                    // Das nächste Vollbild lässt sich erst öffnen, wenn das alte ganz ausgeblendet ist
+                    if s == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { startWish() } } else { startWish() }
                 }
         }
     }
+
+    private func startWish() { QuickStart.run(on: store, active: phase == .active) }
 
     /// Kostenlose Apple-ID: Läuft die Installation heute oder morgen ab, kurz darauf hinweisen (Näheres steht im Profil)
     private func warnBeforeExpiry() {

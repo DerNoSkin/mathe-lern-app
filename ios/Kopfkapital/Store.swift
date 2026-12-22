@@ -189,6 +189,17 @@ final class Store: ObservableObject {
         if let s = LessonSession.mistakes(state: state) { open(s) }
     }
 
+    /// Schnellstart (App-Symbol, Siri)
+    func start(_ a: QuickAction) {
+        guard QuickAction.available(state).contains(a) else { return showToast(a.unavailable) }
+        switch a {
+        case .next: startNode(state.currentNode)
+        case .daily: startDaily()
+        case .blitz: startBlitz()
+        case .mistakes: startMistakes()
+        }
+    }
+
     // MARK: Lernkarte
 
     func showCard(_ id: String, intro: Bool = false, then: (() -> Void)? = nil) {
