@@ -18,6 +18,8 @@ struct LearnView: View {
     @State private var frozen: AppState?
     /// Zähler je Knoten – jede Erhöhung lässt den Knoten einmal aufploppen
     @State private var pops: [Int: Int] = [:]
+    /// Zähler der Rückkehren aus einem Vollbild – jede lässt den aktuellen Knoten ein paarmal atmen
+    @State private var wake = 0
     /// Planungsdaten (Klasse: Änderungen lösen kein Neuzeichnen aus)
     @State private var plan = PathPlan()
 
@@ -36,7 +38,7 @@ struct LearnView: View {
         let cur = s.currentNode
         let all = cur >= Curriculum.nodes.count
         let curUnit = all ? Curriculum.units.count : Curriculum.nodes[cur].unit
-        let units = PathUnitInfo.all(s, pops: pops)
+        let units = PathUnitInfo.all(s, pops: pops, wake: wake)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
@@ -134,6 +136,7 @@ struct LearnView: View {
         let wait: Double = scrollFirst ? 0.55 : 0
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             guard store.screen == nil else { return }
+            wake += 1
             thaw(pop)
             if move && !scrollFirst {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { scroll(proxy, to: target, animated: true) }
@@ -185,6 +188,8 @@ private struct PathNodeInfo: Equatable {
     let lv: Int
     /// Zähler fürs Aufploppen
     let pop: Int
+    /// Zähler der Rückkehren (nur beim aktuellen Knoten): Er atmet dann noch einmal
+    let wake: Int
 
     static func level(_ s: AppState, _ n: PathNode) -> Int {
         n.skillId.map { min(s.skillLv($0), Curriculum.levels) } ?? 0
@@ -198,13 +203,14 @@ private struct PathUnitInfo: Equatable {
     let locked: Bool
     let nodes: [PathNodeInfo]
 
-    static func all(_ s: AppState, pops: [Int: Int]) -> [PathUnitInfo] {
+    static func all(_ s: AppState, pops: [Int: Int], wake: Int) -> [PathUnitInfo] {
         let cur = s.currentNode
         let curUnit = cur >= Curriculum.nodes.count ? Curriculum.units.count : Curriculum.nodes[cur].unit
         var byUnit: [[PathNodeInfo]] = Array(repeating: [], count: Curriculum.units.count)
         for (k, n) in Curriculum.nodes.enumerated() {
             let st: NodeState = s.nodeDone(n) ? .done : (k == cur ? .cur : .lock)
-            let info = PathNodeInfo(k: k, unit: n.unit, skill: n.skillId, state: st, lv: PathNodeInfo.level(s, n), pop: pops[k] ?? 0)
+            let info = PathNodeInfo(k: k, unit: n.unit, skill: n.skillId, state: st, lv: PathNodeInfo.level(s, n),
+                                    pop: pops[k] ?? 0, wake: st == .cur ? wake : 0)
             byUnit[n.unit].append(info)
         }
         return Curriculum.units.indices.map { i in
@@ -347,7 +353,7 @@ private struct PathNodeView: View, Equatable {
         let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         ZStack {
             if st == .cur {
-                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unitInk(n.unit))
+                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unitInk(n.unit), wake: n.wake)
                     .transition(accentTransition)
             }
             if sk != nil && st != .lock {
@@ -384,41 +390,32 @@ private struct PathNodeView: View, Equatable {
 }
 
 /// Hervorhebung des aktuellen Knotens: sanft atmender Schein und wippende Sprechblase.
-/// Beides hängt an einer einzigen Endlos-Animation. Sie läuft nur, solange der Knoten angezeigt wird,
-/// und steht bei „Bewegung reduzieren“ und im Vorführmodus (Oberflächentests warten sonst auf Leerlauf) still.
+/// Ein paar Atemzüge, wenn der Pfad erscheint oder man in ihn zurückkehrt (`wake`), danach steht alles still.
 private struct PathCurrentAccent: View {
     let text: String
     let color: Color
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var up = false
+    let wake: Int
 
     var body: some View {
-        let moving = up && !reduceMotion && Demo.scene == nil
-        ZStack {
-            Circle()
-                .fill(color.opacity(0.16))
-                .frame(width: 118, height: 118)
-                .scaleEffect(moving ? 1.05 : 0.92)
-            Text(text)
-                .font(rounded(15))
-                .foregroundColor(color)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(BubbleShape().fill(K.bg))
-                .overlay(BubbleShape().stroke(K.line, lineWidth: 2))
-                .fixedSize()
-                .offset(y: moving ? -83 : -78)
+        IdleBreath(restart: wake) { up in
+            ZStack {
+                Circle()
+                    .fill(color.opacity(0.16))
+                    .frame(width: 118, height: 118)
+                    .scaleEffect(up ? 1.05 : 0.92)
+                Text(text)
+                    .font(rounded(15))
+                    .foregroundColor(color)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(BubbleShape().fill(K.bg))
+                    .overlay(BubbleShape().stroke(K.line, lineWidth: 2))
+                    .fixedSize()
+                    .offset(y: up ? -83 : -78)
+            }
         }
-        .animation(breath(moving), value: moving)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        // Erst nach dem ersten Layout starten, damit die Endlos-Animation nicht auf die Position übergreift
-        .onAppear { DispatchQueue.main.async { up = true } }
-        .onDisappear { up = false }
-    }
-
-    private func breath(_ on: Bool) -> Animation {
-        on ? .easeInOut(duration: 1.4).repeatForever(autoreverses: true) : Motion.fade
     }
 }
 
