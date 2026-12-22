@@ -136,10 +136,9 @@ const zk = {
   ],
   gen(lv) {
     const { K, p, Zj, Z, unit, n } = pickKPT(lv, 'k');
-    const steps = [...upSteps(Z, unit, n, Zj), `${pc(p)} = ${eur(Zj)}`];
-    // Halbe Prozente zuerst verdoppeln: 2,5 % = 225 € → 5 % = 450 €
+    // Halbe Prozente zuerst verdoppeln: 2,5 % = 225 €, also 5 % = 450 €
     const f = Number.isInteger(p) ? 1 : 2;
-    if (f === 2) steps.push(`Verdoppeln: ${pc(2 * p)} = ${eur(2 * Zj)}`);
+    const steps = [...upSteps(Z, unit, n, Zj), `${pc(p)} = ${eur(Zj)}${f === 2 ? `, also ${pc(2 * p)} = ${eur(2 * Zj)}` : ''}`];
     if (p !== 1) steps.push(`1 % = ${eur(f * Zj)} : ${fmt(f * p)} = ${eur(Zj / p)}`);
     steps.push(`100 % = 100 · ${eur(K / 100)} = ${eur(K)}`);
     // Typische Fehler: nicht hochgerechnet, nicht durch den Zinssatz geteilt

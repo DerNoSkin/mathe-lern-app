@@ -118,10 +118,9 @@ enum U08 {
         gen: { lv in
             let x = pickKPT(lv, "k")
             let (K, p, Zj, Z, unit, n) = (x.K, x.p, x.Zj, x.Z, x.unit, x.n)
-            var steps = upSteps(Z, unit, n, Zj) + ["\(pc(p)) = \(eur(Zj))"]
-            // Halbe Prozente zuerst verdoppeln: 2,5 % = 225 € → 5 % = 450 €
+            // Halbe Prozente zuerst verdoppeln: 2,5 % = 225 €, also 5 % = 450 €
             let f: Double = isInt(p) ? 1 : 2
-            if f == 2 { steps.append("Verdoppeln: \(pc(2 * p)) = \(eur(2 * Zj))") }
+            var steps = upSteps(Z, unit, n, Zj) + ["\(pc(p)) = \(eur(Zj))\(f == 2 ? ", also \(pc(2 * p)) = \(eur(2 * Zj))" : "")"]
             if p != 1 { steps.append("1 % = \(eur(f * Zj)) : \(fmt(f * p)) = \(eur(Zj / p))") }
             steps.append("100 % = 100 · \(eur(K / 100)) = \(eur(K))")
             // Typische Fehler: nicht hochgerechnet, nicht durch den Zinssatz geteilt
