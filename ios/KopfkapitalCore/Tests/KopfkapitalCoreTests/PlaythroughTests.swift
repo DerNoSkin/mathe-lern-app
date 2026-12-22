@@ -82,6 +82,9 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertEqual(Set(plan.map { Day.str($0.when) }).count, plan.count, file: file, line: line)
         XCTAssert(plan.allSatisfy { $0.when > now && !$0.title.isEmpty && !$0.body.isEmpty }, file: file, line: line)
         if s.todayXP(today) >= s.settings.goal { XCTAssertFalse(plan.contains { $0.offset == 0 }, file: file, line: line) }
+        // Offene Fehler: nie negativ, höchstens drei je Art, und die nächste Runde kann jede Art stellen
+        XCTAssert(s.mistakes.allSatisfy { (1 ... AppState.mistakeCap).contains($0.value) && MistakeKind(key: $0.key) != nil },
+                  "\(s.mistakes)", file: file, line: line)
         // Sicherungscode stellt genau diesen Stand wieder her, Zusammenführen mit sich selbst ändert nichts
         let copy = try AppState.importCode(s.exportCode())
         XCTAssertEqual(copy, s, file: file, line: line)
@@ -107,7 +110,7 @@ final class PlaythroughTests: XCTestCase {
         s.onboarded = true
         s.settings.reminder = true
         s.settings.reminderHour = 21
-        var path = 0, taps = 0
+        var path = 0, taps = 0, fixed = 0
         var unlocked: [String] = []
 
         while s.currentNode < Curriculum.nodes.count {
@@ -144,8 +147,26 @@ final class PlaythroughTests: XCTestCase {
                 let r = extra!.finish(into: &s, now: end, today: day)
                 unlocked += r.achievements.map { $0.id }
                 try check(s, path: path, now: end, today: day)
+                now = end.addingTimeInterval(60)
+            }
+            // Jeden zweiten Tag die offenen Fehler angehen
+            let open = s.openMistakes
+            if path % 4 != 0, var l = LessonSession.mistakes(state: s, now: now) {
+                XCTAssertEqual(l.slots, min(10, open))
+                let end = play(&l, from: now, errorRate: errorRate)
+                let right = l.log.filter { $0.ok && !$0.retry }.count
+                let r = l.finish(into: &s, now: end, today: day)
+                fixed += r.fixed
+                XCTAssertEqual(r.fixed, right)
+                XCTAssertEqual(s.openMistakes, open - right)
+                XCTAssertEqual(r.perfect, right == l.slots && l.slots >= 5)
+                unlocked += r.achievements.map(\.id)
+                try check(s, path: path, now: end, today: day)
+            } else if open == 0 {
+                XCTAssertNil(LessonSession.mistakes(state: s))
             }
         }
+        XCTAssertEqual(fixed > 0, errorRate > 0 && errorRate < 1)
 
         XCTAssertEqual(path, 134)
         XCTAssertEqual(s.pathStats.fraction, 1)

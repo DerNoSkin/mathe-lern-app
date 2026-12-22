@@ -171,6 +171,9 @@ public enum Engine {
         }
     }
 
+    /// Woran sich zwei gleiche Aufgaben erkennen lassen
+    private static func key(_ q: Question) -> String { q.prompt + "|" + q.story + "|" + (q.claim ?? "") }
+
     static func uniqueList(_ count: Int, _ makeOne: (Int) -> Question) -> [Question] {
         var list: [Question] = []
         var seen = Set<String>()
@@ -178,12 +181,19 @@ public enum Engine {
         while list.count < count, guardN < count * 25 {
             guardN += 1
             let q = makeOne(list.count)
-            let key = q.prompt + "|" + q.story + "|" + (q.claim ?? "")
-            if seen.contains(key) { continue }
-            seen.insert(key)
-            list.append(q)
+            if seen.insert(key(q)).inserted { list.append(q) }
         }
         return list
+    }
+
+    /// Neue Aufgabe dieser Art, die in `used` noch nicht vorkommt (nil: In 25 Versuchen war keine dabei)
+    static func newQuestion(_ skillId: String, _ level: Int, besides used: [Question]) -> Question? {
+        let seen = Set(used.map { key($0) })
+        for _ in 0 ..< 25 {
+            let q = makeQuestion(skillId, level)
+            if !seen.contains(key(q)) { return q }
+        }
+        return nil
     }
 
     /// Lektion für eine Fertigkeit auf Stufe lv: langsam steigend (erst leichter, dann Zielstufe).
@@ -219,6 +229,16 @@ public enum Engine {
             }
             return makeQuestion(p.id, max(1, min(Curriculum.levels, p.lv)), forceInput: forceInput)
         }
+    }
+
+    /// Fehler-Training: der Reihe nach zu jeder Art (auch mehrfach) eine neue Aufgabe, höchstens `count`, am Ende gemischt.
+    public static func mistakeLesson(_ kinds: [MistakeKind], _ count: Int = 10) -> [Question] {
+        var list: [Question] = []
+        for k in kinds where list.count < count {
+            // Gibt eine Art nichts Neues mehr her, fehlt nur diese Aufgabe – mit `uniqueList` fehlte auch der ganze Rest
+            if let q = newQuestion(k.skill, k.lv, besides: list) { list.append(q) }
+        }
+        return shuffle(list)
     }
 
     /// Einstufungstest bis Einheit target (exklusiv): Fragen aus allen übersprungenen Einheiten.

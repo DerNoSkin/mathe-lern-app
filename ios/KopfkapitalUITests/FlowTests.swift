@@ -12,8 +12,8 @@ final class FlowTests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private func launch(_ scene: String, blitz seconds: Int? = nil) {
-        app.launchArguments = ["-kkDemo", scene] + (seconds.map { ["-kkBlitz", String($0)] } ?? [])
+    private func launch(_ scene: String, blitz seconds: Int? = nil, options: [String] = []) {
+        app.launchArguments = ["-kkDemo", scene] + (seconds.map { ["-kkBlitz", String($0)] } ?? []) + options
         app.launch()
     }
 
@@ -108,8 +108,9 @@ final class FlowTests: XCTestCase {
         if check, submit.waitForExistence(timeout: 2) { tap(submit, "Prüfen") }
     }
 
-    /// Lektion bis zum Ende spielen; die erste Antwort absichtlich falsch.
-    private func playLesson(firstWrong: Bool) {
+    /// Lektion bis zum Ende spielen; die erste Antwort absichtlich falsch. `result`: woran das Ergebnis zu erkennen ist
+    private func playLesson(firstWrong: Bool, result: XCUIElement? = nil) {
+        let result = result ?? app.staticTexts["Lektion geschafft!"]
         var first = firstWrong
         for _ in 0 ..< 30 {
             answer(wrong: first)
@@ -118,7 +119,7 @@ final class FlowTests: XCTestCase {
             let next = app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Verstanden'")).firstMatch
             tap(next, "Weiter nach der Rückmeldung")
             // Ergebnis oder nächste Aufgabe („Prüfen“ gibt es nur, solange gefragt wird)
-            if appears(app.staticTexts["Lektion geschafft!"], before: app.buttons["Prüfen"], "Ergebnis oder nächste Aufgabe") { return }
+            if appears(result, before: app.buttons["Prüfen"], "Ergebnis oder nächste Aufgabe") { return }
         }
         XCTFail("Lektion endet nicht")
     }
@@ -211,6 +212,32 @@ final class FlowTests: XCTestCase {
         wait(app.staticTexts["Zeit um!"], "Ergebnis nach Ablauf der Zeit", timeout: 30)
         tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
         wait(button(containing: "Tagestraining"), "zurück im Training")
+    }
+
+    /// Fehler-Training: vier offene Fehler richtig lösen, danach ist die Kachel weg.
+    func testMistakes() {
+        launch("train")
+        let card = button(containing: "Fehler wiederholen")
+        tap(card, "Kachel „Fehler wiederholen“")
+        playLesson(firstWrong: false, result: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Zeit'")).firstMatch)
+        tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
+        wait(button(containing: "Tagestraining"), "zurück im Training")
+        XCTAssertFalse(card.waitForExistence(timeout: 1), "Kachel ist noch da, obwohl alle Fehler erledigt sind")
+    }
+
+    /// Akku: Auf einem ruhenden Bildschirm rechnet die App so gut wie nichts (gemessen von `DemoProbe`).
+    func testRestingScreensAreIdle() {
+        for scene in ["path", "lesson"] {
+            launch(scene, options: ["-kkLively", "-kkProbe"])
+            // Bis die Messung fertig ist, nichts abfragen: Jede Abfrage kostet die App Rechenzeit
+            Thread.sleep(forTimeInterval: 22)
+            let probe = app.staticTexts["kk.probe"]
+            wait(probe, "Messwert \(scene)")
+            if Int(probe.label) == nil { Thread.sleep(forTimeInterval: 5) }
+            guard let ms = Int(probe.label) else { return XCTFail("Messung nicht fertig: \(scene)") }
+            print("KKPROBE \(scene): \(ms) ms in 5 s")
+            XCTAssertLessThan(ms, 500, "\(scene) rechnet in Ruhe zu viel")
+        }
     }
 
     /// Sicherung: Code kopieren, ungültigen Code ablehnen.
