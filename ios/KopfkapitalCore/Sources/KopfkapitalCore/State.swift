@@ -397,6 +397,8 @@ public struct AppState: Codable, Equatable {
 
     public var totalXP: Int { days.values.reduce(0) { $0 + $1.xp } }
     public var lessonsDone: Int { days.values.reduce(0) { $0 + $1.n } }
+    /// Wurde schon etwas gelernt oder freigeschaltet? (Nur dann lohnt sich eine Sicherheitskopie.)
+    public var hasProgress: Bool { days.values.contains { $0.n > 0 || $0.xp > 0 } || skills.values.contains { $0.lv > 0 } }
     public func todayXP(_ today: String = Day.str()) -> Int { days[today]?.xp ?? 0 }
 
     public var accuracy: Double {

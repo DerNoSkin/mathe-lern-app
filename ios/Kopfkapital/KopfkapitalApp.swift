@@ -26,7 +26,7 @@ struct KopfkapitalApp: App {
                         store.applySettings()
                         warnBeforeExpiry()
                     } else if p == .background {
-                        store.save()
+                        store.saveForBackground()
                     }
                 }
         }

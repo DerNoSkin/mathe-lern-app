@@ -1,5 +1,6 @@
 import KopfkapitalCore
 import SwiftUI
+import UserNotifications
 
 /// Was gerade im Vollbild läuft (Lernkarte, Lektion, Ergebnis, Einstieg).
 enum Screen: Equatable {
@@ -62,24 +63,29 @@ final class Store: ObservableObject {
     private let url: URL
     /// Im Vorführmodus (Bildschirmfotos) wird nichts gespeichert.
     private let persist: Bool
+    /// So liegt der Stand in der Datei – geschrieben wird nur, was sich seitdem geändert hat
+    private var saved: AppState?
+    private let vault = Vault()
 
     init() {
         let dir = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? FileManager.default.temporaryDirectory
         url = dir.appendingPathComponent("kopfkapital-progress.json")
         persist = Demo.scene == nil
-        if !persist {
-            state = Demo.state()
-        } else if let data = try? Data(contentsOf: url), let s = AppState.from(json: data) {
-            state = s
+        let start = persist ? VaultPlan.launch(file: try? Data(contentsOf: url), copy: Vault.read) : (Demo.state(), .file)
+        state = start.state
+        // Datei da, aber nicht lesbar (beschädigt oder aus einer neueren Version): nicht beim nächsten
+        // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
+        if start.source != .file, (try? url.checkResourceIsReachable()) == true {
+            let aside = dir.appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.moveItem(at: url, to: aside)
+        }
+        if start.source == .copy {
+            save()
+            // Kurz warten, bis die App zu sehen ist
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.welcomeBack() }
         } else {
-            // Datei da, aber nicht lesbar (beschädigt oder aus einer neueren Version): nicht beim nächsten
-            // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
-            if (try? url.checkResourceIsReachable()) == true {
-                let aside = dir.appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
-                try? FileManager.default.moveItem(at: url, to: aside)
-            }
-            state = AppState()
+            saved = state
         }
         applySettings()
         if !state.onboarded { screen = .onboarding }
@@ -95,12 +101,42 @@ final class Store: ObservableObject {
 
     func save() {
         guard persist else { return }
-        do {
-            try state.json(pretty: false).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        } catch {
-            try? state.json().write(to: url, options: .atomic)
+        if state != saved {
+            if write() { saved = state }
+            applySettings()
         }
-        applySettings()
+        vault.keep(state)
+    }
+
+    /// false: nicht gelungen – dann versucht es das nächste Speichern noch einmal
+    private func write() -> Bool {
+        let data = state.json()
+        if (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil { return true }
+        return (try? data.write(to: url, options: .atomic)) != nil
+    }
+
+    /// Die App geht in den Hintergrund. Danach hält iOS sie an, deshalb hier auf die Sicherheitskopie warten.
+    func saveForBackground() {
+        save()
+        vault.finish()
+    }
+
+    /// Nach dem Neuaufspielen aus der Sicherheitskopie gestartet. Die Erlaubnis für Mitteilungen ist mit der App
+    /// gelöscht worden: Wer sich erinnern ließ, wird noch einmal gefragt, bevor der Hinweis kommt.
+    private func welcomeBack() {
+        let text = "Willkommen zurück – dein Fortschritt ist wieder da"
+        guard state.settings.reminder else { return showToast(text) }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+            DispatchQueue.main.async {
+                if ok {
+                    self.applySettings()
+                } else {
+                    self.state.settings.reminder = false
+                    self.commit()
+                }
+                self.showToast(text)
+            }
+        }
     }
 
     func applySettings() {
@@ -167,13 +203,17 @@ final class Store: ObservableObject {
         let f = afterCard
         afterCard = nil
         var k = state.skills[id] ?? SkillProgress()
-        k.seen = true
-        state.skills[id] = k
-        commit()
+        if !k.seen {
+            k.seen = true
+            state.skills[id] = k
+            commit()
+        }
         if let f { f() } else { screen = nil }
     }
 
     func closeCard() {
+        // Zu spät getippt: Die Lektion läuft schon
+        guard case .card = screen else { return }
         afterCard = nil
         screen = nil
     }
@@ -182,12 +222,15 @@ final class Store: ObservableObject {
 
     /// Lektion abbrechen. Die Lektion bleibt im Speicher, damit das Vollbild sauber ausblendet.
     func quitLesson() {
+        // Läuft die Blitzrunde ab, während noch gefragt wird, bleibt das Ergebnis stehen
+        guard screen == .lesson else { return }
         screen = nil
     }
 
     func finishLesson() {
         guard screen == .lesson, let l = lesson else { return }
-        let r = l.finish(into: &state)
+        let now = Date()
+        let r = l.finish(into: &state, now: now, today: Day.str(now))
         save()
         var f: [FlowItem] = [.result(r)]
         if r.streakStarted { f.append(.streak) }
@@ -219,19 +262,21 @@ final class Store: ObservableObject {
             withAnimation(Motion.smooth) { self?.toast = nil }
         }
         toastTask = t
-        // Eine Warnung bleibt etwas länger stehen
-        DispatchQueue.main.asyncAfter(deadline: .now() + (warning ? 4 : 2.4), execute: t)
+        // Eine Warnung oder ein ganzer Satz bleibt etwas länger stehen
+        DispatchQueue.main.asyncAfter(deadline: .now() + (warning || text.count > 40 ? 4 : 2.4), execute: t)
     }
 
     // MARK: Einstellungen & Sicherung
 
     func setGoal(_ g: Int) {
+        guard g != state.settings.goal else { return }
         state.settings.goal = g
         commit()
     }
 
     /// Einstieg abschließen und direkt mit der ersten Lektion (oder dem Einstufungstest) loslegen.
     func finishOnboarding(goal: Int, jumpTo target: Int?) {
+        guard screen == .onboarding else { return }
         state.settings.goal = goal
         state.onboarded = true
         commit()
