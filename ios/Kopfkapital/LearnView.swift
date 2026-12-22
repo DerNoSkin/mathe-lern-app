@@ -627,7 +627,7 @@ private struct Finale: View {
 /// Rahmen eines Blatts: nur so hoch wie sein Inhalt (wie bei Apple), auf kleinen iPhones scrollbar
 private struct FittedSheet<Content: View>: View {
     /// Gemessene Höhe des Inhalts; der Startwert passt schon fast, damit sich beim Öffnen nichts sichtbar anpasst
-    @State private var height: CGFloat = 290
+    @State var height: CGFloat = 290
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -637,12 +637,12 @@ private struct FittedSheet<Content: View>: View {
                 .padding(.top, 8)
                 .background(GeometryReader { g in
                     Color.clear
-                        .onAppear { height = g.size.height }
-                        .onChange(of: g.size.height) { h in height = h }
+                        .onAppear { height = g.size.height.rounded(.up) }
+                        .onChange(of: g.size.height) { h in height = h.rounded(.up) }
                 })
         }
         .softBounce()
-        .background(K.bg)
+        .background(K.sheet)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
     }
@@ -684,7 +684,8 @@ private struct Note: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.bg2))
+        // Eine Stufe kräftiger als K.bg2: hebt sich auch im Dunkelmodus vom Blatt ab
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.bg3))
     }
 }
 
@@ -717,7 +718,9 @@ struct NodeSheet: View {
         let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         let uc = K.unit(n.unit)
         let ue = K.unitEdge(n.unit)
-        FittedSheet {
+        // Nur ein Knopf (Lernkarte noch ungelesen, Tresor): Das Blatt ist niedriger
+        let short: Bool = n.skillId.map { st == .cur && s.skills[$0]?.seen != true } ?? (st != .done)
+        FittedSheet(height: short ? 225 : 290) {
             switch n {
             case let .skill(_, id):
                 let sk = Curriculum.skill(id)
