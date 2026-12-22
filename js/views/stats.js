@@ -155,7 +155,7 @@ function calendarCard(box, S, today) {
   };
   const sel = selection(show);
   box.innerHTML = `<div class="calhead"><b></b><span></span></div>
-    <div class="cal" role="img" aria-label="Lernkalender: in den letzten ${WEEKS} Wochen an ${plural(learned, 'Tag', 'Tagen')} gelernt, an ${plural(goalDays, 'Tag', 'Tagen')} davon das Tagesziel geschafft." style="grid-template-rows:12px repeat(7, auto)">
+    <div class="cal" role="img" aria-label="Lernkalender: in den letzten ${WEEKS} Wochen an ${plural(learned, 'Tag', 'Tagen')} gelernt, an ${plural(goalDays, 'Tag', 'Tagen')} davon das Tagesziel geschafft.">
       <b></b>${Array.from({ length: 7 }, (_, r) => `<span class="d">${r % 2 ? '' : WEEKDAYS[(r + 1) % 7]}</span>`).join('')}
       ${weeks.map((w, i) => `<b>${label(i)}</b>${w.map((d) => `<i data-d="${d.id}" data-l="${d.future ? 0 : d.level}" class="${d.future ? 'future' : ''}${d.id === today ? ' today' : ''}"></i>`).join('')}`).join('')}
     </div>
@@ -214,7 +214,9 @@ export function statsView(page) {
   let points = [];
   let sum = null;
   let charts = [];
-  const wide = () => page.clientWidth - 32 - 30;
+  let room = 330;
+  // Ist der Tab gerade verborgen (die Auswahl läuft ab), gilt die letzte Breite
+  const wide = () => (room = page.clientWidth ? page.clientWidth - 62 : room);
   const label = (p) => (range === 'week' && p.current ? 'Heute' : p.label);
 
   function time(sel) {

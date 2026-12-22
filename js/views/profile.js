@@ -34,7 +34,7 @@ export function profileView(page) {
   /** XP der letzten 7 Tage mit Tagesziel */
   function week() {
     const box = $('#c-week .chart', page);
-    if (!box) return;
+    if (!box || page.hidden) return;
     const S = store.S;
     const goal = S.settings.goal;
     const days = Array.from({ length: 7 }, (_, i) => addDays(store.today, i - 6));

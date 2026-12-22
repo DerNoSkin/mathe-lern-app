@@ -1,252 +1,437 @@
-// Ende-zu-Ende-Test im emulierten iPhone (Playwright + Chromium).
-// Aufruf: npm run e2e            – nur prüfen
-//         SHOTS=pfad npm run e2e  – zusätzlich Screenshots speichern
+// Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
-import { mkdir } from 'node:fs/promises';
 import { serve } from './serve.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
+const PORT = Number(process.env.E2E_PORT) || 8765;
+const HOME = `http://localhost:${PORT}/`;
+const BASE = '/mathe-lern-app';
+const PAGES = `http://localhost:${PORT + 1}${BASE}/`;
 
-const SHOTS = process.env.SHOTS || '';
-const PORT = Number(process.env.E2E_PORT) || 8765; // E2E_PORT: für parallele Testläufe
-const URL = `http://localhost:${PORT}/?test`;
-let fails = 0;
-
-function ok(cond, msg) {
-  if (cond) console.log('  ✓ ' + msg);
-  else {
-    fails++;
-    console.log('  ✗ ' + msg);
+class Run {
+  constructor(name, browser) {
+    Object.assign(this, { name, browser, lines: [], fails: 0, errors: [] });
+  }
+  ok(cond, msg) {
+    if (!cond) this.fails++;
+    this.lines.push(`  ${cond ? '✓' : '✗'} ${msg}`);
+  }
+  async open(url, { init, arg, context } = {}) {
+    const ctx = context || (await this.browser.newContext({ ...devices['iPhone 13'], locale: 'de-DE', timezoneId: 'Europe/Berlin', permissions: ['clipboard-read', 'clipboard-write'] }));
+    if (init) await ctx.addInitScript(init, arg);
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(6000);
+    page.on('pageerror', (e) => this.errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && !/Failed to load resource|ERR_INTERNET/.test(m.text()) && this.errors.push(m.text()));
+    await page.goto(url);
+    return page;
   }
 }
 
-async function shot(page, name) {
-  if (!SHOTS) return;
-  await page.waitForTimeout(450); // Einblend-Animationen abwarten
-  await page.screenshot({ path: `${SHOTS}/${name}.png`, scale: 'css' });
-}
+// ---------- Bausteine ----------
+const state = (page) => page.evaluate(() => JSON.parse(kk.St.toJSON(kk.store.S)));
+const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.page:not([hidden]), .scroll')].some((e) => e.scrollWidth > e.clientWidth + 1));
 
-const has = async (page, sel) => (await page.locator(sel).count()) > 0;
-
-/** Beantwortet die aktuelle Aufgabe – richtig oder absichtlich falsch. */
+/** Aktuelle Aufgabe wie ein Mensch beantworten */
 async function answer(page, right = true) {
-  const a = await page.evaluate(() => window.__kk.answer());
-  if (a.type === 'input') {
-    const text = right ? a.text : a.text + '7';
-    for (const ch of text) await page.click(`#layer [data-k="${ch}"]`);
-  } else if (a.type === 'choice') {
-    const n = await page.locator('#layer .opt').count();
-    await page.click(`#layer .opt[data-v="${right ? a.value : (a.value + 1) % n}"]`);
+  const q = await page.evaluate(() => {
+    const { type, answer, correct } = kk.store.lesson.question;
+    return { type, answer, correct };
+  });
+  if (q.type === 'input') {
+    const text = String(q.answer).replace('.', ',') + (right ? '' : '7');
+    for (const c of text) await page.tap(`.keys [data-k="${c}"]`);
   } else {
-    await page.click(`#layer .opt[data-v="${right ? a.value : !a.value}"]`);
+    const all = await page.locator('.q:not([inert]) .opt').evaluateAll((l) => l.map((b) => b.dataset.p));
+    await page.tap(`.q:not([inert]) .opt[data-p="${right ? q.correct : all.find((p) => p !== String(q.correct))}"]`);
   }
-  if (await has(page, '#layer [data-act="check"]:not([disabled])')) await page.click('#layer [data-act="check"]');
 }
-
-async function playLesson(page, { wrongAt = [], shotFirst = '' } = {}) {
+async function lesson(page, wrong = []) {
   let n = 0;
-  while (await has(page, '#layer .screen.lesson')) {
-    if (n === 0 && shotFirst) await shot(page, shotFirst + '-frage');
-    await answer(page, !wrongAt.includes(n));
-    await page.waitForSelector('#layer .fb');
-    if (n === 0 && shotFirst) await shot(page, shotFirst + '-feedback');
-    if (wrongAt[0] === n && shotFirst) await shot(page, shotFirst + '-falsch');
-    await page.click('#layer [data-act="next"]');
-    n++;
-    if (n > 40) throw new Error('Lektion endet nicht');
+  while (await page.locator('.lesson:not([inert])').count()) {
+    await answer(page, !wrong.includes(n));
+    await page.tap('.check');
+    await page.tap('.next');
+    if (++n > 40) throw new Error('Lektion endet nicht');
+    await page.waitForFunction(() => !kk.store.screen || kk.store.screen.name === 'results' || kk.store.lesson.phase === 'ask');
+    if ((await page.evaluate(() => kk.store.screen?.name)) !== 'lesson') break;
   }
   return n;
 }
-
-async function finishFlow(page, shotName = '') {
+async function results(page) {
   const titles = [];
-  let k = 0;
-  while (await has(page, '#layer [data-act="flow"]')) {
-    titles.push((await page.textContent('#layer h1')).trim());
-    if (shotName) await shot(page, `${shotName}-${++k}`);
-    await page.click('#layer [data-act="flow"]');
+  while (await page.evaluate(() => kk.store.screen?.name === 'results')) {
+    const now = page.locator('.result:not([inert])');
+    titles.push(await now.locator('h1').textContent());
+    const left = await page.evaluate(() => kk.store.flow.length);
+    while (await page.evaluate((k) => kk.store.screen?.name === 'results' && kk.store.flow.length === k, left)) {
+      await now.locator('.btn').tap({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(60);
+    }
+    if (titles.length > 9) throw new Error('Ergebnisse enden nicht');
   }
   return titles;
 }
+async function onboard(page, goal = 30) {
+  await page.waitForTimeout(400); // erst nach kurzer Zeit antippbar (Schutz vor Doppeltipps)
+  await page.tap('text=Los geht’s');
+  await page.tap(`[data-goal="${goal}"]`);
+  await page.waitForTimeout(400);
+  await page.tap('[data-go="level"]');
+  await page.waitForTimeout(400);
+  await page.tap('[data-start="0"]');
+}
+const tab = (page, id) => page.tap(`#t-${id}`);
 
-const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
-
-async function main() {
-  if (SHOTS) await mkdir(SHOTS, { recursive: true });
-  const server = await serve(PORT);
-  const browser = await chromium.launch();
-  const errors = [];
-  try {
-    const ctx = await browser.newContext({ ...devices['iPhone 13'], locale: 'de-DE' });
-    const page = await ctx.newPage();
-    page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-
-    console.log('Onboarding');
-    await page.goto(URL);
-    await page.waitForSelector('#layer .screen.onb');
-    await shot(page, '01-willkommen');
-    const btn = await page.locator('#layer .hfoot .btn').first().boundingBox();
-    ok(btn && btn.y + btn.height <= 844, 'Start-Knopf ohne Scrollen sichtbar');
-    await page.click('[data-act="onb"][data-step="goal"]');
-    await page.click('[data-act="onb-goal"][data-g="30"]');
-    await shot(page, '02-tagesziel');
-    await page.click('[data-act="onb"][data-step="level"]');
-    await shot(page, '03-einstieg');
-    await page.click('[data-act="onb-start"]');
-    await page.waitForSelector('#layer .screen.card');
-    await shot(page, '04-lernkarte');
-    await page.click('[data-act="card-go"]');
-    await page.waitForSelector('#layer .screen.lesson');
-
-    console.log('Erste Lektion (ein Fehler)');
-    const n1 = await playLesson(page, { wrongAt: [1], shotFirst: '05-lektion' });
-    ok(n1 === 9, `8 Aufgaben + 1 Wiederholung (waren ${n1})`);
-    const t1 = await finishFlow(page, '06-ergebnis');
-    ok(t1[0] === 'Lektion geschafft!', 'Ergebnisbildschirm');
-    ok(t1.includes('Serie gestartet!'), 'Serienbildschirm');
-    ok(t1.includes('Neuer Erfolg!'), 'Erfolg „Erste Schritte“');
-    let s = await page.evaluate(() => window.__kk.S);
-    ok(s.skills.add?.lv === 1 && s.onboarded && s.settings.goal === 30, 'Stufe 1, Ziel 30, Onboarding fertig');
-    ok(Object.values(s.days)[0]?.xp === 10, '10 XP (nicht fehlerfrei)');
-    await shot(page, '07-pfad');
-    ok(await noOverflow(page), 'Lernpfad ohne seitliches Scrollen');
-
-    console.log('Neu laden: Fortschritt bleibt');
-    await page.reload();
-    await page.waitForSelector('#view .node.cur');
-    ok(!(await has(page, '#layer .screen')), 'kein Onboarding nach Neuladen');
-    ok((await page.textContent('#top')).includes('10'), 'XP in der Kopfzeile');
-
-    console.log('Zweite Lektion (fehlerfrei)');
-    await page.click('#view .node.cur');
-    await page.waitForSelector('#sheet .sheet');
-    await shot(page, '08-knoten');
-    await page.click('#sheet [data-act="start"]');
-    await page.waitForSelector('#layer .screen.lesson');
-    ok((await playLesson(page)) === 8, '8 Aufgaben');
-    ok(await has(page, '#layer .badge'), 'Fehlerfrei-Abzeichen');
-    await finishFlow(page);
-    s = await page.evaluate(() => window.__kk.S);
-    ok(s.skills.add.lv === 2 && s.perfect === 1, 'Stufe 2, 1 fehlerfreie Lektion');
-
-    console.log('Training');
-    await page.click('#tabs [data-tab="train"]');
-    await shot(page, '09-training');
-    ok(await noOverflow(page), 'Training ohne seitliches Scrollen');
-    await page.click('[data-act="daily"]');
-    await page.waitForSelector('#layer .screen.lesson');
-    ok((await playLesson(page)) === 10, 'Tagestraining mit 10 Aufgaben');
-    const t3 = await finishFlow(page, '10-training');
-    ok(t3.includes('Tagesziel erreicht!'), 'Tagesziel-Bildschirm (40 von 30 XP)');
-
-    console.log('Blitzrunde');
-    await page.click('[data-act="blitz"]');
-    await page.waitForSelector('#layer .timer');
-    for (let k = 0; k < 4; k++) await answer(page, k !== 2);
-    await shot(page, '11-blitz');
-    await page.evaluate(() => (window.__kk.L.blitzEnd = Date.now() + 300));
-    await page.waitForSelector('#layer .screen.result', { timeout: 3000 });
-    ok((await page.textContent('#layer h1')).includes('Zeit um'), 'Blitzrunde endet');
-    await finishFlow(page);
-    s = await page.evaluate(() => window.__kk.S);
-    ok(s.blitzBest === 3, `Blitz-Rekord 3 (ist ${s.blitzBest})`);
-
-    console.log('Wissen');
-    await page.click('#tabs [data-tab="know"]');
-    await page.click('#ku-6 summary');
-    await shot(page, '12-wissen');
-    ok(await noOverflow(page), 'Wissen ohne seitliches Scrollen');
-    await page.click('#ku-6 [data-act="card"]');
-    await page.waitForSelector('#layer .screen.card');
-    await shot(page, '13-lernkarte-zinsen');
-    await page.click('#layer [data-act="card-close"]');
-
-    console.log('Profil');
-    await page.click('#tabs [data-tab="profile"]');
-    ok((await page.locator('.col').count()) === 7, 'Wochendiagramm mit 7 Tagen');
-    await shot(page, '14-profil');
-    ok(await noOverflow(page), 'Profil ohne seitliches Scrollen');
-    await page.click('[data-act="goal"][data-g="20"]');
-    await page.click('[data-act="sound"]');
-    s = await page.evaluate(() => window.__kk.S);
-    ok(s.settings.goal === 20 && s.settings.sound === false, 'Einstellungen gespeichert');
-    const code = await page.evaluate(async () => (await import('./js/state.js')).exportCode(window.__kk.S));
-    ok(code.startsWith('KK1:'), 'Sicherungscode erzeugt');
-
-    console.log('Einstufungstest bis Einheit 3');
-    await page.click('#tabs [data-tab="learn"]');
-    await page.click('#view .jump[data-u="2"]');
-    await page.click('#sheet [data-act="jump-go"]');
-    await page.waitForSelector('#layer .screen.lesson');
-    await playLesson(page, { wrongAt: [3] });
-    const t4 = await finishFlow(page);
-    ok(t4[0] === 'Test bestanden!', 'Test mit 1 Fehler bestanden');
-    s = await page.evaluate(() => window.__kk.S);
-    ok(s.reviews.u1 && s.reviews.u2 && s.skills.est?.lv === 3, 'Einheiten 1 und 2 freigeschaltet');
-    await shot(page, '15-pfad-einheit3');
-
-    console.log('Zurücksetzen und Wiederherstellen');
-    await page.click('#tabs [data-tab="profile"]');
-    await page.click('[data-act="reset"]');
-    await page.click('.dlg [data-r="1"]');
-    await page.waitForSelector('#layer .screen.onb');
-    s = await page.evaluate(() => window.__kk.S);
-    ok(!s.onboarded && !Object.keys(s.skills).length, 'Fortschritt gelöscht');
-    await page.click('[data-act="onb-restore"]');
-    await page.fill('.dlg textarea', code);
-    await page.click('.dlg [data-r="1"]');
-    await page.click('.dlg [data-r="1"]');
-    await page.waitForSelector('#view .node');
-    s = await page.evaluate(() => window.__kk.S);
-    ok(s.onboarded && s.skills.add?.lv === 2 && s.blitzBest === 3, 'Fortschritt aus Code wiederhergestellt');
-
-    console.log('Dunkles Design');
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await page.click('#tabs [data-tab="learn"]');
-    await shot(page, '16-dunkel-pfad');
-    await page.click('#view .node.cur');
-    await page.click('#sheet [data-act="start"]');
-    await page.waitForSelector('#layer .screen');
-    if (await has(page, '#layer .screen.card')) await page.click('[data-act="card-go"]');
-    await answer(page, false);
-    await page.waitForSelector('#layer .fb');
-    await shot(page, '17-dunkel-falsch');
-    await page.click('#layer [data-act="quit"]');
-    await page.click('.dlg [data-r="1"]');
-    await page.click('#tabs [data-tab="profile"]');
-    await shot(page, '18-dunkel-profil');
-    await ctx.close();
-
-    console.log('Kleines iPhone (SE)');
-    const ctx2 = await browser.newContext({ ...devices['iPhone SE'], locale: 'de-DE' });
-    const p2 = await ctx2.newPage();
-    p2.on('pageerror', (e) => errors.push(e.message));
-    await p2.goto(URL);
-    await p2.waitForSelector('#layer .screen.onb');
-    await shot(p2, '19-se-willkommen');
-    const b2 = await p2.locator('#layer .hfoot .btn').first().boundingBox();
-    ok(b2 && b2.y + b2.height <= 667, 'Start-Knopf auf dem SE sichtbar');
-    await p2.click('[data-act="onb"][data-step="goal"]');
-    await p2.click('[data-act="onb"][data-step="level"]');
-    await p2.click('[data-act="onb-start"]');
-    await p2.click('[data-act="card-go"]');
-    await p2.waitForSelector('#layer .screen.lesson');
-    const cb = await p2.locator('#layer [data-act="check"]').boundingBox();
-    ok(cb && cb.y + cb.height <= 667, 'Prüfen-Knopf auf dem SE ohne Scrollen sichtbar');
-    await shot(p2, '20-se-lektion');
-    await ctx2.close();
-  } finally {
-    await browser.close();
-    server.close();
-  }
-  ok(errors.length === 0, 'keine JavaScript-Fehler' + (errors.length ? ': ' + errors.join(' | ') : ''));
-  console.log(fails ? `\n${fails} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
-  process.exit(fails ? 1 : 0);
+/** Lernstand mitten im Lernpfad, mit 40 Lerntagen */
+async function seed(page) {
+  await page.evaluate(() => {
+    const { St, store } = kk;
+    const add = (n) => {
+      const d = new Date();
+      d.setDate(d.getDate() - n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const s = St.defaultState(add(39));
+    s.onboarded = true;
+    const ids = ['add', 'sub', 'mul', 'div', 'dbl'];
+    ids.forEach((id) => St.setSkillLevel(s, id, 3));
+    Object.values(s.skills).forEach((k) => (k.seen = true));
+    s.reviews.u1 = add(5);
+    for (let i = 39; i >= 0; i--) {
+      for (let k = 0; k < 12; k++) St.recordAnswer(s, ids[k % 5], (k + i) % 6 > 0, 9000 - (39 - i) * 100, add(i));
+      St.addDay(s, { xp: 25, n: 1, c: 10, t: 12, ms: 90000, rt: 12 * 7000, rn: 12, p: 1 }, add(i));
+      s.hours[19]++;
+    }
+    St.addMistake(s, 'mul', 3);
+    St.addMistake(s, 'sub', 2);
+    St.newAchievements(s, add(0));
+    s.updatedAt = Date.now();
+    St.saveLocal(s);
+  });
+  await page.reload();
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+// ---------- Abläufe ----------
+const runs = {
+  async start(t) {
+    const page = await t.open(HOME + '?test');
+    await onboard(page);
+    t.ok(await page.locator('text=Neue Fertigkeit').count(), 'nach dem Einstieg kommt die erste Lernkarte');
+    await page.waitForTimeout(500);
+    await page.tap('text=Los geht’s >> visible=true');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await page.waitForTimeout(400);
+    // Beenden abbrechen
+    await page.tap('[aria-label="Lektion beenden"]');
+    await page.tap('dialog [data-v="0"]');
+    await page.waitForTimeout(300);
+    const n = await lesson(page, [1]);
+    t.ok(n === 9, `Lektion mit einem Fehler: 8 Aufgaben und eine Wiederholung (${n})`);
+    const titles = await results(page);
+    t.ok(titles[0] === 'Lektion geschafft!' && titles.includes('Serie gestartet!') && titles.includes('Neuer Erfolg!'), 'Ergebnis, Serie und Erfolg: ' + titles.join(' · '));
+    await page.waitForTimeout(900);
+    const s = await state(page);
+    t.ok(s.skills.add.lv === 1 && s.settings.goal === 30 && Object.values(s.days)[0].xp === 10 && Object.keys(s.mistakes).length === 1, 'Stufe, Ziel, XP und Fehler gespeichert');
+    t.ok((await page.textContent('#goal')).includes('10/30 XP') && (await page.textContent('#streak')).trim() === '1', 'Kopfzeile zeigt 10/30 XP und Serie 1');
+    t.ok((await page.textContent('.node.cur .bubble')) === 'Weiter', 'Lernpfad steht auf „Weiter“');
+    await page.reload();
+    t.ok(JSON.stringify(await state(page)) === JSON.stringify(s) && !(await page.evaluate(() => kk.store.screen)), 'nach dem Neuladen ist alles noch da');
+    // Zweite Lektion über den Pfad, Doppeltipp auf „Prüfen“ nach einem Fehler
+    await page.tap('.node.cur button');
+    await page.waitForTimeout(500);
+    await page.tap('text=Lektion 2 starten');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await page.waitForTimeout(400);
+    await answer(page, false);
+    await page.evaluate(() => {
+      document.querySelector('.check').click();
+      document.querySelector('.next')?.click();
+    });
+    t.ok(await page.locator('.panel.no').count(), 'Doppeltipp überspringt den Lösungsweg nicht');
+    await page.waitForTimeout(400);
+    await page.tap('.next');
+    await page.waitForTimeout(500);
+    await page.tap('[aria-label="Lektion beenden"]');
+    await page.tap('dialog [data-v="1"]');
+    await page.waitForFunction(() => !kk.store.screen);
+    t.ok((await state(page)).skills.add.lv === 1, 'abgebrochene Lektion zählt nicht');
+  },
+
+  async tabs(t) {
+    const page = await t.open(HOME + '?test&still&blitz=2500');
+    await seed(page);
+    for (const [id, text] of [['learn', 'Rechentricks'], ['train', 'Fehler wiederholen'], ['know', 'Zinsrechnung'], ['stats', 'Lernkalender'], ['profile', 'Erfolge']]) {
+      await tab(page, id);
+      t.ok((await page.textContent(`#p-${id}`)).includes(text) && !(await wide(page)), `${id}: Inhalt da, nichts ragt hinaus`);
+    }
+    await tab(page, 'stats');
+    for (const r of ['month', 'all', 'week']) {
+      await page.tap(`[data-range="${r}"]`);
+      t.ok((await page.locator('#p-stats .chart svg').count()) === 3 && !/NaN|undefined|null/.test(await page.innerHTML('#p-stats')), `Statistik „${r}“: drei Diagramme, keine kaputten Werte`);
+    }
+    const before = await page.textContent('#c-time .chead span');
+    await page.locator('#c-time .chart').tap({ position: { x: 30, y: 60 } });
+    t.ok((await page.textContent('#c-time .chead span')) !== before, 'Antippen eines Balkens zeigt den Tag');
+    await page.locator('.cal').scrollIntoViewIfNeeded();
+    await page.locator('.cal .today').click({ force: true });
+    t.ok((await page.textContent('.calhead span')) === '25 XP', 'Antippen im Kalender zeigt die XP');
+    await tab(page, 'train');
+    await page.tap('text=Fehler wiederholen');
+    await lesson(page);
+    t.ok((await results(page))[0] === 'Alle Fehler erledigt!', 'Fehler wiederholen räumt die Fehler ab');
+    await tab(page, 'train');
+    await page.tap('text=Blitzrunde');
+    await answer(page);
+    await page.tap('.check');
+    await page.waitForFunction(() => kk.store.screen?.name === 'results');
+    t.ok((await state(page)).blitzBest === 1, 'Blitzrunde endet von selbst und zählt den Punkt');
+    await results(page);
+    await tab(page, 'know');
+    await page.tap('.ku[data-u="6"] .foldhead');
+    await page.tap('.ku[data-u="6"] .fold button >> nth=0');
+    t.ok((await page.textContent('.lcard')).includes('Kapital · Zinssatz'), 'Lernkarte öffnet sich aus „Wissen“');
+    await page.tap('.cardhead [data-a=close]');
+    await tab(page, 'profile');
+    await page.tap('[data-goal="50"]');
+    await page.tap('[data-set="sound"]');
+    const s = (await state(page)).settings;
+    t.ok(s.goal === 50 && s.sound === false && (await page.textContent('#goal')).includes('/50 XP'), 'Tagesziel und Ton umgestellt');
+    for (const [q, name] of [['next', 'lesson'], ['daily', 'lesson'], ['mistakes', null]]) {
+      await page.goto(HOME + '?test&still&start=' + q);
+      const got = await page.evaluate(() => [kk.store.screen?.name ?? null, location.search]);
+      t.ok((got[0] === name || got[0] === 'card') && !got[1].includes('start'), `Kurzbefehl ${q}`);
+    }
+    await page.goto(HOME + '?test&still');
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const id of ['learn', 'train', 'know', 'stats', 'profile']) {
+      await tab(page, id);
+      t.ok(!(await wide(page)), `${id}: passt auch auf 320 Pixel`);
+    }
+  },
+
+  async offline(t) {
+    // Wie auf GitHub Pages: im Unterordner, mit Service Worker (ohne ?test)
+    let version = 1;
+    const server = await serve(PORT + 1, {
+      base: BASE,
+      patch: (path, body) => {
+        if (version === 1) return null;
+        if (path.endsWith('sw.js')) return String(body).replace(/const STAMP = '.*'/, "const STAMP = 'neu'");
+        return path.endsWith('version.js') ? String(body).replace(/'[\d.]+'/, "'9.9'") : null;
+      },
+    });
+    try {
+      const page = await t.open(PAGES);
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await page.waitForFunction(() => navigator.serviceWorker.controller);
+      const m = await page.evaluate(async () => {
+        const r = await fetch(document.querySelector('link[rel=manifest]').href);
+        const j = await r.json();
+        const icons = await Promise.all(j.icons.map((i) => fetch(new URL(i.src, r.url)).then((x) => x.ok)));
+        return { start: new URL(j.start_url, r.url).href, icons: icons.every(Boolean) };
+      });
+      t.ok(m.start === PAGES && m.icons, 'Manifest zeigt auf den Unterordner, Symbole sind da');
+      await page.context().setOffline(true);
+      server.closeAllConnections();
+      await page.reload();
+      t.ok(await page.locator('text=Los geht’s').count(), 'startet ohne Internet');
+      await onboard(page);
+      t.ok(await page.locator('text=Neue Fertigkeit').count(), 'lernt ohne Internet');
+      await page.goto(PAGES + '?start=daily');
+      t.ok(await page.locator('#tabs').count(), 'Kurzbefehl startet auch ohne Internet');
+      await page.context().setOffline(false);
+      // Neue Version: wird als Ganzes geladen und gilt ab dem nächsten Start
+      version = 2;
+      await page.goto(PAGES);
+      for (let i = 0; i < 50 && (await page.evaluate(async () => (await caches.keys()).join())) !== 'kopfkapital-neu'; i++) await page.waitForTimeout(100);
+      await page.reload();
+      await tab(page, 'profile');
+      const ver = await page.textContent('.ver');
+      t.ok(ver === 'Kopfkapital 9.9', `neue Version gilt nach dem nächsten Start (${ver})`);
+      t.ok(await page.evaluate(() => JSON.parse(localStorage['kopfkapital.v1']).onboarded), 'der Lernstand bleibt dabei erhalten');
+    } finally {
+      server.close();
+    }
+  },
+
+  async abgleich(t) {
+    // Nachgebautes GitHub für zwei Geräte
+    const TOKEN = 'ghp_' + 'A1b2'.repeat(9);
+    const gists = [];
+    const github = async (route) => {
+      const r = route.request();
+      const cors = { 'access-control-allow-origin': '*' };
+      const send = (status, body) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+      if (r.headers().authorization !== 'Bearer ' + TOKEN) return send(401, {});
+      const id = new URL(r.url()).pathname.split('/')[2];
+      if (r.method() === 'GET') return id ? send(gists[id - 1] ? 200 : 404, gists[id - 1] || {}) : send(200, gists);
+      const body = r.postDataJSON();
+      if (r.method() === 'POST') gists.push({ id: String(gists.length + 1), created_at: '2026-12-22', files: {} });
+      const g = r.method() === 'POST' ? gists.at(-1) : gists[id - 1];
+      g.files = body.files;
+      send(200, g);
+    };
+    const open = async () => {
+      const page = await t.open('about:blank');
+      await page.context().route('https://api.github.com/**', github);
+      await page.goto(HOME + '?test&still');
+      return page;
+    };
+    const connect = async (page, token) => {
+      await page.fill('dialog textarea', token);
+      await page.tap('dialog [data-a=connect]');
+    };
+    const [a, b] = await Promise.all([open(), open()]);
+    await seed(a);
+    await tab(a, 'profile');
+    await a.tap('[data-a=sync-setup]');
+    await connect(a, 'KK1:quatsch');
+    t.ok((await a.textContent('dialog .err')).includes('nicht wie ein Schlüssel'), 'falscher Text wird erkannt');
+    await connect(a, 'ghp_' + 'x'.repeat(36));
+    await a.waitForFunction(() => document.querySelector('dialog .err').textContent.includes('nimmt den Schlüssel nicht'));
+    await connect(a, TOKEN);
+    await a.waitForFunction(() => kk.sync.status === 'ok');
+    t.ok((await a.textContent('#sync')).includes('Abgeglichen heute') && gists.length === 1, 'erstes Gerät verbunden, Datei angelegt');
+    // Zweites Gerät: gleich beim Einstieg verbinden
+    await b.tap('text=Ich habe schon einen Lernstand');
+    await b.tap('text=Mit der iPhone-App abgleichen');
+    await connect(b, TOKEN);
+    await b.waitForFunction(() => kk.sync.status === 'ok' && !kk.store.screen);
+    const same = async () => JSON.stringify(await state(a)) === JSON.stringify(await state(b));
+    t.ok((await same()) && gists.length === 1, 'zweites Gerät hat denselben Stand, der Einstieg entfällt');
+    // Beide lernen gleichzeitig: Beides zählt
+    const xp = (s) => Object.values(s.days).reduce((n, d) => n + d.xp, 0);
+    const was = xp(await state(a));
+    for (const p of [a, b]) {
+      await tab(p, 'train');
+      await p.tap('text=Tagestraining');
+      await lesson(p);
+      await results(p);
+    }
+    const gain = xp(await state(a)) - was + xp(await state(b)) - was;
+    await a.evaluate(() => kk.sync.run());
+    await b.evaluate(() => kk.sync.run());
+    await a.evaluate(() => kk.sync.run());
+    t.ok((await same()) && xp(await state(a)) === was + gain, `gleichzeitig gelernt: ${gain} XP zusammengezählt`);
+    t.ok(!JSON.stringify(gists).includes('ghp_') && !(await a.evaluate(() => kk.St.exportCode(kk.store.S))).includes('ghp_'), 'der Schlüssel steht weder in der Datei noch im Sicherungscode');
+    // Zurücksetzen gilt für beide, danach trennen
+    await tab(a, 'profile');
+    await a.tap('[data-a=reset]');
+    t.ok((await a.textContent('dialog.alert')).includes('auch in der iPhone-App'), 'Zurücksetzen warnt vor dem anderen Gerät');
+    await a.tap('dialog [data-v="1"]');
+    await a.waitForFunction(() => kk.store.screen?.name === 'onboarding');
+    await a.evaluate(() => kk.sync.run());
+    await b.evaluate(() => kk.sync.run());
+    t.ok(xp(await state(b)) === 0, 'zurückgesetzt auf beiden Geräten');
+    await a.evaluate(() => kk.sync.disconnect());
+    t.ok(!(await a.evaluate(() => localStorage['kopfkapital.abgleich'])), 'nach dem Trennen ist der Schlüssel gelöscht');
+  },
+
+  async sicherung(t) {
+    const a = await t.open(HOME + '?test&still');
+    await seed(a);
+    await tab(a, 'profile');
+    await a.tap('[data-a=copy]');
+    const code = await a.evaluate(() => navigator.clipboard.readText());
+    t.ok(code.startsWith('KK1:'), 'Sicherungscode kopiert');
+    const b = await t.open(HOME + '?test&still');
+    await b.tap('text=Ich habe schon einen Lernstand');
+    await b.tap('text=Sicherungscode einfügen');
+    await b.fill('dialog textarea', 'KK1:kaputt');
+    await b.tap('dialog [data-a=use]');
+    await b.waitForSelector('dialog.alert');
+    t.ok((await b.textContent('dialog.alert')).includes('nicht geklappt'), 'kaputter Code wird erklärt');
+    await b.tap('dialog.alert button');
+    await b.waitForTimeout(100);
+    if (!(await b.locator('dialog.sheet').count())) {
+      await b.tap('text=Ich habe schon einen Lernstand');
+      await b.tap('text=Sicherungscode einfügen');
+    }
+    await b.fill('dialog textarea', code);
+    await b.tap('dialog [data-a=use]');
+    await b.waitForFunction(() => !kk.store.screen);
+    const [x, y] = [await state(a), await state(b)];
+    t.ok(JSON.stringify(x.skills) === JSON.stringify(y.skills) && JSON.stringify(x.days) === JSON.stringify(y.days), 'der ganze Fortschritt ist übernommen');
+    // Zwei offene Fenster derselben App
+    const c = await t.open(HOME + '?test&still', { context: b.context() });
+    await tab(c, 'profile');
+    await c.tap('[data-goal="10"]');
+    await b.waitForFunction(() => kk.store.S.settings.goal === 10);
+    t.ok(true, 'zweites Fenster derselben App zieht mit');
+  },
+
+  async konto(t) {
+    // Als Claude-Artefakt: Speicher im Konto (window.claude nachgebaut)
+    const claude = (cfg) => {
+      const calls = (window.__calls = []);
+      let body = cfg.remote || null;
+      window.claude = {
+        use: async (name) => {
+          if (name === 'user') return { id: async () => 'u-123', can: async () => cfg.can };
+          if (name !== 'db') return null;
+          return {
+            doc: (path) => ({
+              onSnapshot(next) {
+                calls.push(['sub', path]);
+                setTimeout(() => next({ exists: !!body, data: () => body || undefined, metadata: { fromCache: false } }), 40);
+                return () => {};
+              },
+              async set(data) {
+                calls.push(['set', path, data]);
+                if (cfg.deny) throw { code: 'invalid_argument' };
+                body = data;
+              },
+            }),
+          };
+        },
+      };
+    };
+    const sets = (page) => page.evaluate(() => window.__calls.filter((c) => c[0] === 'set'));
+    const a = await t.open(HOME + '?test&still', { init: claude, arg: { can: true } });
+    await a.waitForTimeout(200);
+    t.ok(!(await sets(a)).length, 'unberührter Startzustand wird nicht gespeichert');
+    await onboard(a);
+    await a.tap('text=Los geht’s >> visible=true');
+    await lesson(a);
+    await results(a);
+    await a.waitForFunction(() => JSON.parse(window.__calls.filter((c) => c[0] === 'set').pop()?.[2].json || '{}').skills?.add?.lv === 1);
+    const last = (await sets(a)).at(-1);
+    t.ok(last[1] === 'data/users/u-123/progress' && (await sets(a)).length <= 6, 'Stand liegt im eigenen Dokument, wenige Schreibvorgänge');
+    await tab(a, 'profile');
+    t.ok(!(await a.locator('#sync').count()), 'Abgleich über GitHub wird dort nicht angeboten');
+    const b = await t.open(HOME + '?test&still', { init: claude, arg: { can: true, remote: last[2] } });
+    await b.waitForFunction(() => !kk.store.screen && kk.store.S.skills.add?.lv === 1);
+    t.ok(!(await sets(b)).length, 'zweites Gerät übernimmt den Stand, ohne ihn zurückzuschreiben');
+    const c = await t.open(HOME + '?test&still', { init: claude, arg: { can: false } });
+    await onboard(c);
+    await c.waitForTimeout(200);
+    t.ok(!(await c.evaluate(() => window.__calls.length)), 'nur Leserecht: kein Zugriff versucht');
+  },
+};
+
+const want = process.argv.slice(2);
+const names = Object.keys(runs).filter((n) => !want.length || want.includes(n));
+const server = await serve(PORT);
+const browser = await chromium.launch();
+let fails = 0;
+await Promise.all(
+  names.map(async (name) => {
+    const t = new Run(name, browser);
+    const t0 = Date.now();
+    try {
+      await runs[name](t);
+    } catch (e) {
+      t.ok(false, 'Abbruch: ' + String(e.stack || e).split('\n').filter((l) => !/node_modules|\[2m\s+-\s+(waiting|attempt|retry)/.test(l)).slice(0, 6).join('\n      '));
+    }
+    t.ok(!t.errors.length, 'keine JavaScript-Fehler' + (t.errors.length ? ': ' + t.errors.join(' | ') : ''));
+    fails += t.fails;
+    console.log([`${name} (${((Date.now() - t0) / 1000).toFixed(0)} s)`, ...t.lines].join('\n'));
+  }),
+);
+await browser.close();
+server.close();
+console.log(fails ? `\n${fails} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
+process.exit(fails ? 1 : 0);

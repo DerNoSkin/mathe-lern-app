@@ -1,7 +1,7 @@
 // Service Worker: Die App startet immer aus dem Speicher und läuft auch ohne Internet.
 // Eine neue Version wird als Ganzes geladen und gilt ab dem nächsten Start – nie alte und neue Dateien gemischt.
 // STAMP und FILES schreibt tools/sw.mjs; nach jeder Änderung an der App laufen lassen (tests/pwa.test.mjs prüft es).
-const STAMP = '3775d9d06a';
+const STAMP = '19f8ed567a';
 const FILES = [
   './',
   'css/app.css',

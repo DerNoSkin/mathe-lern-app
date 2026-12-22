@@ -19,15 +19,18 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-export function serve(port = PORT) {
+/** base: wie bei GitHub Pages in einem Unterordner ausliefern · patch(pfad, inhalt): Inhalt für Tests ändern */
+export function serve(port = PORT, { base = '', patch = null } = {}) {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
-      let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '');
+      if (!url.pathname.startsWith(base)) throw new Error('outside');
+      let path = normalize(decodeURIComponent(url.pathname.slice(base.length)) || '/').replace(/^(\.\.[/\\])+/, '');
       let file = join(ROOT, path);
       if (!file.startsWith(ROOT)) throw new Error('outside');
       if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
-      const body = await readFile(file);
+      let body = await readFile(file);
+      if (patch) body = patch(path, body) ?? body;
       res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       res.end(body);
     } catch {

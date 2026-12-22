@@ -249,7 +249,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:' && window.top 
     .then((reg) =>
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') reg.update().catch(() => {});
-        else if (fresh && !store.screen && !sync.running) location.reload();
+        else if (fresh && !store.screen && !sync.running && !$('dialog[open]')) location.reload();
       }),
     )
     .catch(() => {});
