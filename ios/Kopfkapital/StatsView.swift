@@ -701,7 +701,8 @@ private struct StatsTrendChart: View, Equatable {
         // „Gesamt“ zeigt Wochen und ab einem halben Jahr Monate (Beschriftung ohne Punkt: „Dez“)
         let monthly: Bool = points.last.map { !$0.label.contains(".") } ?? false
         let span: String = range != .all ? "an mindestens zwei Tagen" : (monthly ? "in mindestens zwei Monaten" : "in mindestens zwei Wochen")
-        return "Noch zu wenig Daten. Lerne \(span), dann siehst du hier deinen Verlauf."
+        // Wie in `makeDots`: Eine kurze Fehler-Runde allein ergibt noch keinen Punkt
+        return "Noch zu wenig Daten. Löse \(span) je 5 Aufgaben, dann siehst du hier deinen Verlauf."
     }
 
     private func chart(_ dots: [Dot], _ picked: Dot?) -> some View {
@@ -1342,7 +1343,8 @@ private struct StatsDayParts: View {
                         .frame(width: 96, alignment: .leading)
                         Meter(value: top > 0 ? Double(p.lessons) / Double(top) : 0, color: p.id == fav?.id ? K.pri : K.pri.opacity(0.45), height: 8,
                               animation: Motion.grow)
-                        Text("\(p.lessons)").font(rounded(14, .heavy).monospacedDigit()).foregroundColor(K.ink).frame(width: 34, alignment: .trailing)
+                        Text("\(p.lessons)").font(rounded(14, .heavy).monospacedDigit()).foregroundColor(K.ink)
+                            .lineLimit(1).minimumScaleFactor(0.6).frame(width: 34, alignment: .trailing)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(p.title), \(p.hours): \(plural(p.lessons, "Lektion", "Lektionen"))")
