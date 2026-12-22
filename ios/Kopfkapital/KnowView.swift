@@ -41,7 +41,8 @@ struct KnowView: View {
                     ForEach(Curriculum.units.indices, id: \.self) { i in
                         KnowUnitCards(i: i, done: !unfinished.contains(i), isOpen: open.contains(i),
                                       onToggle: { toggle(i) },
-                                      onCard: { id in store.showCard(id) })
+                                      // Zweiter Tipp, während die Karte schon aufgeht: nichts tun
+                                      onCard: { id in if store.screen == nil { store.showCard(id) } })
                             .equatable()
                             .id("ku-\(i)")
                     }
