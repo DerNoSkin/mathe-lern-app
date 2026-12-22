@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, klein, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -212,6 +212,38 @@ const runs = {
     }
   },
 
+  async klein(t) {
+    for (const [width, height] of [[320, 568], [375, 553], [390, 664], [750, 342], [667, 325]]) {
+      const page = await t.open(HOME + '?test&still');
+      await page.setViewportSize({ width, height });
+      const [taler, title, button] = await page.evaluate(() => ['.hero .taler', '.hello h1', '.hello + div'].map((q) => document.querySelector(q).getBoundingClientRect().toJSON()));
+      t.ok((taler.bottom <= title.top + 2 || taler.right <= title.left) && button.bottom <= height, `${width} × ${height}: Startseite ohne Überlappung, Knopf sichtbar`);
+      const bad = await page.evaluate(async () => {
+        const [{ store }, { makeQuestion }, { Lesson }, { SKILLS }, { lessonView }, { setSeed }] = await Promise.all(['store', 'engine', 'lesson', 'curriculum/index', 'views/lesson', 'util'].map((f) => import(`/js/${f}.js`)));
+        setSeed(11);
+        const cover = document.querySelector('#cover');
+        cover.innerHTML = '';
+        const out = [];
+        for (const id of Object.keys(SKILLS)) for (const lv of [1, 2, 3]) {
+          const q = makeQuestion(id, lv);
+          store.lesson = new Lesson('skill', [q], { skill: id, lv });
+          const v = lessonView();
+          cover.append(v.el);
+          v.start();
+          const box = (s) => v.el.querySelector(s).getBoundingClientRect();
+          const dock = box('.dock');
+          const el = v.el.querySelector('.q');
+          const hidden = q.type === 'input' ? box('.answer').bottom > (dock.left > 50 ? innerHeight : dock.top) + 1 || box('.answer').top < box('.stage').top : el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY !== 'auto';
+          if (hidden || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv} ${q.prompt}`);
+          v.stop();
+          v.el.remove();
+        }
+        return out;
+      });
+      t.ok(!bad.length, `${width} × ${height}: bei jeder Aufgabe ist das Antwortfeld zu sehen${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
+    }
+  },
+
   async offline(t) {
     // Wie auf GitHub Pages: im Unterordner, mit Service Worker (ohne ?test)
     let version = 1;
@@ -325,7 +357,7 @@ const runs = {
     await a.waitForFunction(() => kk.store.screen?.name === 'onboarding');
     await a.evaluate(() => kk.sync.run());
     await b.evaluate(() => kk.sync.run());
-    t.ok(xp(await state(b)) === 0, 'zurückgesetzt auf beiden Geräten');
+    t.ok(xp(await state(b)) === 0 && (await b.evaluate(() => kk.store.screen?.name)) === 'onboarding', 'zurückgesetzt auf beiden Geräten, auch dort beginnt der Einstieg');
     await a.evaluate(() => kk.sync.disconnect());
     t.ok(!(await a.evaluate(() => localStorage['kopfkapital.abgleich'])), 'nach dem Trennen ist der Schlüssel gelöscht');
   },

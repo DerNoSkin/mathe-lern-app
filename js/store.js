@@ -34,7 +34,7 @@ export const sync = new Sync({
   apply: (s) => {
     store.S = s;
     keep();
-    leaveOnboarding();
+    settleOnboarding();
   },
   onChange: () => emit('sync'),
 });
@@ -66,7 +66,7 @@ export function applySettings() {
 export function absorb(remote) {
   store.S = St.merge(store.S, remote);
   keep();
-  leaveOnboarding();
+  settleOnboarding();
 }
 
 /** Ein anderes Fenster hat gespeichert */
@@ -77,12 +77,13 @@ export function reload() {
   applySettings();
   store.rev++;
   emit('state');
-  leaveOnboarding();
+  settleOnboarding();
 }
 
-/** Beim ersten Abgleich kommt ein fertiger Lernstand: Der Einstieg ist dann überflüssig */
-function leaveOnboarding() {
-  if (store.S.onboarded && store.screen?.name === 'onboarding') show(null);
+/** Beim ersten Abgleich kommt ein fertiger Lernstand: Der Einstieg ist dann überflüssig. Woanders zurückgesetzt: Er beginnt neu. */
+function settleOnboarding() {
+  if (store.S.onboarded) at('onboarding') && show(null);
+  else if (!store.screen) startOnboarding();
 }
 
 /** Mitternacht vorbei? Dann gelten Tagesziel und Serie neu. */
@@ -96,6 +97,8 @@ export function refreshDay() {
 
 // ---------- Bildschirme ----------
 function show(screen) {
+  // Während der Lektion auf dem anderen Gerät zurückgesetzt: danach beginnt der Einstieg
+  if (!screen && !store.S.onboarded) screen = { name: 'onboarding' };
   store.screen = screen;
   if (screen) shutSheets();
   emit('screen');
@@ -234,7 +237,7 @@ export function restore(code) {
   store.S = St.merge(store.S, imp);
   store.S.onboarded = true;
   commit();
-  leaveOnboarding();
+  settleOnboarding();
 }
 
 export function resetAll() {

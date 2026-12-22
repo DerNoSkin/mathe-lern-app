@@ -198,7 +198,7 @@ if (query.has('start')) {
   // Kurzbefehl am App-Symbol: einmal ausführen, nicht bei jedem Neuladen
   quickStart(query.get('start'));
   query.delete('start');
-  history.replaceState(null, '', location.pathname + (query.size ? '?' + query : ''));
+  history.replaceState(null, '', location.pathname + (String(query) && '?' + query));
 }
 
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlockAudio, { once: true, capture: true });

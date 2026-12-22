@@ -74,17 +74,29 @@ export function lessonView() {
         });
       }
     }
-    fitPrompt();
     typed(null);
     dock();
+    fit();
     if (!first) $('h1', current).focus({ preventScroll: true });
   }
 
+  /**
+   * Kleiner Bildschirm: Die Aufgabe rückt in zwei Stufen zusammen, bis sie samt Antwort über die Tasten passt.
+   * Reicht das nicht, lässt sie sich schieben; das Antwortfeld bleibt dabei sichtbar (sticky).
+   */
+  function fit() {
+    for (const n of [0, 1, 2]) {
+      current.dataset.fit = n;
+      fitPrompt([42, 34, 28][n]);
+      if (current.scrollHeight <= current.clientHeight) return;
+    }
+  }
+
   /** Große Aufgabe: höchstens drei Zeilen, sonst kleiner */
-  function fitPrompt() {
+  function fitPrompt(max) {
     const p = $('.big', current);
     if (!p) return;
-    for (const s of [42, 38, 34, 30, 26, 22]) {
+    for (const s of [42, 38, 34, 30, 28, 26, 22].filter((x) => x <= max)) {
       p.style.fontSize = s + 'px';
       if (p.scrollWidth <= p.clientWidth && p.clientHeight - 6 <= s * 1.2 * 3 + 2) break;
     }
@@ -99,7 +111,7 @@ export function lessonView() {
       ? [...text].map((c, i, a) => `<span${i === a.length - 1 && k && k !== 'del' ? ' class="new"' : ''}>${esc(c)}</span>`).join('') + '<i class="caret"></i>'
       : '<i class="caret"></i><span class="none">?</span>';
     const ans = $('.answer', current);
-    for (const s of [36, 32, 28, 24, 20]) {
+    for (const s of [36, 32, 28, 24, 20, 17, 15]) {
       ans.style.fontSize = s + 'px';
       if (ans.scrollWidth <= ans.clientWidth) break;
     }
@@ -324,6 +336,9 @@ export function lessonView() {
   document.addEventListener('keydown', onKey);
   const onShow = () => document.visibilityState === 'visible' && l.blitzEnd && !over && tick();
   document.addEventListener('visibilitychange', onShow);
+  // Handy gedreht oder Safari blendet seine Leisten ein
+  const onResize = () => !over && l.phase === 'ask' && fit();
+  addEventListener('resize', onResize);
 
   return {
     el,
@@ -341,6 +356,7 @@ export function lessonView() {
       quitting.abort();
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('visibilitychange', onShow);
+      removeEventListener('resize', onResize);
     },
   };
 }

@@ -78,7 +78,7 @@ export function onboardingView() {
     turned = performance.now();
     head.hidden = to === 'hello';
     if (STEP[to]) setMeter($('.meter', head), STEP[to]);
-    const page = h(`<div class="ostep">${pages[to]()}</div>`);
+    const page = h(`<div class="ostep" data-step="${to}">${pages[to]()}</div>`);
     stage.append(page);
     if (!old) return;
     old.setAttribute('inert', '');
