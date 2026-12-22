@@ -47,6 +47,7 @@ private struct ProfileData {
 
 struct ProfileView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var sync: SyncService
     @State private var memo = TabMemo<ProfileData>()
     /// Karten sind eingeblendet (nur beim ersten Erscheinen des Tabs)
     @State private var appeared = false
@@ -74,6 +75,9 @@ struct ProfileView: View {
 
                 SectionTitle(text: "Einstellungen")
                 settings
+
+                SectionTitle(text: "Abgleich mit der Web-App")
+                SyncSection()
 
                 SectionTitle(text: "Sicherung")
                 if let d { backup(d.code) }
@@ -126,7 +130,7 @@ struct ProfileView: View {
             }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht. Das lässt sich nicht rückgängig machen.")
+            Text("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht\(sync.connected ? ", und der Stand in der Web-App" : ""). Das lässt sich nicht rückgängig machen.")
         }
         .alert("Mitteilungen sind aus", isPresented: $notifDenied) {
             Button("Einstellungen öffnen") {

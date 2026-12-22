@@ -67,6 +67,10 @@ final class Store: ObservableObject {
     private let vault = Vault()
     /// Vor dem ersten Entsperren gestartet: Der Fortschritt ist noch nicht geladen, also auch nichts schreiben
     private var waiting = false
+    /// Nach jedem Speichern eines geänderten Stands (hier hängt sich der Abgleich mit der Web-App ein)
+    var onSave: (() -> Void)?
+    /// Fortschritt ist geladen und wird gespeichert
+    var loaded: Bool { persist && !waiting }
 
     init() {
         let dir = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
@@ -111,6 +115,7 @@ final class Store: ObservableObject {
         }
         applySettings()
         if !state.onboarded { screen = .onboarding }
+        onSave?()
     }
 
     // MARK: Speichern
@@ -125,8 +130,23 @@ final class Store: ObservableObject {
         if state != saved {
             if write() { saved = state }
             applySettings()
+            onSave?()
         }
         vault.keep(state)
+    }
+
+    /// Stand vom Abgleich mit der Web-App übernehmen (schon zusammengeführt)
+    func absorb(_ s: AppState) {
+        guard loaded else { return }
+        // Nicht gleich den nächsten Abgleich auslösen
+        let hook = onSave
+        onSave = nil
+        defer { onSave = hook }
+        let moved = s.currentNode != state.currentNode
+        state = s
+        save()
+        if s.onboarded, screen == .onboarding { screen = nil }
+        if moved { scrollToCurrent = UUID() }
     }
 
     /// false: nicht gelungen – dann versucht es das nächste Speichern noch einmal

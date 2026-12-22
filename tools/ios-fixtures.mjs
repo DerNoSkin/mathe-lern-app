@@ -9,6 +9,7 @@ import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson } from
 import * as St from '../js/state.js';
 import * as L from '../js/lesson.js';
 import * as Sta from '../js/stats.js';
+import { plan as plan2 } from '../js/sync.js';
 
 const OUT = process.argv[2] || new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/parity.json', import.meta.url);
 const RAW = Number(process.env.RAW || 8);
@@ -182,7 +183,26 @@ if (FULL || process.env.STATE) {
     }
     syncs.push({ base: St.compact(base), a: St.compact(a), b: St.compact(b), merged: St.compact(St.merge(a, b)), ab: St.compact(St.mergeSync(a, b, base)), ba: St.compact(St.mergeSync(b, a, base)) });
   }
+  // Eine Runde Abgleich: gleicher Ausgangspunkt, gleiche Datei, gleiches Ergebnis
+  const plans = [];
+  const one = (local, file, rec) => {
+    const p = plan2(local, file, rec, 'neu');
+    plans.push({ local: St.compact(local), file, rec, state: St.compact(p.state), out: p.file, next: p.rec });
+    return p;
+  };
+  for (const { a, b, base } of syncs.map((x) => ({ a: St.normalize(x.a), b: x.b, base: x.base }))) {
+    a.settings.reminder = true;
+    const file = (acks) => ({ app: 'kopfkapital', v: 1, acks, state: b });
+    const rec = { device: 'web', ack: 'w1', base, push: null };
+    one(a, null, { device: 'web', ack: null, base: null, push: null });
+    one(a, file({ web: 'w1', phone: 'p1' }), rec);
+    one(a, file({ web: 'w0' }), rec);
+    one(a, file({ web: 'w2' }), { ...rec, push: { id: 'w2', state: base } });
+    const p = one(a, file({ web: 'w1' }), rec);
+    // Gleich danach noch einmal: nichts mehr zu tun
+    one(p.state, p.file, p.rec);
+  }
   const file = new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/progress.json', import.meta.url);
-  writeFileSync(file, JSON.stringify({ runs, syncs }));
-  console.log(`${runs.length} Lernstände, ${syncs.length} Abgleiche → ${file.pathname}`);
+  writeFileSync(file, JSON.stringify({ runs, syncs, plans }));
+  console.log(`${runs.length} Lernstände, ${syncs.length + plans.length} Abgleiche → ${file.pathname}`);
 }

@@ -1,5 +1,5 @@
 // Abgleich zwischen Web-App und iPhone-App über ein privates Dokument („geheimer Gist“) im GitHub-Konto des Nutzers.
-// Beide Apps lesen und schreiben dieselbe Datei; dieselben Regeln stehen in ios/KopfkapitalCore/SyncPlan.swift.
+// Beide Apps lesen und schreiben dieselbe Datei; dieselben Regeln stehen in ios/KopfkapitalCore (Sync.swift).
 //
 // Inhalt der Datei: { app, v, acks: { Gerät: Nummer }, state }
 // Jedes Gerät merkt sich den Stand nach seinem letzten Abgleich (base). Steht in acks noch die eigene letzte Nummer,
@@ -15,6 +15,9 @@ const KEY = 'kopfkapital.abgleich';
 /** Sieht der Text wie ein GitHub-Schlüssel aus? */
 export const isToken = (t) => /^(ghp_|github_pat_|gho_)[A-Za-z0-9_]{20,}$/.test(String(t || '').trim());
 
+/** Gemeinsam sind Fortschritt und Tagesziel. Töne, Vibration und Erinnerung stellt jedes Gerät für sich ein. */
+const own = (state, local) => ({ ...state, settings: { ...local.settings, goal: state.settings.goal } });
+
 /** Ein Abgleich: fremde Datei + eigener Stand → neuer Stand, neue Datei (null: nichts zu schreiben) */
 export function plan(local, file, rec, nextId) {
   const remote = file ? normalize(file.state) : null;
@@ -22,9 +25,8 @@ export function plan(local, file, rec, nextId) {
   let { ack, base } = rec;
   if (rec.push && seen === rec.push.id) ({ id: ack, state: base } = rec.push);
   const common = remote && ack && seen === ack && base ? normalize(base) : null;
-  const state = remote ? mergeSync(local, remote, common) : local;
-  const json = toJSON(state);
-  if (remote && seen === ack && ack && json === toJSON(remote)) return { state, file: null, rec: { ...rec, ack, base: compact(state), push: null } };
+  const state = remote ? own(mergeSync(local, remote, common), local) : local;
+  if (remote && ack && seen === ack && toJSON(state) === toJSON(own(remote, local))) return { state, file: null, rec: { ...rec, ack, base: compact(state), push: null } };
   const out = { app: 'kopfkapital', v: 1, acks: { ...file?.acks, [rec.device]: nextId }, state: compact(state) };
   return { state, file: out, rec: { ...rec, ack, base, push: { id: nextId, state: compact(state) } } };
 }
@@ -108,7 +110,7 @@ export class Sync {
     }
     if (res.status === 404) return null;
     if (res.status === 401) throw new SyncError('auth');
-    if (res.status === 429 || res.headers.get('x-ratelimit-remaining') === '0') throw new SyncError('busy');
+    if (res.status === 429 || res.headers.get('x-ratelimit-remaining') === '0' || res.headers.get('retry-after')) throw new SyncError('busy');
     throw new SyncError(res.status === 403 ? 'scope' : 'error');
   }
 
@@ -147,8 +149,9 @@ export class Sync {
     // Ab hier bis apply ohne Warten: Der Stand kann sich nicht dazwischen ändern
     const local = this.get();
     const p = plan(local, file, this.rec, randomId());
-    if (toJSON(p.state) !== toJSON(local)) this.apply(p.state);
+    // Erst merken, dann übernehmen: Bricht es dazwischen ab, wird beim nächsten Mal neu gerechnet statt doppelt gezählt
     this.#save(p.rec);
+    if (toJSON(p.state) !== toJSON(local)) this.apply(p.state);
     if (p.file) {
       const files = { [FILE]: { content: JSON.stringify(p.file) } };
       const g = file
@@ -164,6 +167,7 @@ export class Sync {
   /** Jetzt abgleichen. Läuft schon einer, folgt danach noch einer. Fehler stehen in status. */
   run() {
     clearTimeout(this.timer);
+    this.timer = 0;
     if (!this.connected) return Promise.resolve();
     if (this.running) {
       this.again = true;
@@ -195,8 +199,14 @@ export class Sync {
     this.timer = setTimeout(() => this.run(), ms);
   }
 
+  /** Die App geht in den Hintergrund: nicht mehr warten */
+  flush() {
+    if (this.timer) this.run();
+  }
+
   /** Schlüssel eintragen und gleich abgleichen. Fehler: SyncError (ohne Verbindung bleibt der Schlüssel eingetragen) */
   async connect(token) {
+    await this.running;
     const old = this.rec;
     this.#save({ token: token.trim(), device: old?.device || randomId(), gist: null, ack: null, base: null, push: null, at: 0 });
     await this.run();

@@ -9,8 +9,13 @@ private struct Progress: Decodable {
     struct Step: Decodable { let kind: String; let seed: Int; let day: String; let hour: Int; let miss: Int }
     struct Run: Decodable { let start: String; let steps: [Step]; let results: [String]; let today: String; let state: AppState; let report: [String] }
     struct Sync: Decodable { let base: AppState; let a: AppState; let b: AppState; let merged: AppState; let ab: AppState; let ba: AppState }
+    struct Plan: Decodable {
+        struct Rec: Decodable, Equatable { let device: String; let ack: String?; let base: AppState?; let push: SyncRecord.Push? }
+        let local: AppState; let file: SyncFile?; let rec: Rec; let state: AppState; let out: SyncFile?; let next: Rec
+    }
     let runs: [Run]
     let syncs: [Sync]
+    let plans: [Plan]
 
     static func load() throws -> Progress {
         let url = Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures")!
@@ -128,5 +133,17 @@ final class WebParityTests: XCTestCase {
         XCTAssertEqual(AppState.mergeSync(local: m, remote: m, base: m), m)
         // Danach holt sich das zweite Gerät das Ergebnis: dort kam seit seinem letzten Abgleich nichts dazu, was fehlt
         XCTAssertEqual(AppState.mergeSync(local: x.b, remote: m, base: x.b), m)
+    }
+
+    /// Eine Runde Abgleich: gleicher Stand, gleiche Datei, gleicher Merkzettel wie in der Web-App
+    func testSamePlan() throws {
+        for (k, x) in try Progress.load().plans.enumerated() {
+            var rec = SyncRecord(device: x.rec.device)
+            (rec.ack, rec.base, rec.push) = (x.rec.ack, x.rec.base, x.rec.push)
+            let p = SyncPlan.plan(local: x.local, file: x.file, rec: rec, id: "neu")
+            XCTAssertEqual(p.state, x.state, "Runde \(k)")
+            XCTAssertEqual(p.file, x.out, "Runde \(k)")
+            XCTAssertEqual(Progress.Plan.Rec(device: p.rec.device, ack: p.rec.ack, base: p.rec.base, push: p.rec.push), x.next, "Runde \(k)")
+        }
     }
 }

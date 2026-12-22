@@ -206,6 +206,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     sleepAudio();
     pushCloud();
+    sync.flush();
     return;
   }
   refreshDay();

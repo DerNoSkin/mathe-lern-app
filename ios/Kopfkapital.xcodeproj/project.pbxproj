@@ -27,6 +27,7 @@
 		D79528D575FF2480DEFE33DA /* Graphics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1059CFF64827FF74AEC53A04 /* Graphics.swift */; };
 		EA06C9B114DC89FA8C99D90C /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD61C13ED815F0F8CEEFAF06 /* ProfileView.swift */; };
 		EA4EC3E85C4F501679AB80C2 /* QuickStart.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D81E70A268B600B7CBD55A /* QuickStart.swift */; };
+		F2068AAE80543218081F61DE /* SyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6339ED4BD85AC29E6A5A01 /* SyncView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +55,7 @@
 		6ACF69A887CE943AE239ACD8 /* ResultViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultViews.swift; sourceTree = "<group>"; };
 		6BF783257DA171D9477E6129 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		810907737A29961061055D9D /* CardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardView.swift; sourceTree = "<group>"; };
+		9D6339ED4BD85AC29E6A5A01 /* SyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncView.swift; sourceTree = "<group>"; };
 		AC106B2C1211AC5523B620B5 /* KnowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowView.swift; sourceTree = "<group>"; };
 		B270C1796EF7B06E21C4C1E6 /* Vault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vault.swift; sourceTree = "<group>"; };
 		C6D81E70A268B600B7CBD55A /* QuickStart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickStart.swift; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 				D51CB1BDA1AECF76A5D94883 /* Services.swift */,
 				594BE9F7C0F34188679BD89D /* StatsView.swift */,
 				123B006BCA2453F4E9733CF3 /* Store.swift */,
+				9D6339ED4BD85AC29E6A5A01 /* SyncView.swift */,
 				57F0932BA3DC3862A0A2A729 /* Theme.swift */,
 				5EEA648AA81185A9CA83033F /* TrainView.swift */,
 				B270C1796EF7B06E21C4C1E6 /* Vault.swift */,
@@ -260,6 +263,7 @@
 				78E0752B6FE93CDD98F96274 /* Services.swift in Sources */,
 				2D2B2A303DAB85AA7303F5BC /* StatsView.swift in Sources */,
 				B419AC849BB347997F000396 /* Store.swift in Sources */,
+				F2068AAE80543218081F61DE /* SyncView.swift in Sources */,
 				71CF9BD9281F742846215E19 /* Theme.swift in Sources */,
 				A1071414E9CD670BC9D69477 /* TrainView.swift in Sources */,
 				B19FFAD1EA9FFDCDF3956D8B /* Vault.swift in Sources */,

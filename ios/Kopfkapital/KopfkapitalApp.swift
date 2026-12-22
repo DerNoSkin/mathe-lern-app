@@ -6,6 +6,7 @@ import UIKit
 struct KopfkapitalApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store = Store()
+    @StateObject private var sync = SyncService()
     @Environment(\.scenePhase) private var phase
     /// Tag der letzten Aktivierung – nur an einem neuen Tag muss alles neu gezeichnet werden
     @State private var day = Day.str()
@@ -16,6 +17,8 @@ struct KopfkapitalApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .environmentObject(sync)
+                .onAppear { sync.attach(store) }
                 .onChange(of: phase) { p in
                     if p == .active {
                         let d = Day.str()
@@ -27,8 +30,10 @@ struct KopfkapitalApp: App {
                         store.applySettings()
                         warnBeforeExpiry()
                         QuickStart.run(on: store, active: true)
+                        sync.opened()
                     } else if p == .background {
                         store.saveForBackground()
+                        sync.flush()
                         QuickStart.cancel()
                         QuickStart.updateMenu(store.state)
                     }

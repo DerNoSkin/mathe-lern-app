@@ -207,6 +207,41 @@ test('Einstellungen: die Änderung zählt, egal wer zuletzt gelernt hat', async 
   assert.equal(web.state.settings.goal, 50);
 });
 
+test('Töne, Vibration und Erinnerung stellt jedes Gerät für sich ein', async () => {
+  const g = github();
+  const phone = device(g);
+  phone.state.settings = { ...phone.state.settings, reminder: true, reminderHour: 7, haptics: false };
+  phone.learn(10);
+  await phone.sync.connect(TOKEN);
+  const web = device(g);
+  web.state.settings.sound = false;
+  web.learn(5, '2026-12-20');
+  await web.sync.connect(TOKEN);
+  for (const d of [phone, web, phone]) await d.sync.run();
+  assert.deepEqual([phone.state.settings.reminder, phone.state.settings.reminderHour, phone.state.settings.haptics, phone.state.settings.sound], [true, 7, false, true]);
+  assert.deepEqual([web.state.settings.reminder, web.state.settings.haptics, web.state.settings.sound], [false, true, false]);
+  assert.equal(St.totalXP(web.state), 15);
+  // Unterschiedliche Einstellungen allein lösen kein Schreiben aus
+  g.log.length = 0;
+  for (const d of [phone, web, phone]) await d.sync.run();
+  assert.ok(g.log.every((x) => x.startsWith('GET')), g.log.join());
+});
+
+test('In den Hintergrund: ausstehender Abgleich läuft sofort', async () => {
+  const g = github();
+  const web = device(g);
+  await web.sync.connect(TOKEN);
+  g.log.length = 0;
+  web.sync.flush();
+  assert.equal(g.log.length, 0);
+  web.learn(10);
+  web.sync.soon(60000);
+  web.sync.flush();
+  await web.sync.running;
+  assert.equal(web.sync.status, 'ok');
+  assert.ok(g.log.some((x) => x.startsWith('PATCH')));
+});
+
 test('Fehlerhafte Schlüssel werden abgelehnt und nicht behalten', async () => {
   const g = github();
   const web = device(g);
