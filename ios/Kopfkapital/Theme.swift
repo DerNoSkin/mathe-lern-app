@@ -26,16 +26,20 @@ extension Color {
 }
 
 enum K {
-    static let bg = Color.dyn("#ffffff", "#0c0f1f")
-    static let bg2 = Color.dyn("#f2f4fc", "#161a31")
-    static let bg3 = Color.dyn("#e5e9f6", "#21263f")
-    static let line = Color.dyn("#dfe4f1", "#272d4a")
+    // Dunkelmodus wie bei Apple: echtes Schwarz als Grund (OLED-Punkte sind dann aus), darüber Stufe für Stufe heller –
+    // Blatt, Karte, Fläche auf der Karte. `LaunchBackground` in den Assets muss zu `bg` passen, sonst blitzt der Start.
+    static let bg = Color.dyn("#ffffff", "#000000")
+    /// Grund von Blättern, die über dem Bildschirm liegen
+    static let sheet = Color.dyn("#ffffff", "#11131d")
+    static let bg2 = Color.dyn("#f2f4fc", "#171926")
+    static let bg3 = Color.dyn("#e5e9f6", "#2a2d40")
+    static let line = Color.dyn("#dfe4f1", "#31354b")
     static let ink = Color.dyn("#0e1330", "#eef0fb")
     static let ink2 = Color.dyn("#4b5274", "#aeb4cf")
-    static let ink3 = Color.dyn("#7f86a3", "#7c82a2")
+    static let ink3 = Color.dyn("#7f86a3", "#868cab")
     static let pri = Color.dyn("#1240e0", "#5577ff")
     static let pri2 = Color.dyn("#0b2ca8", "#2c4bd1")
-    static let priSoft = Color.dyn("#e8eeff", "#1b2452")
+    static let priSoft = Color.dyn("#e8eeff", "#151c42")
     static let gold = Color(hex: "#f5b400")
     static let gold2 = Color(hex: "#c08700")
     static let goldInk = Color.dyn("#6e4a00", "#f5c842")
@@ -52,10 +56,12 @@ enum K {
     static let bad2 = Color.dyn("#b8333a", "#c7434a")
     static let badInk = Color.dyn("#a32c33", "#ff9a9d")
     static let badSoft = Color.dyn("#fdeceb", "#3a1618")
-    static let lock = Color.dyn("#dde2ef", "#262c48")
-    static let lock2 = Color.dyn("#c3c9db", "#1a1f37")
-    static let lockInk = Color.dyn("#8b92ad", "#6c7395")
+    static let lock = Color.dyn("#dde2ef", "#2c2f43")
+    static let lock2 = Color.dyn("#c3c9db", "#1d1f2e")
+    static let lockInk = Color.dyn("#8b92ad", "#7f86a5")
     static let flame = Color(hex: "#ff7a1a")
+    /// Hinweis unten: immer dunkel mit weißer Schrift, im Dunkelmodus hell genug, um sich vom Schwarz abzuheben
+    static let toast = Color.dyn("#0e1330", "#34384f")
 
     /// Einheitsfarben einmal umgerechnet (sie werden in vielen Ansichten bei jedem Neuaufbau abgefragt)
     private static let unitFaces: [Color] = Curriculum.units.map { Color(hex: $0.color) }
@@ -230,8 +236,7 @@ struct IdleBreath<Content: View>: View {
 /// (bei „Bewegung reduzieren“ ohne Nachschwingen).
 private enum ThemeMotion {
     static func press(_ down: Bool, _ reduceMotion: Bool) -> Animation {
-        if down { return Motion.press }
-        return reduceMotion ? .easeOut(duration: 0.12) : Motion.release
+        down ? Motion.press : Motion.pick(Motion.release, reduceMotion)
     }
 }
 
@@ -307,7 +312,7 @@ private struct ThemeGhostBody: View {
             .background(shape.fill(pressed ? K.bg3 : K.bg2))
             .overlay(shape.stroke(K.line, lineWidth: 2))
             .contentShape(Rectangle())
-            .scaleEffect(pressed ? 0.97 : 1)
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
             .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
     }
 }
@@ -326,7 +331,7 @@ private struct ThemePressBody: View {
     var body: some View {
         let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect(pressed ? 0.97 : 1)
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
             .opacity(pressed ? 0.85 : 1)
             .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
     }
@@ -351,7 +356,7 @@ struct XPTag: View {
 
 /// Fortschrittsbalken wie bei Duolingo: weiche Feder beim Füllen, heller Glanzstreifen oben und ein kurzes
 /// Aufleuchten, wenn er wächst. Werte außerhalb 0…1 werden begrenzt.
-/// `animation` bestimmt die Bewegung bei Wertänderungen (z. B. `.linear(duration: 0.2)` für einen ablaufenden
+/// `animation` bestimmt die Bewegung bei Wertänderungen (z. B. `Motion.keyframes(0.2)` für einen ablaufenden
 /// Zeitbalken); `nil` schaltet sie ab. Bei „Bewegung reduzieren“ und mit `Transaction.disablesAnimations`
 /// springt der Balken direkt auf den neuen Wert.
 struct Meter: View {
@@ -367,7 +372,7 @@ struct Meter: View {
     @State private var glowRun = 0
 
     init(value: Double, color: Color = K.pri, height: CGFloat = 10,
-         animation: Animation? = Motion.smooth) {
+         animation: Animation? = Motion.grow) {
         self.value = value
         self.color = color
         self.height = height
@@ -409,10 +414,10 @@ struct Meter: View {
     private func flash() {
         let run = glowRun + 1
         glowRun = run
-        withAnimation(.easeOut(duration: 0.12)) { glow = true }
+        withAnimation(Motion.fade) { glow = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             guard glowRun == run else { return }
-            withAnimation(.easeOut(duration: 0.45)) { glow = false }
+            withAnimation(Motion.smooth) { glow = false }
         }
     }
 }
