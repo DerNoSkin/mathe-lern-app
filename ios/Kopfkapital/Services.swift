@@ -347,18 +347,12 @@ enum Reminder {
     private static var plan: [ReminderPlan.Entry] = []
     /// `plan` steht so beim System. Nach dem Start ist das unbekannt, deshalb wird dann einmal eingetragen.
     private static var entered = false
-    /// Je Start höchstens einmal nach der Erlaubnis sehen
-    private static var checked = false
 
     static func reschedule(_ s: AppState, now: Date = Date()) {
         let new = ReminderPlan.entries(s, now: now, expires: Installation.expires)
         guard !entered || new != plan else { return }
         plan = new
         enter()
-        if !new.isEmpty && !checked {
-            checked = true
-            askIfNeverAsked()
-        }
     }
 
     private static func enter() {
@@ -383,15 +377,16 @@ enum Reminder {
         }
     }
 
-    /// Mit einem Sicherungscode von einem anderen iPhone kommt die Erinnerung eingeschaltet an, hier wurde aber noch nie
-    /// nach der Erlaubnis gefragt – ohne Nachfrage käme sie nie.
-    private static func askIfNeverAsked() {
+    /// Fragt nach der Erlaubnis, falls das hier noch nie geschehen ist. `done(false)`: abgelehnt.
+    static func askIfNeverAsked(_ done: @escaping (Bool) -> Void) {
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { settings in
-            guard settings.authorizationStatus == .notDetermined else { return }
+            guard settings.authorizationStatus == .notDetermined else { return DispatchQueue.main.async { done(true) } }
             center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
-                guard ok else { return }
-                DispatchQueue.main.async { enter() }
+                DispatchQueue.main.async {
+                    if ok { enter() }
+                    done(ok)
+                }
             }
         }
     }
