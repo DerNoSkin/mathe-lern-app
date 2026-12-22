@@ -44,6 +44,8 @@ struct ResultFlowView: View {
 private struct ResultFrame<Content: View>: View {
     var button = "Weiter"
     var gold = false
+    /// So lange nach dem Erscheinen wirkt der Knopf noch nicht (siehe `next`)
+    var pause: TimeInterval = 0.3
     let onNext: () -> Void
     @ViewBuilder var content: Content
     @State private var tapped = false
@@ -72,9 +74,10 @@ private struct ResultFrame<Content: View>: View {
     }
 
     /// Der Knopf liegt auf jedem Bildschirm an derselben Stelle: Der zweite Tipp eines Doppeltipps würde den nächsten
-    /// überspringen, während er noch hereinkommt.
+    /// überspringen, während er noch hereinkommt. Im Vorführmodus wirkt er sofort: Klicktests tippen einmal, das aber
+    /// manchmal schneller als ein Mensch.
     private func next() {
-        guard !tapped, ProcessInfo.processInfo.systemUptime - since > 0.3 else { return }
+        guard !tapped, Demo.still || ProcessInfo.processInfo.systemUptime - since > pause else { return }
         tapped = true
         onNext()
     }
@@ -96,7 +99,9 @@ struct ResultScreen: View {
         let phase: CGFloat = go ? 1 : 0
         let talerScale: CGFloat = on ? 1 : 0.6
         let badgeScale: CGFloat = on ? 1 : 0.6
-        ResultFrame(onNext: { store.nextFlow() }) {
+        // Die Blitzrunde endet mitten im Tippen, und „Weiter“ liegt genau dort, wo eben noch „OK“ war: etwas länger warten,
+        // sonst ist das Ergebnis weg, bevor man es gesehen hat
+        ResultFrame(pause: r.kind == .blitz ? 1 : 0.3, onNext: { store.nextFlow() }) {
             // Auftritt: Taler wächst herein und macht einen Freudensprung, darunter folgen Text und Kacheln
             Taler(mood: t.mood, size: 150)
                 .modifier(ResultHop(amount: hop, animatableData: phase))
@@ -381,6 +386,12 @@ private enum ResultConfettiPainter {
 
 // MARK: Lernserie
 
+private extension AppState {
+    /// Tag der gerade beendeten Lektion (`finish` setzt `updatedAt`). Nicht „heute“: Geht es erst nach Mitternacht weiter,
+    /// stünde sonst „0 XP“ beim Tagesziel, und in der Woche fehlte der Haken.
+    var lessonDay: String { Day.str(Date(timeIntervalSince1970: Double(updatedAt) / 1000)) }
+}
+
 struct StreakScreen: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -388,8 +399,8 @@ struct StreakScreen: View {
 
     var body: some View {
         let s = store.state
-        let st = s.streak()
-        let t = Day.str()
+        let t = s.lessonDay
+        let st = s.streak(t)
         let wd = (Day.weekday(t) + 6) % 7 // Montag = 0
         let days = (0 ..< 7).map { Day.add(t, $0 - wd) }
         let on = lit || reduceMotion
@@ -485,7 +496,7 @@ struct GoalScreen: View {
 
     var body: some View {
         let g = store.state.settings.goal
-        let x = store.state.todayXP()
+        let x = store.state.todayXP(store.state.lessonDay)
         let fill: CGFloat = go || reduceMotion ? 1 : 0
         // Kurzer Jubel, sobald der Ring voll ist: Funken und ein Freudensprung
         let cheer: CGFloat = go && !reduceMotion ? 1 : 0

@@ -10,7 +10,12 @@ struct LessonView: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
+        // Gleitet die Lektion hinaus (Ergebnis kommt, Vollbild schließt), ist sie sofort nicht mehr antippbar und für VoiceOver
+        // (und Tests) weg. Sonst gäbe es kurz zwei Knöpfe „Weiter“, und das X fragte über dem Ergebnis „Lektion beenden?“.
+        let here = store.screen == .lesson
         LessonStage(model: store.lessonModel)
+            .allowsHitTesting(here)
+            .accessibilityHidden(!here)
     }
 }
 
@@ -1047,9 +1052,10 @@ private struct FeedbackPanel: View {
     }
 
     /// „Verstanden“ liegt genau dort, wo eben noch „Prüfen“ war: Der zweite Tipp eines Doppeltipps würde die Lösung
-    /// überspringen, bevor man sie gesehen hat. „Weiter“ nach einer richtigen Antwort geht sofort.
+    /// überspringen, bevor man sie gesehen hat. „Weiter“ nach einer richtigen Antwort geht sofort, im Vorführmodus auch
+    /// „Verstanden“: Klicktests tippen einmal, das aber manchmal schneller als ein Mensch.
     private func proceed(_ ok: Bool) {
-        guard ok || ProcessInfo.processInfo.systemUptime - since > 0.3 else { return }
+        guard ok || Demo.still || ProcessInfo.processInfo.systemUptime - since > 0.3 else { return }
         onNext()
     }
 
