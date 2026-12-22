@@ -145,7 +145,8 @@ final class FlowTests: XCTestCase {
 
         playLesson(firstWrong: true)
         wait(app.staticTexts["„Addieren“: Stufe 1 von 3 geschafft."], "Untertitel des Ergebnisses")
-        tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
+        // firstMatch: Solange die Lektion noch hinausgleitet, gibt es zwei Knöpfe „Weiter“
+        tap(app.buttons["Weiter"].firstMatch, "Weiter (Ergebnis)")
         wait(app.staticTexts["Serie gestartet!"], "Serien-Bildschirm")
         tap(app.buttons["Weiter"], "Weiter (Serie)")
         wait(app.staticTexts["Neuer Erfolg!"], "Erfolg „Erste Schritte“")
@@ -220,7 +221,7 @@ final class FlowTests: XCTestCase {
         let card = button(containing: "Fehler wiederholen")
         tap(card, "Kachel „Fehler wiederholen“")
         playLesson(firstWrong: false, result: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Zeit'")).firstMatch)
-        tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
+        tap(app.buttons["Weiter"].firstMatch, "Weiter (Ergebnis)")
         wait(button(containing: "Tagestraining"), "zurück im Training")
         XCTAssertFalse(card.waitForExistence(timeout: 1), "Kachel ist noch da, obwohl alle Fehler erledigt sind")
     }

@@ -92,8 +92,8 @@ final class Store: ObservableObject {
                 return
             }
             state = start.state
-            // Datei da, aber nicht zu gebrauchen (beschädigt oder aus einer neueren Version): nicht beim nächsten
-            // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
+            // Datei da, aber nicht zu gebrauchen (beschädigt, aus einer neueren Version oder leer neben einer guten Kopie):
+            // nicht beim nächsten Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
             if start.source != .file, (try? url.checkResourceIsReachable()) == true {
                 let aside = url.deletingLastPathComponent()
                     .appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
