@@ -23,9 +23,10 @@ private struct LessonStage: View {
     @State private var flash: Flash?
     /// Einmaliger Zeitgeber für das Ende der Blitzrunde (statt eines Dauer-Takts für die ganze Lektion)
     @State private var clock = LessonClock()
-    @State private var keyHaptic = LessonKeyHaptic()
     /// Der Ziffernblock blendet nach der Rückmeldung gerade wieder ein (siehe `settle`)
     @State private var settling = false
+    /// VoiceOver: Aufgabe, zu der der Fokus nach dem Fragewechsel springt
+    @AccessibilityFocusState private var spoken: UUID?
 
     struct Flash: Equatable {
         let id = UUID()
@@ -47,19 +48,12 @@ private struct LessonStage: View {
         let fb = l.phase == .feedback
         VStack(spacing: 0) {
             header(l)
-            ScrollView {
-                // ZStack: Beim Fragewechsel liegen alte und neue Aufgabe übereinander statt untereinander
-                ZStack(alignment: .top) {
-                    QuestionBody(l: l, onChoose: { choose($0) })
-                        .padding(.horizontal, 20)
-                        .padding(.top, 10)
-                        .padding(.bottom, 16)
-                        .id(l.current.id)
-                        .transition(questionTransition)
-                }
-                .frame(maxWidth: .infinity)
+            // ZStack: Beim Fragewechsel liegen alte und neue Aufgabe übereinander statt untereinander
+            ZStack(alignment: .top) {
+                QuestionPage(l: l, focus: $spoken, onChoose: { choose($0) })
+                    .id(l.current.id)
+                    .transition(questionTransition)
             }
-            .softBounce()
             // Ziffernblock und Knopf bleiben im Layout (nur ausgeblendet), damit beim Wechsel nichts springt;
             // die Rückmeldung schiebt sich darüber.
             ZStack(alignment: .bottom) {
@@ -89,6 +83,10 @@ private struct LessonStage: View {
             Haptics.prepare()
         }
         .onChange(of: l.start) { _ in armClock(model.session) }
+        // Zurück aus dem Hintergrund: Ist die Blitzrunde inzwischen abgelaufen, sofort das Ergebnis zeigen
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            armClock(model.session)
+        }
         .onDisappear { clock.stop() }
     }
 
@@ -108,8 +106,7 @@ private struct LessonStage: View {
                 LessonTimeBar(start: l.start, end: end)
                 BlitzScore(score: l.score)
             } else {
-                Meter(value: l.progress, color: K.ok, height: 16)
-                    .animation(progressAnimation, value: l.progress)
+                Meter(value: l.progress, color: K.ok, height: 16, animation: Motion.grow)
                     .accessibilityElement()
                     .accessibilityLabel("Fortschritt")
                     .accessibilityValue("\(Int((l.progress * 100).rounded())) Prozent")
@@ -122,7 +119,7 @@ private struct LessonStage: View {
         .padding(.leading, 6)
         .padding(.trailing, 16)
         .padding(.vertical, 4)
-        .animation(comboAnimation, value: l.combo >= 3)
+        .animation(comboAnimation(l.combo >= 3), value: l.combo >= 3)
     }
 
     // MARK: Ziffernblock und Prüfen-Knopf
@@ -132,12 +129,9 @@ private struct LessonStage: View {
         let blitz = l.kind == .blitz
         let input = l.question.type == .input
         VStack(spacing: 8) {
-            if input { Keypad(onKey: { key($0) }) }
+            if input { Keypad(onKey: { key($0) }).equatable() }
             if input || !blitz {
-                Button(blitz ? "OK" : "Prüfen", action: { submit() })
-                    .buttonStyle(ChunkyButtonStyle(color: K.ok, edge: K.ok2))
-                    .disabled(!l.canSubmit)
-                    .accessibilityHint(l.canSubmit ? "" : "Erst eine Antwort eingeben")
+                CheckButton(blitz: blitz, ready: l.canSubmit, onTap: { submit() }).equatable()
             }
         }
         .padding(.horizontal, 16)
@@ -182,16 +176,18 @@ private struct LessonStage: View {
     /// Fragewechsel: alte Aufgabe gleitet nach links hinaus, neue von rechts herein (ohne Nachschwingen)
     private var stepAnimation: Animation { Motion.pick(Motion.smooth, reduceMotion) }
 
-    /// Nach dem Prüfen: Rückmeldung gleitet von unten herein
-    private var checkAnimation: Animation { Motion.pick(Motion.snappy, reduceMotion) }
+    /// Nach dem Prüfen: Rückmeldung gleitet von unten herein (ohne Federn, sonst blitzt unter ihr der Hintergrund durch)
+    private var checkAnimation: Animation { Motion.pick(Motion.smooth, reduceMotion) }
 
-    private var progressAnimation: Animation { Motion.pick(Motion.smooth, reduceMotion) }
-
-    /// Combo-Anzeige: kleine Belohnung, leicht federnd
-    private var comboAnimation: Animation { Motion.pick(Motion.bouncy, reduceMotion) }
+    /// Combo-Anzeige: kommt als kleine Belohnung leicht federnd, geht ruhig
+    private func comboAnimation(_ on: Bool) -> Animation {
+        Motion.pick(on ? Motion.bouncy : Motion.smooth, reduceMotion)
+    }
 
     private var comboTransition: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.6).combined(with: .opacity)
+        if reduceMotion { return .opacity }
+        let pop = AnyTransition.scale(scale: 0.6).combined(with: .opacity)
+        return .asymmetric(insertion: pop, removal: .opacity)
     }
 
     private var questionTransition: AnyTransition {
@@ -222,7 +218,7 @@ private struct LessonStage: View {
 
     private func key(_ k: String) {
         guard let l = model.session, l.phase == .ask, l.question.type == .input, !timeIsUp(l) else { return }
-        keyHaptic.tap()
+        Haptics.tap()
         model.session?.key(k)
     }
 
@@ -285,12 +281,12 @@ private struct LessonStage: View {
     }
 
     /// Für VoiceOver gälte sonst der Stand vom Beginn der Überblendung weiter („unsichtbar“), bis die erste Taste gedrückt
-    /// ist. Deshalb wird der Ziffernblock erst danach freigegeben und die neue Aufgabe gemeldet. Tippen geht sofort.
+    /// ist. Deshalb wird der Ziffernblock erst danach freigegeben; der Fokus springt zur neuen Aufgabe. Tippen geht sofort.
     private func settle() {
         settling = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             settling = false
-            if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
+            if UIAccessibility.isVoiceOverRunning { spoken = model.session?.current.id }
         }
     }
 
@@ -322,34 +318,28 @@ private struct LessonStage: View {
     }
 }
 
-/// Einmaliger Zeitgeber für das Ende der Blitzrunde
+/// Einmaliger Zeitgeber für das Ende der Blitzrunde. Eigener Zeitgeber statt `asyncAfter`: Das darf das System um ein
+/// Zehntel der Wartezeit verschieben – bei 60 Sekunden stünde der leere Balken bis zu 6 Sekunden lang da.
 private final class LessonClock {
-    private var work: DispatchWorkItem?
+    private var timer: DispatchSourceTimer?
 
     func arm(at end: Date, _ fire: @escaping () -> Void) {
-        work?.cancel()
-        let w = DispatchWorkItem(block: fire)
-        work = w
+        stop()
         let delay: TimeInterval = max(0, end.timeIntervalSinceNow)
-        DispatchQueue.main.asyncAfter(wallDeadline: .now() + delay, execute: w)
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        // Uhrzeit statt Laufzeit: Die Runde läuft weiter, während die App im Hintergrund ist
+        t.schedule(wallDeadline: .now() + delay, leeway: .milliseconds(30))
+        t.setEventHandler { [weak self] in
+            self?.stop()
+            fire()
+        }
+        timer = t
+        t.resume()
     }
 
     func stop() {
-        work?.cancel()
-        work = nil
-    }
-}
-
-/// Haptik für den Ziffernblock: ein vorbereiteter Erzeuger, damit auch schnelles Tippen sofort spürbar ist
-private final class LessonKeyHaptic {
-    private var generator: UIImpactFeedbackGenerator?
-
-    func tap() {
-        guard Haptics.enabled else { return }
-        let g = generator ?? UIImpactFeedbackGenerator(style: .light)
-        generator = g
-        g.impactOccurred()
-        g.prepare()
+        timer?.cancel()
+        timer = nil
     }
 }
 
@@ -369,52 +359,23 @@ private struct LessonShake: GeometryEffect {
     }
 }
 
-/// Hüpfer bei richtiger Antwort: zwei kleiner werdende Sprünge
-private struct LessonHop: GeometryEffect {
-    var amount: CGFloat
+/// Sanftes An- und Abschwellen um die Mitte (richtige Antwort, Zähler, Zeitbalken). `animatableData` läuft bei jedem
+/// Auslösen um 1 weiter, dazwischen ist die Ansicht unverändert.
+private struct LessonPulse: GeometryEffect {
+    var x: CGFloat
+    var y: CGFloat
     var animatableData: CGFloat
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         let p: CGFloat = animatableData - animatableData.rounded(.down)
-        let fade: CGFloat = 1 - p
-        let wave: CGFloat = abs(sin(p * .pi * 2))
-        let y: CGFloat = -amount * fade * wave
-        return ProjectionTransform(CGAffineTransform(translationX: 0, y: y))
-    }
-}
-
-/// Federndes Aufploppen (Zähler in der Kopfzeile)
-private struct LessonPop: GeometryEffect {
-    var amount: CGFloat
-    var animatableData: CGFloat
-
-    func effectValue(size: CGSize) -> ProjectionTransform {
-        let p: CGFloat = animatableData - animatableData.rounded(.down)
-        let fade: CGFloat = (1 - p) * (1 - p)
-        let wave: CGFloat = sin(p * .pi * 2.5)
-        let s: CGFloat = 1 + amount * fade * wave
+        // Beginnt und endet in Ruhe, darum wirkt es weich
+        let wave: CGFloat = 0.5 - 0.5 * cos(p * .pi * 2)
+        let sx: CGFloat = 1 + x * wave
+        let sy: CGFloat = 1 + y * wave
         let cx: CGFloat = size.width / 2
         let cy: CGFloat = size.height / 2
-        let t = CGAffineTransform(translationX: cx, y: cy).scaledBy(x: s, y: s).translatedBy(x: -cx, y: -cy)
+        let t = CGAffineTransform(translationX: cx, y: cy).scaledBy(x: sx, y: sy).translatedBy(x: -cx, y: -cy)
         return ProjectionTransform(t)
-    }
-}
-
-/// Grünes Aufleuchten: ein Rahmen, der sich kurz ausdehnt und verblasst
-private struct LessonGlow: View, Animatable {
-    var animatableData: CGFloat
-    let color: Color
-    let radius: CGFloat
-
-    var body: some View {
-        let p: CGFloat = animatableData - animatableData.rounded(.down)
-        let spread: CGFloat = 10 * p
-        let strength = Double(sin(p * .pi))
-        RoundedRectangle(cornerRadius: radius + spread, style: .continuous)
-            .stroke(color, lineWidth: 3)
-            .padding(-spread)
-            .opacity(strength)
-            .allowsHitTesting(false)
     }
 }
 
@@ -442,20 +403,20 @@ private extension AnyTransition {
 
 // MARK: Kopfzeile
 
-/// Restzeit der Blitzrunde. Nur dieser Balken wird im Takt neu gezeichnet, nicht die ganze Lektion.
-/// In den letzten 10 Sekunden wird er rot und pulsiert dezent.
+/// Restzeit der Blitzrunde. Nur dieser Balken wird im Takt neu gezeichnet, nicht die ganze Lektion: vier feste Schritte je
+/// Sekunde von gut einem Punkt. Das wirkt ruhig, und dazwischen steht das Bild – eine Animation von Schritt zu Schritt
+/// liefe 60 Sekunden lang mit voller Bildrate.
+/// In den letzten 10 Sekunden ist er rot und schwillt zu jeder vollen Sekunde einmal sanft an.
 private struct LessonTimeBar: View {
     let start: Date
     let end: Date
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Vorführmodus (Oberflächentests): keine Dauerbewegung, nur ein Schritt pro Sekunde –
-    /// XCUITest wartet vor jeder Aktion, bis die App zur Ruhe kommt.
-    private var calm: Bool { Demo.scene != nil }
+    @ObservedObject private var energy = Energy.shared
 
     var body: some View {
-        let period: TimeInterval = calm ? 1 : 0.2
-        TimelineView(.periodic(from: start, by: period)) { ctx in
+        // Vorführmodus: ein Schritt je Sekunde – XCUITest wartet vor jeder Aktion, bis die App zur Ruhe kommt
+        let step: TimeInterval = Demo.still ? 1 : 0.25
+        TimelineView(.periodic(from: start, by: step)) { ctx in
             bar(left: max(0, end.timeIntervalSince(ctx.date)))
         }
     }
@@ -463,64 +424,68 @@ private struct LessonTimeBar: View {
     private func bar(left: TimeInterval) -> some View {
         let total: TimeInterval = max(1, end.timeIntervalSince(start))
         let frac = CGFloat(min(1, left / total))
-        let hurry = left < 10
-        let still = reduceMotion || calm
-        let beat: CGFloat = hurry && !still ? CGFloat(0.5 + 0.5 * cos(2 * Double.pi * left)) : 0
-        let pulse: CGFloat = 1 + 0.22 * beat
-        let tick: Animation? = calm ? nil : .linear(duration: 0.2)
+        // Volle Sekunden; das Hundertstel fängt Rundungsreste ab, sonst käme der Herzschlag mal einen Schritt später
+        let seconds: Double = max(0, (left - 0.01).rounded(.up))
+        let hurry = seconds <= 10
+        let beats: CGFloat = hurry ? CGFloat(11 - seconds) : 0
+        let calm = reduceMotion || energy.saving || Demo.still
+        let beat: Animation? = calm ? nil : Motion.keyframes(0.4)
         return GeometryReader { g in
-            let minWidth: CGFloat = frac > 0 ? 16 : 0
+            let least: CGFloat = frac > 0 ? 16 : 0
             ZStack(alignment: .leading) {
                 Capsule().fill(K.bg3)
                 Capsule().fill(hurry ? K.bad : K.gold)
-                    .frame(width: max(minWidth, g.size.width * frac))
+                    .animation(Motion.fade, value: hurry)
+                    .frame(width: max(least, g.size.width * frac))
             }
         }
         .frame(height: 16)
-        .scaleEffect(x: 1, y: pulse)
-        .animation(tick, value: left)
+        .modifier(LessonPulse(x: 0, y: calm ? 0 : 0.25, animatableData: beats))
+        .animation(beat, value: beats)
         .accessibilityElement()
         .accessibilityLabel("Restzeit")
-        .accessibilityValue("\(Int(left.rounded(.up))) Sekunden")
+        .accessibilityValue("\(Int(seconds)) Sekunden")
         .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
-/// Punkte der Blitzrunde: Ziffern rollen, das Ganze ploppt kurz
+/// Punkte der Blitzrunde: Ziffern rollen, das Ganze schwillt kurz an
 private struct BlitzScore: View {
     let score: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let pop: CGFloat = reduceMotion ? 0 : 0.28
-        let anim: Animation? = reduceMotion ? nil : .linear(duration: 0.45)
+        let swell: CGFloat = reduceMotion ? 0 : 0.14
+        let beat: Animation? = reduceMotion ? nil : Motion.keyframes(0.4)
         HStack(spacing: 2) {
             Image(systemName: "bolt.fill").foregroundColor(K.gold)
             Text("\(score)").font(rounded(17)).foregroundColor(K.gold2)
                 .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : Motion.snappy, value: score)
         }
-        .modifier(LessonPop(amount: pop, animatableData: CGFloat(score)))
-        .animation(anim, value: score)
+        .modifier(LessonPulse(x: swell, y: swell, animatableData: CGFloat(score)))
+        .animation(beat, value: score)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Punkte: \(score)")
     }
 }
 
-/// Kombo ab 3 richtigen Antworten in Folge: ploppt mit Flamme auf
+/// Kombo ab 3 richtigen Antworten in Folge, mit Flamme; schwillt bei jeder weiteren kurz an
 private struct ComboBadge: View {
     let combo: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let pop: CGFloat = reduceMotion ? 0 : 0.32
-        let anim: Animation? = reduceMotion ? nil : .linear(duration: 0.5)
+        let swell: CGFloat = reduceMotion ? 0 : 0.14
+        let beat: Animation? = reduceMotion ? nil : Motion.keyframes(0.4)
         HStack(spacing: 2) {
             Image(systemName: "flame.fill").foregroundColor(K.flame)
             Text("\(combo)").font(rounded(17)).foregroundColor(K.flame)
                 .contentTransition(.numericText())
+                .animation(reduceMotion ? nil : Motion.snappy, value: combo)
         }
-        .modifier(LessonPop(amount: pop, animatableData: CGFloat(combo)))
-        .animation(anim, value: combo)
+        .modifier(LessonPulse(x: swell, y: swell, animatableData: CGFloat(combo)))
+        .animation(beat, value: combo)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(combo) richtig in Folge")
     }
@@ -528,18 +493,43 @@ private struct ComboBadge: View {
 
 // MARK: Aufgabe
 
-private struct QuestionBody: View {
+/// Eine Aufgabe mit eigener Scrollansicht: Jede neue Aufgabe beginnt oben, auch wenn die alte gescrollt war.
+private struct QuestionPage: View {
     let l: LessonSession
+    let focus: AccessibilityFocusState<UUID?>.Binding
     let onChoose: (LessonSession.Pick) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                QuestionBody(l: l, focus: focus, onChoose: onChoose)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity)
+            }
+            .softBounce()
+            // Kleines iPhone, langer Text: Beim Tippen rückt das Antwortfeld ins Bild (sonst bewegt sich nichts)
+            .onChange(of: l.input) { _ in
+                withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { proxy.scrollTo(QuestionBody.answerID) }
+            }
+        }
+    }
+}
+
+private struct QuestionBody: View {
+    static let answerID = "answer"
+
+    let l: LessonSession
+    let focus: AccessibilityFocusState<UUID?>.Binding
+    let onChoose: (LessonSession.Pick) -> Void
 
     var body: some View {
         let q = l.question
         let big = q.expr || (q.story.isEmpty && q.prompt.count <= 30)
         let fb = l.phase == .feedback
         let mood: Taler.Mood = fb ? (l.ok == true ? .cheer : .sad) : .think
-        let hop: CGFloat = mood == .cheer && !reduceMotion ? 8 : 0
-        let answered = CGFloat(l.right + l.wrong)
         VStack(alignment: .leading, spacing: 14) {
             if l.isRetry {
                 Label("Fehler von vorhin – neue Aufgabe", systemImage: "arrow.clockwise")
@@ -554,12 +544,11 @@ private struct QuestionBody: View {
                 .foregroundColor(K.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused(focus, equals: l.current.id)
             if !q.story.isEmpty || !big {
                 HStack(alignment: .top, spacing: 8) {
-                    // Nur die Stimmung wechselt; bei richtiger Antwort hüpft Taler kurz
+                    // Nur die Stimmung wechselt; bei richtiger Antwort hüpft Taler von selbst
                     Taler(mood: mood, size: 64)
-                        .modifier(LessonHop(amount: hop, animatableData: answered))
-                        .animation(.linear(duration: 0.5), value: answered)
                     VStack(alignment: .leading, spacing: 8) {
                         if !q.story.isEmpty {
                             Text(q.story).font(.system(size: 16)).foregroundColor(K.ink)
@@ -595,11 +584,14 @@ private struct QuestionBody: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.bg2))
                     .frame(maxWidth: .infinity)
             }
-            switch q.type {
-            case .input: AnswerBox(l: l)
-            case .choice: Options(l: l, onChoose: onChoose)
-            case .tf: TrueFalse(l: l, onChoose: onChoose)
+            Group {
+                switch q.type {
+                case .input: AnswerBox(l: l)
+                case .choice: Options(l: l, onChoose: onChoose)
+                case .tf: TrueFalse(l: l, onChoose: onChoose)
+                }
             }
+            .id(Self.answerID)
         }
     }
 }
@@ -615,7 +607,8 @@ private struct SpeechBubble: Shape {
     }
 }
 
-/// Antwortfeld: Ziffern ploppen beim Tippen auf; nach dem Prüfen rot mit Schütteln oder grün mit Hüpfer.
+/// Antwortfeld: Ziffern ploppen beim Tippen auf; nach dem Prüfen rot mit Schütteln oder grün mit kurzem Anschwellen
+/// (genauso die Antwortknöpfe, siehe `OptionButton`).
 private struct AnswerBox: View {
     let l: LessonSession
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -626,13 +619,12 @@ private struct AnswerBox: View {
         let color: Color = state == true ? K.okInk : state == false ? K.badInk : K.ink
         let border: Color = state == true ? K.ok : state == false ? K.bad : K.line
         let fill: Color = state == true ? K.okSoft : state == false ? K.badSoft : K.bg
-        let glow: Color = state == true && !reduceMotion ? K.ok : .clear
-        let shake: CGFloat = state == false && !reduceMotion ? 9 : 0
-        let hop: CGFloat = state == true && !reduceMotion ? 10 : 0
+        let shake: CGFloat = state == false && !reduceMotion ? 8 : 0
+        let swell: CGFloat = state == true && !reduceMotion ? 0.04 : 0
         let answered = CGFloat(l.right + l.wrong)
         let typed = fmtTyping(l.input)
         let size = LessonTypedSize.fit(typed, unit: q.unit, expr: q.expr)
-        let effect: Animation? = reduceMotion ? nil : .linear(duration: 0.5)
+        let effect: Animation? = reduceMotion ? nil : Motion.keyframes(0.45)
         let typing: Animation? = reduceMotion ? nil : Motion.snappy
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if q.expr { Text("=").font(rounded(36)).foregroundColor(K.ink3) }
@@ -647,9 +639,8 @@ private struct AnswerBox: View {
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(border, lineWidth: 2.5))
         .animation(Motion.fade, value: state)
-        .overlay(LessonGlow(animatableData: answered, color: glow, radius: 18))
         .modifier(LessonShake(amount: shake, animatableData: answered))
-        .modifier(LessonHop(amount: hop, animatableData: answered))
+        .modifier(LessonPulse(x: swell, y: swell, animatableData: answered))
         .animation(effect, value: answered)
         .frame(maxWidth: .infinity)
         .animation(typing, value: typed)
@@ -677,7 +668,7 @@ private struct LessonTyped: View {
                     .strikethrough(strike, color: color)
                     .transition(charTransition)
             }
-            LessonCaret(height: size * 0.78, on: caret)
+            LessonCaret(height: size * 0.78, on: caret, text: text)
                 .padding(.horizontal, 2)
             if chars.isEmpty {
                 Text("?")
@@ -695,30 +686,46 @@ private struct LessonTyped: View {
     }
 }
 
-/// Dezenter Cursor. Blinkt im Halbsekundentakt mit kurzem Überblenden (kein Dauer-Animieren).
+/// Dezenter Cursor: blinkt nach jeder Eingabe noch rund zehn Sekunden, dann bleibt er sichtbar stehen. Beim Nachdenken
+/// über einer Aufgabe läuft so nichts mehr. Im Stromsparmodus und bei „Bewegung reduzieren“ steht er immer.
 private struct LessonCaret: View {
     let height: CGFloat
     let on: Bool
+    /// Eingabe: Jede Änderung lässt das Blinken neu beginnen
+    let text: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var energy = Energy.shared
+    @State private var lit = true
 
-    var body: some View {
-        // Blinken nur im normalen Betrieb; im Vorführmodus bleibt der Cursor stehen (XCUITest wartet auf Ruhe)
-        if on && !reduceMotion && Demo.scene == nil {
-            TimelineView(.periodic(from: .now, by: 0.55)) { ctx in
-                let lit = Int(ctx.date.timeIntervalSinceReferenceDate / 0.55) % 2 == 0
-                bar
-                    .opacity(lit ? 0.85 : 0.12)
-                    .animation(.easeInOut(duration: 0.12), value: lit)
-            }
-        } else {
-            bar.opacity(on ? 0.85 : 0)
-        }
+    /// Wechsel hell/dunkel, je 0,55 s; gerade Anzahl, damit der Cursor am Ende sichtbar ist
+    private static let blinks = 18
+
+    private struct Cue: Equatable {
+        let text: String
+        let active: Bool
     }
 
-    private var bar: some View {
+    var body: some View {
+        let cue = Cue(text: text, active: on && !reduceMotion && !energy.saving && !Demo.still)
+        let strength: Double = lit ? 0.85 : 0.12
         RoundedRectangle(cornerRadius: 1.5, style: .continuous)
             .fill(K.pri)
             .frame(width: 3, height: height)
+            .opacity(on ? strength : 0)
+            .animation(Motion.fade, value: lit)
+            .task(id: cue) { await blink(cue.active) }
+    }
+
+    /// Endet von selbst; die nächste Eingabe (oder das Ausblenden) bricht sie ab
+    @MainActor
+    private func blink(_ active: Bool) async {
+        lit = true
+        guard active else { return }
+        for _ in 0 ..< Self.blinks {
+            try? await Task.sleep(nanoseconds: 550_000_000)
+            if Task.isCancelled { return }
+            lit.toggle()
+        }
     }
 }
 
@@ -823,7 +830,7 @@ private struct OptionBody: View {
     }
 }
 
-/// Antwortknopf mit Zustand: nach dem Prüfen hüpft die richtige Antwort, eine falsche schüttelt sich
+/// Antwortknopf mit Zustand: nach dem Prüfen schwillt die richtige Antwort kurz an, eine falsche schüttelt sich
 private struct OptionButton<Content: View>: View {
     let l: LessonSession
     let pick: LessonSession.Pick
@@ -837,14 +844,14 @@ private struct OptionButton<Content: View>: View {
         let lk = look(l, pick, correct: correct)
         let answered = CGFloat(l.right + l.wrong)
         let shake: CGFloat = lk == .wrong && !reduceMotion ? 8 : 0
-        let hop: CGFloat = lk == .right && !reduceMotion ? 9 : 0
-        let effect: Animation? = reduceMotion ? nil : .linear(duration: 0.5)
+        let swell: CGFloat = lk == .right && !reduceMotion ? 0.04 : 0
+        let effect: Animation? = reduceMotion ? nil : Motion.keyframes(0.45)
         let verdict: String = lk == .right ? "richtig" : lk == .wrong ? "falsch" : ""
         Button { onChoose(pick) } label: { label }
             .buttonStyle(OptionStyle(look: lk, height: height))
             .disabled(l.phase == .feedback)
             .modifier(LessonShake(amount: shake, animatableData: answered))
-            .modifier(LessonHop(amount: hop, animatableData: answered))
+            .modifier(LessonPulse(x: swell, y: swell, animatableData: answered))
             .animation(effect, value: answered)
             .accessibilityAddTraits(l.pick == pick ? .isSelected : [])
             .accessibilityValue(verdict)
@@ -890,9 +897,12 @@ private struct TrueFalse: View {
 
 // MARK: Ziffernblock
 
-private struct Keypad: View {
+/// Equatable ohne die Aktion: Ein Tastendruck ändert nur das Antwortfeld, der Ziffernblock wird übersprungen.
+private struct Keypad: View, Equatable {
     let onKey: (String) -> Void
     private static let rows: [[String]] = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [",", "0", "del"]]
+
+    nonisolated static func == (a: Keypad, b: Keypad) -> Bool { true }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -924,6 +934,22 @@ private struct Keypad: View {
         let small: CGFloat = 208
         let normal: CGFloat = 240
         return UIScreen.main.bounds.height < 700 ? small : normal
+    }
+}
+
+/// „Prüfen“ bzw. „OK“ in der Blitzrunde. Equatable ohne die Aktion (wie `Keypad`).
+private struct CheckButton: View, Equatable {
+    let blitz: Bool
+    let ready: Bool
+    let onTap: () -> Void
+
+    nonisolated static func == (a: CheckButton, b: CheckButton) -> Bool { a.blitz == b.blitz && a.ready == b.ready }
+
+    var body: some View {
+        Button(blitz ? "OK" : "Prüfen", action: { onTap() })
+            .buttonStyle(ChunkyButtonStyle(color: K.ok, edge: K.ok2))
+            .disabled(!ready)
+            .accessibilityHint(ready ? "" : "Erst eine Antwort eingeben")
     }
 }
 
@@ -964,6 +990,8 @@ private struct FeedbackPanel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showWay: Bool
     @State private var iconIn = false
+    /// Seit wann die Rückmeldung da ist (Laufzeit des iPhones, unabhängig von der Uhrzeit)
+    @State private var since = ProcessInfo.processInfo.systemUptime
 
     init(l: LessonSession, onNext: @escaping () -> Void) {
         self.l = l
@@ -977,8 +1005,7 @@ private struct FeedbackPanel: View {
         let ok = l.ok == true
         let sub = l.feedbackSub
         let shown = iconIn || reduceMotion
-        let iconScale: CGFloat = shown ? 1 : 0.2
-        let iconTurn: Double = shown ? 0 : (ok ? -90 : 90)
+        let iconScale: CGFloat = shown ? 1 : 0.4
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: ok ? "checkmark" : "xmark")
@@ -987,7 +1014,6 @@ private struct FeedbackPanel: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(ok ? K.ok : K.bad))
                     .scaleEffect(iconScale)
-                    .rotationEffect(.degrees(iconTurn))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ok ? (l.praiseText.isEmpty ? "Richtig!" : l.praiseText) : "Nicht ganz")
                         .font(rounded(22))
@@ -1005,7 +1031,7 @@ private struct FeedbackPanel: View {
             if !q.steps.isEmpty {
                 way(q.steps)
             }
-            Button(ok ? "Weiter" : "Verstanden", action: { onNext() })
+            Button(ok ? "Weiter" : "Verstanden", action: { proceed(ok) })
                 .buttonStyle(ChunkyButtonStyle(color: ok ? K.ok : K.bad, edge: ok ? K.ok2 : K.bad2))
         }
         .padding(.horizontal, 16)
@@ -1014,10 +1040,17 @@ private struct FeedbackPanel: View {
         .background((ok ? K.okSoft : K.badSoft).ignoresSafeArea(edges: .bottom))
         .onAppear {
             if !reduceMotion {
-                withAnimation(Motion.bouncy.delay(0.08)) { iconIn = true }
+                withAnimation((ok ? Motion.bouncy : Motion.smooth).delay(0.08)) { iconIn = true }
             }
             UIAccessibility.post(notification: .announcement, argument: ok ? "Richtig" : "Nicht ganz. \(sub)")
         }
+    }
+
+    /// „Verstanden“ liegt genau dort, wo eben noch „Prüfen“ war: Der zweite Tipp eines Doppeltipps würde die Lösung
+    /// überspringen, bevor man sie gesehen hat. „Weiter“ nach einer richtigen Antwort geht sofort.
+    private func proceed(_ ok: Bool) {
+        guard ok || ProcessInfo.processInfo.systemUptime - since > 0.3 else { return }
+        onNext()
     }
 
     /// Lösungsweg zum Auf- und Zuklappen (weich, mit Drehpfeil)
