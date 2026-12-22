@@ -5,7 +5,7 @@ import { clean, fmt, withUnit, reduce, hasMaxDec } from '../util.js';
 export const F = (x, u = '') => (/^[A-Z]{3}$/.test(u) && !Number.isInteger(clean(x)) ? `${fmt(x, 2)} ${u}` : withUnit(x, u));
 
 /** Zahl und Einheit bleiben in einer Zeile: „3 Jahre“, „12 %“, „50 ct“, „p. a.“ mit geschütztem Leerzeichen. */
-export const nb = (s) => s.replace(/(\d) (?=[%€A-ZÄÖÜ]|ct(?![a-zäöüß]))/g, '$1\u00a0').replace(/p\. a\./g, 'p.\u00a0a.');
+export const nb = (s) => s.replace(/ (?=[%€])/g, '\u00a0').replace(/(\d) (?=[A-ZÄÖÜ]|ct(?![a-zäöüß]))/g, '$1\u00a0').replace(/p\. a\./g, 'p.\u00a0a.');
 
 /** Zerlegt eine ganze Zahl in Stellenwerte: 345 → [300, 40, 5] */
 export function places(n) {
@@ -242,6 +242,7 @@ export function pctSteps(p, G, u = '') {
   else if (p === 12.5) S.push(`12,5 % = ein Achtel: ${f(G)} : 8 = ${f(W)}`);
   else if (p === 10) S.push(`10 % → Komma eine Stelle nach links: ${f(W)}`);
   else if (p === 1) S.push(`1 % → Komma zwei Stellen nach links: ${f(W)}`);
+  else if (p === 90) S.push(`10 % = ${f(t10)}`, `90 % = ${f(G)} − ${f(t10)} = ${f(W)}`);
   else if (intP && p % 10 === 0) S.push(`10 % = ${f(t10)}`, `${p} % = ${p / 10} · ${f(t10)} = ${f(W)}`);
   else if (p === 5) S.push(`10 % = ${f(t10)}`, `5 % = die Hälfte davon = ${f(W)}`);
   else if (p === 15) S.push(`10 % = ${f(t10)}`, `5 % = ${f(t10 / 2)}`, `15 % = ${f(t10)} + ${f(t10 / 2)} = ${f(W)}`);
@@ -305,6 +306,13 @@ export function partSteps(Zj, a, b, u = '€') {
   const step = clean(Zj / b);
   if (hasMaxDec(step, 2)) return [`${F(Zj, u)} : ${b} = ${F(step, u)}`, `${F(step, u)} · ${a} = ${F(Z, u)}`];
   return [`${F(Zj, u)} · ${a} : ${b} = ${F(Z, u)}`];
+}
+
+/** Lösungsweg für x : d mit Wort am Ergebnis: „… = 48 Monate“. */
+export function divTo(x, d, word) {
+  const S = divSteps(x, d);
+  if (S.length > 1 && S[S.length - 1].startsWith('Probe')) S.pop();
+  return tagLast(S, word);
 }
 
 /** Hängt eine Einheit an den letzten Schritt an. */

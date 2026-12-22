@@ -9,7 +9,7 @@ func F(_ x: Double, _ u: String = "") -> String {
 }
 
 /// Zahl und Einheit bleiben in einer Zeile: „3 Jahre“, „12 %“, „50 ct“, „p. a.“ mit geschütztem Leerzeichen.
-/// Leerzeichen zwischen einer Ziffer und %, €, ct oder einem Großbuchstaben; dazu „p. a.“.
+/// Betrifft Leerzeichen vor % und €, zwischen Ziffer und ct oder Großbuchstabe und in „p. a.“.
 func nb(_ s: String) -> String {
     let u = Array(s.utf8)
     var out: [UInt8] = []
@@ -26,7 +26,7 @@ func nb(_ s: String) -> String {
         let umlaut = n == 0xC3 && i + 2 < u.count && [0x84, 0x96, 0x9C].contains(u[i + 2])
         let ct = n == 99 && i + 2 < u.count && u[i + 2] == 116 && !letter(i + 3)
         let pa = i > 1 && u[i - 2] == 112 && u[i - 1] == 46 && n == 97 && i + 2 < u.count && u[i + 2] == 46
-        if (digit && (n == 37 || (65 ... 90).contains(n) || euro || umlaut || ct)) || pa {
+        if n == 37 || euro || (digit && ((65 ... 90).contains(n) || umlaut || ct)) || pa {
             out += [0xC2, 0xA0]
         } else {
             out.append(c)
@@ -301,6 +301,7 @@ func pctSteps(_ p: Double, _ G: Double, _ u: String = "") -> [String] {
     else if p == 12.5 { S.append("12,5 % = ein Achtel: \(f(G)) : 8 = \(f(W))") }
     else if p == 10 { S.append("10 % → Komma eine Stelle nach links: \(f(W))") }
     else if p == 1 { S.append("1 % → Komma zwei Stellen nach links: \(f(W))") }
+    else if p == 90 { S += ["10 % = \(f(t10))", "90 % = \(f(G)) − \(f(t10)) = \(f(W))"] }
     else if intP, p % 10 == 0 { S += ["10 % = \(f(t10))", "\(js(p)) % = \(js(p / 10)) · \(f(t10)) = \(f(W))"] }
     else if p == 5 { S += ["10 % = \(f(t10))", "5 % = die Hälfte davon = \(f(W))"] }
     else if p == 15 { S += ["10 % = \(f(t10))", "5 % = \(f(t10 / 2))", "15 % = \(f(t10)) + \(f(t10 / 2)) = \(f(W))"] }
@@ -367,6 +368,13 @@ func partSteps(_ Zj: Double, _ a: Double, _ b: Double, _ u: String = "€") -> [
     let step = clean(Zj / b)
     if hasMaxDec(step, 2) { return ["\(F(Zj, u)) : \(js(b)) = \(F(step, u))", "\(F(step, u)) · \(js(a)) = \(F(Z, u))"] }
     return ["\(F(Zj, u)) · \(js(a)) : \(js(b)) = \(F(Z, u))"]
+}
+
+/// Lösungsweg für x : d mit Wort am Ergebnis: „… = 48 Monate“.
+func divTo(_ x: Double, _ d: Double, _ word: String) -> [String] {
+    var S = divSteps(x, d)
+    if S.count > 1, S[S.count - 1].hasPrefix("Probe") { S.removeLast() }
+    return tagLast(S, word)
 }
 
 /// Hängt eine Einheit an den letzten Schritt an.

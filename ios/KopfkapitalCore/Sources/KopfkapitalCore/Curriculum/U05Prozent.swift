@@ -15,11 +15,28 @@ enum U05 {
     ]
     static let ALLFR: [[Double]] = [[1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 8], [1, 10], [1, 20], [2, 3], [3, 4], [2, 5], [3, 8], [3, 5], [5, 8]]
 
+    /// Bruch → Prozent: 100 % durch den Nenner, mal den Zähler (7/8 = 100 % − 1/8).
+    static func fracSteps(_ n: Double, _ d: Double) -> [String] {
+        let one = clean(100 / d)
+        let p = clean((n / d) * 100)
+        var S = d == 16 ? ["1/8 = 12,5 %", "1/16 = die Hälfte davon = 6,25 %"] : ["1/\(js(d)) = 100 % : \(js(d)) = \(pc(one))"]
+        if n > 1 { S.append(n == d - 1 ? "\(js(n))/\(js(d)) = 100 % − \(pc(one)) = \(pc(p))" : "\(js(n))/\(js(d)) = \(js(n)) · \(pc(one)) = \(pc(p))") }
+        return S
+    }
+
+    static let THIRDS: [String: [String]] = [
+        "1/3": ["1/3 = 100 % : 3 ≈ 33,3 %"],
+        "2/3": ["1/3 = 100 % : 3 ≈ 33,3 %", "2/3 = 200 % : 3 ≈ 66,7 %"],
+        "1/6": ["1/3 ≈ 33,3 %", "1/6 = die Hälfte davon ≈ 16,7 %"],
+        "5/6": ["1/6 = 100 % : 6 ≈ 16,7 %", "5/6 = 100 % − 1/6 ≈ 83,3 %"],
+    ]
+
     static let frac = Skill(
         id: "frac", title: "Brüche & Prozent", sym: "¼", desc: "Die wichtigsten Entsprechungen",
         card: [
             .p("Prozent heißt **von Hundert**: 25 % = 25/100 = 1/4 = 0,25."),
             .table([["1/2", "50 %"], ["1/4", "25 %"], ["3/4", "75 %"], ["1/5", "20 %"], ["1/8", "12,5 %"], ["1/10", "10 %"], ["1/20", "5 %"], ["1/3", "≈ 33,3 %"]]),
+            .p("Bruch → Prozent: 100 % durch den Nenner, mal den Zähler. 3/8 = 3 · 12,5 % = 37,5 %."),
             .tip("Wer diese Tabelle kann, rechnet viele Prozentaufgaben blitzschnell: 25 % von 840 € = 840 € : 4 = 210 €."),
             .p("Dezimalzahl → Prozent: Komma zwei Stellen nach rechts (0,35 = 35 %). Prozent → Dezimalzahl: zwei Stellen nach links (7 % = 0,07)."),
         ],
@@ -33,7 +50,7 @@ enum U05 {
                 let wrongs = Array(shuffle(all.filter { $0 != val } + [30, 3.3, 60]).prefix(3))
                 let opts = shuffle([val] + wrongs)
                 return Raw(q: "\(js(n))/\(js(d))", label: "Wie viel Prozent sind das ungefähr?", a: val, unit: "%",
-                           steps: ["\(js(n))/\(js(d)) = \(js(n)) : \(js(d)) = \(fmt(n / d, 4))…", "≈ \(pc(val))"],
+                           steps: THIRDS["\(js(n))/\(js(d))"]!,
                            options: opts.map { "≈ " + pc($0) }, correct: opts.firstIndex(of: val))
             }
             if k == "f2p" {
@@ -41,8 +58,8 @@ enum U05 {
                 let (n, d) = (nd[0], nd[1])
                 let p = clean((n / d) * 100)
                 return Raw(q: "\(js(n))/\(js(d))", label: "Wie viel Prozent sind das?", a: p, unit: "%",
-                           steps: ["\(js(n))/\(js(d)) = \(js(n)) : \(js(d)) = \(fmt(n / d))", "\(fmt(n / d)) = \(pc(p))"],
-                           wrong: [clean(p * 2), clean(p / 2), clean(p + 5), n * 10 + d == p ? p + 10 : n * 10 + d])
+                           steps: fracSteps(n, d),
+                           wrong: [clean(p * 2 > 100 ? 100 - p : p * 2), clean(p / 2), clean(p + 5), n * 10 + d == p ? p + 10 : n * 10 + d])
             }
             if k == "d2p" {
                 let x = pick(DEC[lv]!)
@@ -63,7 +80,7 @@ enum U05 {
             let others = Array(shuffle(ALLFR.filter { abs($0[0] / $0[1] - n / d) > 1e-9 }).prefix(3))
             let opts = shuffle([[n, d]] + others)
             return Raw(q: pc(p), label: "Welcher Bruch entspricht diesem Prozentsatz?", a: p,
-                       steps: ["\(js(n))/\(js(d)) = \(js(n)) : \(js(d)) = \(fmt(n / d)) = \(pc(p))"],
+                       steps: fracSteps(n, d),
                        options: opts.map { "\(js($0[0]))/\(js($0[1]))" }, correct: opts.firstIndex { $0[0] == n && $0[1] == d } ?? -1)
         }
     )
@@ -132,12 +149,12 @@ enum U05 {
             let steps = pctSteps(p, G, "€")
             let w2 = clean(abs(W - G / 10))
             let wrong = [clean(W * 10), clean(W + G / 100), w2 != 0 ? w2 : clean(W + G / 10), clean((G * (p + 1)) / 100)]
-            if chance(0.35) {
-                let ctx = pick([
-                    ("Die Bank zahlt einem Vermittler \(pc(p)) Provision auf \(eur(G)).", "Wie hoch ist die Provision?"),
-                    ("Ein Kunde legt \(pc(p)) seines Monatsgehalts von \(eur(G)) zurück.", "Wie viel ist das?"),
-                    ("Ein Fonds besteht zu \(pc(p)) aus Anleihen. Der Anleger hat \(eur(G)) investiert.", "Wie viel Euro stecken in Anleihen?"),
-                ])
+            if chance(0.35), G >= 100 {
+                var list = [("Ein Fonds besteht zu \(pc(p)) aus Anleihen. Der Anleger hat \(eur(G)) investiert.", "Wie viel Euro stecken in Anleihen?")]
+                if p < 10 { list.append(("Die Bank zahlt einem Vermittler \(pc(p)) Provision auf \(eur(G)).", "Wie hoch ist die Provision?")) }
+                if p <= 30, G >= 1200, G <= 5000 { list.append(("Ein Kunde legt \(pc(p)) seines Monatsgehalts von \(eur(G)) zurück.", "Wie viel ist das?")) }
+                if p == 19 || p == 7 { list.append(("Zu einem Nettobetrag von \(eur(G)) kommen \(pc(p)) Mehrwertsteuer hinzu.", "Wie hoch ist die Mehrwertsteuer?")) }
+                let ctx = pick(list)
                 return Raw(q: ctx.1, story: ctx.0, a: W, unit: "€", steps: steps, wrong: wrong)
             }
             return Raw(q: "\(pc(p)) von \(eur(G))", a: W, unit: "€", expr: true, steps: steps, wrong: wrong)

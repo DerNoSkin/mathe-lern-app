@@ -13,11 +13,11 @@ enum U04 {
     // Proportionale Kontexte: Einheitswerte passend zum Thema
     static let PROP: [PropCtx] = [
         PropCtx(one: "Monat", u: "€", vals: [[50, 100, 200], [25, 75, 125, 150, 250], [35, 45, 60, 85, 120, 175]],
-                text: { a, X, b in ("Ein Sparplan bringt in \(js(a)) Monaten \(eur(X)).", "Wie viel bringt er in \(js(b)) Monaten?") }),
+                text: { a, X, b in ("In einen Sparplan fließen in \(js(a)) Monaten \(eur(X)).", "Wie viel sind es in \(js(b)) Monaten?") }),
         PropCtx(one: "Rolle", u: "€", vals: [[25, 50, 20], [25, 50, 20, 8, 4], [2.5, 8, 4, 20, 50]],
                 text: { a, X, b in ("\(js(a)) gleiche Münzrollen enthalten \(eur(X)).", "Wie viel enthalten \(js(b)) solcher Rollen?") }),
         PropCtx(one: "Tag", u: "€", vals: [[2, 3, 4, 5], [1.5, 2.5, 0.5, 1.2], [0.75, 1.25, 1.8, 2.4]],
-                text: { a, X, b in ("Für \(js(a)) Tage fallen auf einem überzogenen Konto \(eur(X)) Zinsen an.", "Wie viel sind es für \(js(b)) Tage (gleicher Betrag)?") }),
+                text: { a, X, b in ("Für \(js(a)) Tage fallen auf einem überzogenen Konto \(eur(X)) Zinsen an.", "Wie viel sind es für \(js(b)) Tage bei gleichem Kontostand?") }),
         PropCtx(one: "Minute", u: "Scheine", vals: [[200, 300, 500], [600, 800, 1000, 1200], [450, 750, 900, 1250]],
                 text: { a, X, b in ("Eine Zählmaschine zählt in \(js(a)) Minuten \(fmt(X)) Scheine.", "Wie viele Scheine zählt sie in \(js(b)) Minuten?") }),
         PropCtx(one: "Stunde", u: "€", vals: [[20, 30, 40, 50], [35, 45, 55, 65], [42.5, 37.5, 47.5, 52.5]],
@@ -37,11 +37,11 @@ enum U04 {
                 let per100 = pick([92.0, 88, 95, 85, 90])
                 let b = pick([150.0, 250, 300, 400, 50, 350])
                 let X = per100
-                let u = clean(per100 / 100)
-                let r = clean(b * u)
+                let k = clean(b / 100)
+                let r = clean(k * X)
                 return Raw(q: "Wie viel kosten \(js(b)) US-Dollar?", story: "100 US-Dollar kosten heute \(eur(X)).", a: r, unit: "€",
-                           steps: ["1 US-Dollar: \(eur(X)) : 100 = \(eur(u))", "\(js(b)) US-Dollar: \(js(b)) · \(eur(u)) = \(eur(r))"],
-                           wrong: [clean(r * 10), clean(r + X), clean(b - (100 - per100))])
+                           steps: b == 50 ? ["50 US-Dollar sind die Hälfte von 100 US-Dollar", "\(eur(X)) : 2 = \(eur(r))"] : ["\(js(b)) US-Dollar sind \(fmt(k)) · 100 US-Dollar"] + mulSteps(k, X, "€"),
+                           wrong: [clean(r * 10), clean(r + X), clean(jsRound((b * 10000) / X) / 100)])
             }
             let c = pick(PROP)
             let u = pick(c.vals[lv - 1])
@@ -98,7 +98,7 @@ enum U04 {
                 let goals: [Double] = lv == 1 ? [1200, 1800, 2400, 3600] : lv == 2 ? [2400, 3000, 3600, 4800, 6000] : [4500, 5400, 7200, 9000, 10800, 12000]
                 var T = 0.0, a = 0.0, b = 0.0
                 var tries = 0
-                let rates: [Double] = [50, 75, 100, 120, 150, 180, 200, 225, 250, 300, 360, 400, 450, 500, 600, 750, 900]
+                let rates: [Double] = lv == 1 ? [50, 100, 150, 200, 300, 400, 600] : [50, 75, 100, 120, 150, 180, 200, 225, 250, 300, 360, 400, 450, 500, 600, 750, 900]
                 repeat {
                     T = pick(goals)
                     a = pick(rates)
@@ -112,10 +112,10 @@ enum U04 {
                 let wrong = [r + 1, max(1, r - 1), rw != 0 ? rw : X + 2]
                 if k == "save" {
                     return Raw(q: "Wie viele Monate sind es bei \(eur(b)) im Monat?", story: "Bei einer Sparrate von \(eur(a)) im Monat dauert es \(js(X)) Monate bis zum Sparziel.",
-                               a: r, unit: "Monate", steps: ["Sparziel: \(js(X)) · \(eur(a)) = \(eur(T))", "\(eur(T)) : \(eur(b)) = \(js(r)) Monate"], wrong: wrong)
+                               a: r, unit: "Monate", steps: ["Sparziel: \(js(X)) · \(eur(a)) = \(eur(T))"] + divTo(T, b, "Monate"), wrong: wrong)
                 }
                 return Raw(q: "Wie viele Raten wären es bei \(eur(b)) pro Rate?", story: "Ein Kredit wird in \(js(X)) gleichen Raten zu je \(eur(a)) getilgt (ohne Zinsen).",
-                           a: r, unit: "Raten", steps: ["Kreditbetrag: \(js(X)) · \(eur(a)) = \(eur(T))", "\(eur(T)) : \(eur(b)) = \(js(r)) Raten"], wrong: wrong)
+                           a: r, unit: "Raten", steps: ["Kreditbetrag: \(js(X)) · \(eur(a)) = \(eur(T))"] + divTo(T, b, "Raten"), wrong: wrong)
             }
             let c = pick(ANTI)
             var a: Double, b: Double, m: Double
@@ -146,11 +146,18 @@ enum U04 {
             } while (b1 == b2 || sum % 30 != 0 || (sum / 30) % 10 != 0) && t < 400
             if t >= 400 { (b1, b2, sum) = (1200, 600, d1 * 1200 + d2 * 600) }
             let r = sum / 30
+            // Tage kürzen: 18 : 12 = 3 : 2
+            let g = gcd(d1, d2)
+            let (k1, k2) = (d1 / g, d2 / g)
+            var steps = ["Tage kürzen: \(js(d1)) : \(js(d2)) = \(js(k1)) : \(js(k2))"]
+            if k1 > 1 { steps.append("\(js(k1)) · \(eur(b1)) = \(eur(k1 * b1))") }
+            if k2 > 1 { steps.append("\(js(k2)) · \(eur(b2)) = \(eur(k2 * b2))") }
+            steps += ["\(eur(k1 * b1)) + \(eur(k2 * b2)) = \(eur(sum / g))", "\(eur(sum / g)) : \(js(k1 + k2)) = \(eur(r))"]
             let w2 = abs(r - 100)
             return Raw(q: "Wie hoch war das durchschnittliche Guthaben in diesen 30 Tagen?",
                        story: "Ein Konto hatte \(js(d1)) Tage lang \(eur(b1)) Guthaben und \(js(d2)) Tage lang \(eur(b2)).",
                        a: r, unit: "€",
-                       steps: ["\(js(d1)) · \(eur(b1)) = \(eur(d1 * b1))", "\(js(d2)) · \(eur(b2)) = \(eur(d2 * b2))", "Summe: \(eur(sum))", "\(eur(sum)) : 30 = \(eur(r))"],
+                       steps: steps,
                        wrong: [clean((b1 + b2) / 2), r + 100, w2 != 0 ? w2 : r + 200])
         }
         let n: Double = lv == 1 ? 2 : pick([3.0, 4])
@@ -179,7 +186,7 @@ enum U04 {
         card: [
             .f("Durchschnitt = Summe aller Werte : Anzahl der Werte"),
             .ex("Kontostände: 300 €, 500 €, 400 €", ["Summe: 300 + 500 + 400 = 1.200", "1.200 : 3 = 400 €"]),
-            .tip("**Gewogener Durchschnitt:** Jeder Wert zählt so oft, wie er gilt – z. B. Kontostände nach Tagen. 10 Tage 1.200 € und 20 Tage 600 € ergeben (12.000 + 12.000) : 30 = 800 €."),
+            .tip("**Gewogener Durchschnitt:** Jeder Wert zählt so oft, wie er gilt – z. B. Kontostände nach Tagen. 10 Tage 1.200 € und 20 Tage 600 € ergeben (12.000 + 12.000) : 30 = 800 €. Kürzer: 10 und 20 Tage sind 1 : 2, also (1.200 + 2 · 600) : 3 = 800 €."),
         ],
         gen: avgGen
     )
@@ -201,11 +208,12 @@ enum U04 {
                 let unitPart = pick([100.0, 200, 250, 500, 1000, 1500])
                 let X = parts * unitPart
                 let who = chance(0.5) ? 0 : 1
-                let r = (who == 0 ? ra : rb) * unitPart
+                let k = who == 0 ? ra : rb
+                let r = k * unitPart
                 return Raw(q: "Wie viel erhält \(who == 0 ? "A" : "B")?",
                            story: "A ist mit \(eur(caps[0])), B mit \(eur(caps[1])) an einem Unternehmen beteiligt. Der Gewinn von \(eur(X)) wird nach Kapitalanteilen verteilt.",
                            a: r, unit: "€",
-                           steps: ["Verhältnis \(fmt(caps[0])) : \(fmt(caps[1])) = \(js(ra)) : \(js(rb))", "\(js(ra)) + \(js(rb)) = \(js(parts)) Teile", "1 Teil: \(eur(X)) : \(js(parts)) = \(eur(unitPart))", "\(js(who == 0 ? ra : rb)) Teile: \(eur(r))"],
+                           steps: ["Verhältnis \(fmt(caps[0])) : \(fmt(caps[1])) = \(js(ra)) : \(js(rb))", "\(js(ra)) + \(js(rb)) = \(js(parts)) Teile", "1 Teil: \(eur(X)) : \(js(parts)) = \(eur(unitPart))", k == 1 ? "Anteil: 1 Teil = \(eur(r))" : "\(js(k)) Teile: \(js(k)) · \(eur(unitPart)) = \(eur(r))"],
                            wrong: [X / 2, (who == 0 ? rb : ra) * unitPart, r + unitPart])
             }
             let ratio: [Double]
@@ -219,11 +227,11 @@ enum U04 {
             let names = ["der erste", "der zweite", "der dritte"]
             let ratioStr = ratio.map { js($0) }.joined(separator: " : ")
             let ctx = pick([
-                "Ein Gewinn von \(eur(X)) wird im Verhältnis \(ratioStr) verteilt.",
-                "\(ratio.count == 2 ? "Zwei" : "Drei") Erben teilen \(eur(X)) im Verhältnis \(ratioStr).",
+                ("Ein Gewinn von \(eur(X)) wird im Verhältnis \(ratioStr) verteilt.", "Beteiligte"),
+                ("\(ratio.count == 2 ? "Zwei" : "Drei") Erben teilen \(eur(X)) im Verhältnis \(ratioStr).", "Erbe"),
             ])
             let w2 = abs(r - unitPart)
-            return Raw(q: "Wie viel erhält \(names[idx]) Beteiligte?", story: ctx, a: r, unit: "€",
+            return Raw(q: "Wie viel erhält \(names[idx]) \(ctx.1)?", story: ctx.0, a: r, unit: "€",
                        steps: ["Teile: \(ratio.map { js($0) }.joined(separator: " + ")) = \(js(parts))", "1 Teil: \(eur(X)) : \(js(parts)) = \(eur(unitPart))",
                                ratio[idx] == 1 ? "Anteil: 1 Teil = \(eur(r))" : "\(js(ratio[idx])) Teile: \(js(ratio[idx])) · \(eur(unitPart)) = \(eur(r))"],
                        wrong: [clean(X / Double(ratio.count)), r + unitPart, w2 != 0 ? w2 : r * 2])

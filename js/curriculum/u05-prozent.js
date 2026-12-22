@@ -13,6 +13,22 @@ const DEC = {
 };
 const ALLFR = [[1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 8], [1, 10], [1, 20], [2, 3], [3, 4], [2, 5], [3, 8], [3, 5], [5, 8]];
 
+/** Bruch → Prozent: 100 % durch den Nenner, mal den Zähler (7/8 = 100 % − 1/8). */
+function fracSteps(n, d) {
+  const one = clean(100 / d);
+  const p = clean((n / d) * 100);
+  const S = d === 16 ? ['1/8 = 12,5 %', '1/16 = die Hälfte davon = 6,25 %'] : [`1/${d} = 100 % : ${d} = ${pc(one)}`];
+  if (n > 1) S.push(n === d - 1 ? `${n}/${d} = 100 % − ${pc(one)} = ${pc(p)}` : `${n}/${d} = ${n} · ${pc(one)} = ${pc(p)}`);
+  return S;
+}
+
+const THIRDS = {
+  '1/3': ['1/3 = 100 % : 3 ≈ 33,3 %'],
+  '2/3': ['1/3 = 100 % : 3 ≈ 33,3 %', '2/3 = 200 % : 3 ≈ 66,7 %'],
+  '1/6': ['1/3 ≈ 33,3 %', '1/6 = die Hälfte davon ≈ 16,7 %'],
+  '5/6': ['1/6 = 100 % : 6 ≈ 16,7 %', '5/6 = 100 % − 1/6 ≈ 83,3 %'],
+};
+
 const frac = {
   id: 'frac',
   title: 'Brüche & Prozent',
@@ -32,6 +48,7 @@ const frac = {
         ['1/3', '≈ 33,3 %'],
       ],
     },
+    { p: 'Bruch → Prozent: 100 % durch den Nenner, mal den Zähler. 3/8 = 3 · 12,5 % = 37,5 %.' },
     { tip: 'Wer diese Tabelle kann, rechnet viele Prozentaufgaben blitzschnell: 25 % von 840 € = 840 € : 4 = 210 €.' },
     { p: 'Dezimalzahl → Prozent: Komma zwei Stellen nach rechts (0,35 = 35 %). Prozent → Dezimalzahl: zwei Stellen nach links (7 % = 0,07).' },
   ],
@@ -50,7 +67,7 @@ const frac = {
         correct: opts.indexOf(val),
         a: val,
         unit: '%',
-        steps: [`${n}/${d} = ${n} : ${d} = ${fmt(n / d, 4)}…`, `≈ ${pc(val)}`],
+        steps: THIRDS[`${n}/${d}`],
       };
     }
     if (k === 'f2p') {
@@ -61,8 +78,8 @@ const frac = {
         q: `${n}/${d}`,
         a: p,
         unit: '%',
-        steps: [`${n}/${d} = ${n} : ${d} = ${fmt(n / d)}`, `${fmt(n / d)} = ${pc(p)}`],
-        wrong: [clean(p * 2), clean(p / 2), clean(p + 5), n * 10 + d === p ? p + 10 : n * 10 + d],
+        steps: fracSteps(n, d),
+        wrong: [clean(p * 2 > 100 ? 100 - p : p * 2), clean(p / 2), clean(p + 5), n * 10 + d === p ? p + 10 : n * 10 + d],
       };
     }
     if (k === 'd2p') {
@@ -86,7 +103,7 @@ const frac = {
       options: opts.map(([a, b]) => `${a}/${b}`),
       correct: opts.findIndex(([a, b]) => a === n && b === d),
       a: p,
-      steps: [`${n}/${d} = ${n} : ${d} = ${fmt(n / d)} = ${pc(p)}`],
+      steps: fracSteps(n, d),
     };
   },
 };
@@ -160,12 +177,12 @@ const pw = {
     const [p, G, W] = pickPW(lv);
     const steps = pctSteps(p, G, '€');
     const wrong = [clean(W * 10), clean(W + G / 100), clean(Math.abs(W - G / 10)) || clean(W + G / 10), clean((G * (p + 1)) / 100)];
-    if (chance(0.35)) {
-      const ctx = pick([
-        [`Die Bank zahlt einem Vermittler ${pc(p)} Provision auf ${eur(G)}.`, 'Wie hoch ist die Provision?'],
-        [`Ein Kunde legt ${pc(p)} seines Monatsgehalts von ${eur(G)} zurück.`, 'Wie viel ist das?'],
-        [`Ein Fonds besteht zu ${pc(p)} aus Anleihen. Der Anleger hat ${eur(G)} investiert.`, 'Wie viel Euro stecken in Anleihen?'],
-      ]);
+    if (chance(0.35) && G >= 100) {
+      const list = [[`Ein Fonds besteht zu ${pc(p)} aus Anleihen. Der Anleger hat ${eur(G)} investiert.`, 'Wie viel Euro stecken in Anleihen?']];
+      if (p < 10) list.push([`Die Bank zahlt einem Vermittler ${pc(p)} Provision auf ${eur(G)}.`, 'Wie hoch ist die Provision?']);
+      if (p <= 30 && G >= 1200 && G <= 5000) list.push([`Ein Kunde legt ${pc(p)} seines Monatsgehalts von ${eur(G)} zurück.`, 'Wie viel ist das?']);
+      if (p === 19 || p === 7) list.push([`Zu einem Nettobetrag von ${eur(G)} kommen ${pc(p)} Mehrwertsteuer hinzu.`, 'Wie hoch ist die Mehrwertsteuer?']);
+      const ctx = pick(list);
       return { story: ctx[0], q: ctx[1], a: W, unit: '€', steps, wrong };
     }
     return { q: `${pc(p)} von ${eur(G)}`, expr: true, a: W, unit: '€', steps, wrong };
