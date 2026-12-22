@@ -1,5 +1,5 @@
-import { ri, pick, chance, fmt, eur, pc, clean, hasMaxDec } from '../util.js';
-import { pctSteps, divSteps } from './helpers.js';
+import { ri, pick, chance, fmt, eur, pc, clean, hasMaxDec, reduce } from '../util.js';
+import { pctSteps, divSteps, divTo } from './helpers.js';
 
 const pa = (p) => `${pc(p)} p.\u00a0a.`;
 
@@ -41,7 +41,8 @@ const rate = {
         a: r,
         unit: '€',
         steps: divSteps(K, n, '€'),
-        wrong: [r * 2, clean(K / (n / 12) / 10), r + 50],
+        // Falsche Laufzeit: ein Jahr zu viel oder zu wenig, falls das glatt ist
+        wrong: [r * 2, n > 12 && Number.isInteger(K / (n - 12)) ? K / (n - 12) : Number.isInteger(K / (n + 12)) ? K / (n + 12) : r - 50, r + 50],
       };
     }
     if (k === 'cost') {
@@ -71,12 +72,12 @@ const rate = {
         q: 'Wie viele Monate braucht sie (ohne Zinsen)?',
         a: n,
         unit: 'Monate',
-        steps: divSteps(goal, r).map((s) => s),
+        steps: divTo(goal, r, 'Monate'),
         wrong: [n + 1, n * 2, Math.max(1, n - 2)],
       };
     }
     // flat: vereinfachter Ratenkredit (Zinsen auf den Ursprungsbetrag)
-    const [K, p, y] = pick([[12000, 5, 2], [6000, 4, 2], [12000, 3, 2], [24000, 5, 1], [9000, 4, 1], [18000, 6, 2]]);
+    const [K, p, y] = pick([[12000, 5, 2], [6000, 4, 2], [12000, 3, 2], [24000, 5, 1], [9000, 4, 1], [18000, 6, 2], [24000, 4, 2], [12000, 4, 1], [6000, 5, 2], [18000, 4, 1]]);
     const n = y * 12;
     const Z = clean((K * p * y) / 100);
     const r = clean((K + Z) / n);
@@ -85,7 +86,7 @@ const rate = {
       q: 'Wie hoch ist eine Rate?',
       a: r,
       unit: '€',
-      steps: [`Zinsen: ${pc(p)} von ${eur(K)} · ${y} = ${eur(Z)}`, `Gesamt: ${eur(K)} + ${eur(Z)} = ${eur(K + Z)}`, `${eur(K + Z)} : ${n} = ${eur(r)}`],
+      steps: [...(y === 1 ? [`Zinsen: ${pc(p)} von ${eur(K)} = ${eur(Z)}`] : [`Zinsen pro Jahr: ${pc(p)} von ${eur(K)} = ${eur(Z / y)}`, `${y} Jahre: ${y} · ${eur(Z / y)} = ${eur(Z)}`]), `Gesamt: ${eur(K)} + ${eur(Z)} = ${eur(K + Z)}`, `${eur(K + Z)} : ${n} = ${eur(r)}`],
       wrong: [clean(K / n), clean((K + Z / y) / n), clean(r + 50)],
     };
   },
@@ -115,6 +116,12 @@ const ann = {
       [400000, 3.5, 1.5],
       [480000, 3, 2],
       [250000, 2.5, 2.5],
+      [240000, 3.5, 2.5],
+      [270000, 4, 2],
+      [210000, 3.5, 2.5],
+      [300000, 3, 2],
+      [360000, 3.5, 1.5],
+      [180000, 3, 2],
     ];
     let K, z, t;
     let tries = 0;
@@ -160,7 +167,7 @@ const ann = {
       q: 'Wie hoch ist der Tilgungsanteil der ersten Monatsrate?',
       a: Tm,
       unit: '€',
-      steps: [`Zinsanteil: ${pc(z)} von ${eur(K)} : 12 = ${eur(Zm)}`, `Tilgung: ${eur(M)} − ${eur(Zm)} = ${eur(Tm)}`],
+      steps: [`Jahreszinsen anfangs: ${pc(z)} von ${eur(K)} = ${eur((K * z) / 100)}`, `Zinsanteil: ${eur((K * z) / 100)} : 12 = ${eur(Zm)}`, `Tilgung: ${eur(M)} − ${eur(Zm)} = ${eur(Tm)}`],
       wrong: [Zm, clean((K * t) / 100), M],
     };
   },
@@ -176,19 +183,19 @@ const bel = {
     { f: 'Max. erstrangiger Kredit = Beleihungswert · Beleihungsgrenze' },
     { f: 'Beleihungsauslauf = Darlehen : Beleihungswert · 100' },
     { f: 'Darlehensbedarf = Kaufpreis + Nebenkosten − Eigenkapital' },
-    { tip: 'Kaufnebenkosten (Grunderwerbsteuer, Notar, Grundbuch, ggf. Makler) liegen je nach Bundesland oft bei rund 7–15 % des Kaufpreises. In den Aufgaben rechnen wir mit runden Werten.' },
+    { tip: 'Kaufnebenkosten (Grunderwerbsteuer, Notar, Grundbuch, ggf. Makler) liegen je nach Bundesland und Makler bei rund 5–12 % des Kaufpreises. In den Aufgaben rechnen wir mit runden Werten.' },
   ],
   gen(lv) {
-    const k = lv === 1 ? pick(['ek', 'nk']) : lv === 2 ? pick(['grenze', 'bedarf', 'ek']) : pick(['auslauf', 'combo', 'grenze']);
+    const k = lv === 1 ? pick(['ek', 'nk']) : lv === 2 ? pick(['grenze', 'bedarf', 'ek']) : pick(['auslauf', 'combo']);
     if (k === 'ek') {
       const P = 10000 * ri(15, 60);
-      const q = pick([10, 20, 25, 30]);
+      const q = pick(lv === 1 ? [10, 20, 25, 30] : [15, 35, 40]);
       const E = clean((P * q) / 100);
       return { story: `Kaufpreis einer Wohnung: ${eur(P)}. Die Bank erwartet ${pc(q)} Eigenkapital.`, q: 'Wie viel Eigenkapital ist nötig?', a: E, unit: '€', steps: pctSteps(q, P, '€'), wrong: [clean(P - E), clean(E * 10), clean(E / 2)] };
     }
     if (k === 'nk') {
       const P = 10000 * ri(15, 60);
-      const q = pick([10, 5, 12, 8]);
+      const q = pick([10, 8, 12]);
       const N = clean((P * q) / 100);
       return {
         story: `Kaufpreis: ${eur(P)}. Für Nebenkosten werden ${pc(q)} des Kaufpreises angesetzt.`,
@@ -216,7 +223,7 @@ const bel = {
       const P = 10000 * ri(20, 50);
       const E = 5000 * ri(6, 30);
       return {
-        story: `Kaufpreis: ${eur(P)} (Nebenkosten bereits enthalten). Der Kunde bringt ${eur(E)} Eigenkapital mit.`,
+        story: `Gesamtkosten (Kaufpreis und Nebenkosten): ${eur(P)}. Der Kunde bringt ${eur(E)} Eigenkapital mit.`,
         q: 'Wie hoch ist der Darlehensbedarf?',
         a: P - E,
         unit: '€',
@@ -225,15 +232,16 @@ const bel = {
       };
     }
     if (k === 'auslauf') {
-      const [D, W] = pick([[240000, 300000], [150000, 200000], [180000, 300000], [210000, 300000], [160000, 200000], [270000, 300000], [200000, 250000], [300000, 400000]]);
+      const [D, W] = pick([[240000, 300000], [150000, 200000], [180000, 300000], [210000, 300000], [160000, 200000], [270000, 300000], [200000, 250000], [300000, 400000], [120000, 200000], [225000, 300000], [260000, 400000], [275000, 500000], [350000, 500000], [170000, 200000], [320000, 400000], [425000, 500000]]);
       const r = clean((D / W) * 100);
+      const [a, b] = reduce(D, W);
       return {
         story: `Ein Darlehen über ${eur(D)} ist durch eine Immobilie mit ${eur(W)} Beleihungswert gesichert.`,
         q: 'Wie hoch ist der Beleihungsauslauf?',
         a: r,
         unit: '%',
-        steps: [`${fmt(D)} von ${fmt(W)} = ${fmt(D / 10000)}/${fmt(W / 10000)}`, `= ${pc(r)}`],
-        wrong: [clean((W / D) * 100), clean(100 - r), clean(r + 10)],
+        steps: [`${eur(D)} von ${eur(W)} = ${a}/${b}`, `${a}/${b} = ${r}/100 = ${pc(r)}`],
+        wrong: [clean(100 - r), clean(r + 10), clean(r - 5)],
       };
     }
     const P = 50000 * ri(5, 9);

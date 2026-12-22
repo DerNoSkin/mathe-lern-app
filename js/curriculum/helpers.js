@@ -194,14 +194,35 @@ export function divSteps(x, d, u = '') {
 /** Teilen durch einen Kurs mit Nachkommastellen: Komma verschieben, Probe. */
 export function divRateSteps(amount, rate, uIn, uOut) {
   const r = clean(amount / rate);
+  const probe = `Probe: ${F(r, uOut)} · ${fmt(rate)} = ${F(amount, uIn)} ✓`;
+  // 250 und 750 über den Tausender: 270 USD sind ein Viertel von 1.080 USD
+  if (r === 250 || r === 750) {
+    const h = clean(rate * 1000);
+    const S = [`Vergleichen: ${F(1000, uOut)} = ${F(h, uIn)}`];
+    if (r === 250) S.push(`${F(h, uIn)} : 4 = ${F(amount, uIn)}, also ein Viertel: ${F(1000, uOut)} : 4 = ${F(250, uOut)}`);
+    else S.push(`3/4 von ${F(h, uIn)} = ${F(amount, uIn)}, also auch 3/4 von ${F(1000, uOut)} = ${F(750, uOut)}`);
+    return [...S, probe];
+  }
+  if (rate === 1.25) return [`Beides mal 4: ${fmt(amount)} : 1,25 = ${fmt(amount * 4)} : 5`, `${fmt(amount * 4)} : 5 = ${fmt(r)}`, probe];
   const S = [];
-  let k = 1;
-  while (!Number.isInteger(clean(rate * k)) && k < 10000) k *= 10;
-  if (k > 1) S.push(`Komma verschieben: ${fmt(amount)} : ${fmt(rate)} = ${fmt(amount * k)} : ${fmt(rate * k)}`);
-  S.push(`${fmt(amount * k)} : ${fmt(rate * k)} = ${fmt(r)}`);
-  S.push(`Probe: ${fmt(r)} · ${fmt(rate)} = ${fmt(amount)}${uIn ? ' ' + uIn : ''} ✓`);
-  S.push(`Ergebnis: ${F(r, uOut)}`);
-  return S;
+  let A = amount;
+  let B = rate;
+  while (!Number.isInteger(B)) {
+    A = clean(A * 10);
+    B = clean(B * 10);
+  }
+  if (B !== rate) S.push(`Komma verschieben: ${fmt(amount)} : ${fmt(rate)} = ${fmt(A)} : ${fmt(B)}`);
+  if (B % 10 === 0 && A % 10 === 0) {
+    S.push(`Null kürzen: ${fmt(A)} : ${fmt(B)} = ${fmt(A / 10)} : ${fmt(B / 10)}`);
+    A /= 10;
+    B /= 10;
+  }
+  // Nullen weglassen: 432 : 108 = 4, also 43.200 : 108 = 400
+  let m = r;
+  while (m % 10 === 0 && m > 0) m /= 10;
+  if (m > 1) S.push(`${fmt(m * B)} : ${fmt(B)} = ${fmt(m)}, also ${fmt(A)} : ${fmt(B)} = ${fmt(r)}`);
+  else S.push(`${fmt(A)} : ${fmt(B)} = ${fmt(r)}`);
+  return [...S, probe];
 }
 
 const NAMED = { 0.5: 'die Hälfte', 0.25: 'ein Viertel', 0.75: 'drei Viertel', 0.2: 'ein Fünftel', 0.1: 'ein Zehntel' };
@@ -252,6 +273,8 @@ export function pctSteps(p, G, u = '') {
     S.push(`10 % = ${f(t10)}`, `${a} % = ${f(wa)}`, `5 % = ${f(t10 / 2)}`, `${p} % = ${f(wa)} + ${f(t10 / 2)} = ${f(W)}`);
   } else if (p === 2.5) S.push(`10 % = ${f(t10)}`, `2,5 % = ein Viertel davon: ${f(t10)} : 4 = ${f(W)}`);
   else if (p === 0.5) S.push(`1 % = ${f(t1)}`, `0,5 % = die Hälfte davon = ${f(W)}`);
+  else if (p === 0.25) S.push(`1 % = ${f(t1)}`, `0,25 % = ein Viertel davon: ${f(t1)} : 4 = ${f(W)}`);
+  else if (p === 0.75) S.push(`1 % = ${f(t1)}`, `0,25 % = ${f(t1)} : 4 = ${f(t1 / 4)}`, `0,75 % = 3 · ${f(t1 / 4)} = ${f(W)}`);
   else if (p === 19) S.push(`20 % = ${f(t10 * 2)}`, `1 % = ${f(t1)}`, `19 % = ${f(t10 * 2)} − ${f(t1)} = ${f(W)}`);
   else if (p === 9) S.push(`10 % = ${f(t10)}`, `1 % = ${f(t1)}`, `9 % = ${f(t10)} − ${f(t1)} = ${f(W)}`);
   else if (p === 18) S.push(`20 % = ${f(t10 * 2)}`, `2 % = ${f(t1 * 2)}`, `18 % = ${f(t10 * 2)} − ${f(t1 * 2)} = ${f(W)}`);

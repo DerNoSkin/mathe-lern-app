@@ -1,4 +1,4 @@
-import { ri, pick, chance, fmt, eur, pc, clean, shuffle, hasMaxDec } from '../util.js';
+import { ri, pick, chance, fmt, eur, pc, clean, shuffle, hasMaxDec, gcd, reduce } from '../util.js';
 import { pctSteps } from './helpers.js';
 
 const pa = (p) => `${pc(p)} p.\u00a0a.`;
@@ -18,14 +18,14 @@ const zz = {
     let K, p, n;
     let ask = 'end';
     if (lv === 1) {
-      [K, p] = pick([[1000, 10], [2000, 10], [5000, 10], [10000, 10], [1000, 5], [2000, 5], [4000, 5], [10000, 5], [20000, 10]]);
+      [K, p] = pick([[1000, 10], [2000, 10], [5000, 10], [10000, 10], [1000, 5], [2000, 5], [4000, 5], [10000, 5], [20000, 10], [3000, 10], [4000, 10], [8000, 10], [6000, 5], [8000, 5]]);
       n = 2;
     } else if (lv === 2) {
-      [K, p] = pick([[10000, 2], [10000, 3], [10000, 4], [5000, 4], [20000, 3], [50000, 2], [5000, 2], [10000, 1]]);
+      [K, p] = pick([[10000, 2], [10000, 3], [10000, 4], [5000, 4], [20000, 3], [50000, 2], [5000, 2], [10000, 1], [20000, 2], [25000, 2], [25000, 4], [50000, 3], [30000, 2], [20000, 4]]);
       n = 2;
       if (chance(0.35)) ask = 'z2';
     } else {
-      [K, p, n] = pick([[1000, 10, 3], [2000, 10, 3], [10000, 10, 3], [8000, 5, 3], [4000, 5, 3], [20000, 5, 3], [10000, 5, 3]]);
+      [K, p, n] = pick([[1000, 10, 3], [2000, 10, 3], [10000, 10, 3], [8000, 5, 3], [4000, 5, 3], [20000, 5, 3], [10000, 5, 3], [5000, 10, 3], [20000, 10, 3], [40000, 5, 3], [16000, 5, 3]]);
       if (chance(0.3)) ask = 'sum';
     }
     const steps = [];
@@ -40,10 +40,10 @@ const zz = {
     if (ask === 'z2') {
       return {
         story: `${eur(K)} werden mit Zinseszins zu ${pa(p)} angelegt.`,
-        q: 'Wie viel Zinsen gibt es im 2. Jahr?',
+        q: 'Wie hoch sind die Zinsen im 2.\u00a0Jahr?',
         a: yearZ[1],
         unit: '€',
-        steps: [steps[0], `Zinsen im 2. Jahr: ${pc(p)} von ${eur(K + yearZ[0])} = ${eur(yearZ[1])}`],
+        steps: [steps[0], `Zinsen im 2.\u00a0Jahr: ${pc(p)} von ${eur(K + yearZ[0])} = ${eur(yearZ[1])}`],
         wrong: [yearZ[0], clean(yearZ[0] * 2), clean(yearZ[1] + yearZ[0])],
       };
     }
@@ -51,7 +51,7 @@ const zz = {
       const total = clean(k - K);
       return {
         story: `${eur(K)} liegen ${n} Jahre mit Zinseszins zu ${pa(p)}.`,
-        q: 'Wie viel Zinsen sind es insgesamt?',
+        q: 'Wie hoch sind die Zinsen insgesamt?',
         a: total,
         unit: '€',
         steps: [...steps, `Zinsen insgesamt: ${eur(k)} − ${eur(K)} = ${eur(total)}`],
@@ -69,6 +69,13 @@ const zz = {
   },
 };
 
+/** 72 : p in Jahren; krumme Sätze erweitern (72 : 4,5 = 144 : 9). */
+function steps72(p) {
+  const f = Number.isInteger(p) ? 1 : Number.isInteger(2 * p) ? 2 : 5;
+  if (f === 1) return [`72 : ${p} = ${72 / p} Jahre`];
+  return [`Beides mal ${f}: 72 : ${fmt(p)} = ${72 * f} : ${fmt(p * f)}`, `${72 * f} : ${fmt(p * f)} = ${fmt(72 / p)} Jahre`];
+}
+
 const r72 = {
   id: 'r72',
   title: '72er-Regel & Realzins',
@@ -80,40 +87,54 @@ const r72 = {
     { p: 'Der **Realzins** zeigt, was nach Abzug der Inflation übrig bleibt.' },
     { f: 'Realzins ≈ Nominalzins − Inflationsrate' },
     { tip: 'Die 72er-Regel funktioniert auch rückwärts – und für die Inflation: Bei 2 % Inflation halbiert sich die Kaufkraft in etwa 36 Jahren.' },
+    { tip: 'Krumme Sätze erweitern: 72 : 4,5 = 144 : 9 = 16 Jahre. Und wer real 1 % verdienen will, braucht bei 2 % Inflation etwa 3 % Zinsen.' },
   ],
   gen(lv) {
-    const k = lv === 1 ? 'dbl' : lv === 2 ? pick(['dbl', 'inv', 'inv']) : pick(['real', 'real', 'half', 'inv']);
+    const k = lv === 1 ? 'dbl' : lv === 2 ? pick(['dbl', 'inv', 'real']) : pick(['dbl', 'inv', 'half', 'need']);
     if (k === 'dbl') {
-      const p = lv === 1 ? pick([6, 8, 9, 12]) : pick([2, 3, 4, 6, 8]);
+      const p = pick(lv === 1 ? [2, 3, 4, 6, 8, 9, 12, 4.5, 3.6, 7.2] : lv === 2 ? [1, 2, 3, 4, 6, 8, 1.5, 4.5] : [1.5, 1.8, 2.4, 3.6, 4.5, 7.2]);
       return {
         story: `Ein Kapital wird zu ${pa(p)} mit Zinseszins angelegt.`,
         q: 'Nach wie vielen Jahren hat es sich ungefähr verdoppelt? (72er-Regel)',
-        a: 72 / p,
+        a: clean(72 / p),
         unit: 'Jahre',
-        steps: [`72 : ${p} = ${72 / p} Jahre`],
-        wrong: [100 / p === Math.round(100 / p) ? 100 / p : 72 / p + 2, 72 / p + 6, (72 / p) * 2],
+        steps: steps72(p),
+        wrong: [100 / p === Math.round(100 / p) ? 100 / p : clean(72 / p + 2), clean(72 / p + 6), clean((72 / p) * 2)],
       };
     }
     if (k === 'inv') {
-      const y = pick([6, 8, 9, 12, 18, 24]);
+      const y = pick(lv === 2 ? [6, 8, 9, 12, 18, 24, 36] : [10, 16, 20, 30, 40, 48]);
+      const g = gcd(72, y);
       return {
         story: `Ein Kunde möchte, dass sich sein Geld in ${y} Jahren verdoppelt.`,
         q: 'Welcher Zinssatz ist dafür ungefähr nötig? (72er-Regel)',
-        a: 72 / y,
+        a: clean(72 / y),
         unit: '%',
-        steps: [`72 : ${y} = ${pc(72 / y)}`],
-        wrong: [clean(100 / y) && hasMaxDec(100 / y, 1) ? clean(100 / y) : 72 / y + 1, 72 / y + 2, (72 / y) * 2],
+        steps: [`72 : ${y} = ${g > 1 && g < y ? `${72 / g} : ${y / g} = ` : ''}${pc(72 / y)}`],
+        wrong: [clean(100 / y) && hasMaxDec(100 / y, 1) ? clean(100 / y) : clean(72 / y + 1), clean(72 / y + 2), clean((72 / y) * 2)],
       };
     }
     if (k === 'half') {
-      const i = pick([2, 3, 4, 6]);
+      const i = pick([1.5, 1.8, 2, 2.4, 3, 3.6, 4, 6, 8]);
       return {
         story: `Die Inflationsrate liegt dauerhaft bei ${pc(i)}.`,
         q: 'Nach wie vielen Jahren hat sich die Kaufkraft ungefähr halbiert?',
-        a: 72 / i,
+        a: clean(72 / i),
         unit: 'Jahre',
-        steps: [`72er-Regel: 72 : ${i} = ${72 / i} Jahre`],
-        wrong: [72 / i + 6, (72 / i) * 2, 50 / i === Math.round(50 / i) ? 50 / i : 72 / i - 2],
+        steps: steps72(i),
+        wrong: [clean(72 / i + 6), clean((72 / i) * 2), 50 / i === Math.round(50 / i) ? 50 / i : clean(72 / i - 2)],
+      };
+    }
+    if (k === 'need') {
+      const inf = pick([1.4, 1.8, 2.2, 2.5, 2.7, 3.1]);
+      const real = pick([0.5, 0.8, 1, 1.5, 2]);
+      return {
+        story: `Eine Anlage soll nach Abzug der Inflation real ${pc(real)} bringen. Die Inflation liegt bei ${pc(inf)}.`,
+        q: 'Welcher Zinssatz ist dafür ungefähr nötig?',
+        a: clean(real + inf),
+        unit: '%',
+        steps: ['Nominalzins ≈ Realzins + Inflationsrate', `${pc(real)} + ${pc(inf)} = ${pc(real + inf)}`],
+        wrong: [clean(Math.abs(inf - real)), clean(real + inf + 1), clean(real + inf - 0.5)],
       };
     }
     const nom = pick([1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
@@ -136,6 +157,25 @@ const r72 = {
   },
 };
 
+/** Stückzahl · Preis im Kopf: über 100 (50 = die Hälfte, 25 = ein Viertel) oder erst die Ziffer, dann die Nullen. */
+function countSteps(n, x) {
+  const r = clean(n * x);
+  const h = clean(100 * x);
+  if (n === 150) return [`100 · ${eur(x)} = ${eur(h)}`, `50 · ${eur(x)} = die Hälfte davon = ${eur(h / 2)}`, `${eur(h)} + ${eur(h / 2)} = ${eur(r)}`];
+  if (n === 50 || n === 25) return [`100 · ${eur(x)} = ${eur(h)}`, `${eur(h)} : ${100 / n} = ${eur(r)}`];
+  const m = n >= 100 ? 100 : 10;
+  if (n === m) return [`${n} · ${eur(x)} = ${eur(r)}`];
+  return [`${n / m} · ${eur(x)} = ${eur((n / m) * x)}`, `${m} · ${eur((n / m) * x)} = ${eur(r)}`];
+}
+
+/** Dividendenrendite d von kurs: als 1/b, über 1 % des Kurses oder auf Hundertstel. */
+function yieldSteps(d, kurs, rd) {
+  const [a, b] = reduce(d, kurs);
+  if (a === 1) return [`${eur(kurs)} : ${eur(d)} = ${b}, also 1/${b} des Kurses`, `100 % : ${b} = ${pc(rd)}`];
+  if (hasMaxDec(kurs / 100, 2)) return [`1 % von ${eur(kurs)} = ${eur(kurs / 100)}`, `${eur(d)} : ${eur(kurs / 100)} = ${fmt(rd)} → ${pc(rd)}`];
+  return [`${eur(d)} von ${eur(kurs)} = ${a}/${b} = ${fmt(rd)}/100`, `= ${pc(rd)}`];
+}
+
 const akt = {
   id: 'akt',
   title: 'Aktien',
@@ -145,7 +185,7 @@ const akt = {
     { f: 'Kurswert = Stückzahl · Kurs' },
     { f: 'Dividendenrendite = Dividende : Kurs · 100' },
     { ex: 'Dividende 2 €, Kurs 50 €', steps: ['2 € von 50 € = 4/100', 'Dividendenrendite: 4 %'] },
-    { tip: 'Die Dividendenrendite ist nichts anderes als ein Prozentsatz – das kennst du schon aus der Prozentrechnung.' },
+    { tip: 'Die Dividendenrendite ist ein ganz normaler Prozentsatz. Schnell geht es über 1 % des Kurses: 1 % von 40 € = 0,40 €, also sind 1,20 € Dividende 3 %.' },
     { p: 'Gewinn oder Verlust = Stückzahl · (Verkaufskurs − Kaufkurs). Gebühren kommen in der Praxis noch dazu.' },
   ],
   gen(lv) {
@@ -155,13 +195,13 @@ const akt = {
       const price = k === 'kw' ? ri(5, 120) : clean(ri(5, 80) + pick([0.5, 0.25, 0.4, 0.2, 0.75]));
       const r = clean(n * price);
       if (!hasMaxDec(r, 2)) return akt.gen(lv);
-      return { story: `Ein Kunde kauft ${n} Aktien zum Kurs von ${eur(price)}.`, q: 'Wie hoch ist der Kurswert?', a: r, unit: '€', steps: [`${n} · ${eur(price)} = ${eur(r)}`], wrong: [clean(r * 10), clean(r / 10), clean(r + price)] };
+      return { story: `Ein Kunde kauft ${n} Aktien zum Kurs von ${eur(price)}.`, q: 'Wie hoch ist der Kurswert?', a: r, unit: '€', steps: countSteps(n, price), wrong: [clean(r * 10), clean(r / 10), clean(r + price)] };
     }
     if (k === 'div') {
       const n = pick([100, 200, 50, 300, 500, 40]);
       const d = pick([0.5, 1, 1.5, 2, 2.5, 3, 1.2, 0.8]);
       const r = clean(n * d);
-      return { story: `Ein Anleger hat ${n} Aktien. Die Dividende beträgt ${eur(d)} je Aktie.`, q: 'Wie viel Dividende erhält er insgesamt (vor Steuern)?', a: r, unit: '€', steps: [`${n} · ${eur(d)} = ${eur(r)}`], wrong: [clean(r * 10), clean(r / 10), clean(r + n)] };
+      return { story: `Ein Anleger hat ${n} Aktien. Die Dividende beträgt ${eur(d)} je Aktie.`, q: 'Wie viel Dividende erhält er insgesamt (vor Steuern)?', a: r, unit: '€', steps: countSteps(n, d), wrong: [clean(r * 10), clean(r / 10), clean(r + n)] };
     }
     if (k === 'rend' || k === 'inv') {
       let d, rd, price;
@@ -178,7 +218,7 @@ const akt = {
           q: 'Wie hoch ist die Dividendenrendite?',
           a: rd,
           unit: '%',
-          steps: [`${eur(d)} von ${eur(price)} = ${fmt(d / price)}`, `= ${pc(rd)}`],
+          steps: yieldSteps(d, price, rd),
           wrong: [clean(rd * 2), clean(rd / 2), clean(price / d) && hasMaxDec(price / d, 1) ? clean(price / d) : rd + 1],
         };
       // 1 % ungerundet zeigen: „3 € : 8 = 0,375 €“, damit „100 % = 37,50 €“ dazu passt
@@ -204,7 +244,7 @@ const akt = {
         q: `Wie hoch ist der ${up ? 'Gewinn' : 'Verlust'} (ohne Gebühren)?`,
         a: r,
         unit: '€',
-        steps: [`Differenz je Aktie: ${eur(Math.abs(sell - buy))}`, `${n} · ${eur(diff)} = ${eur(r)}`],
+        steps: [`Differenz je Aktie: ${eur(Math.abs(sell - buy))}`, ...countSteps(n, diff)],
         wrong: [clean(n * sell), clean(r * 10), clean(diff)],
       };
     }
@@ -247,7 +287,7 @@ const anl = {
         a: r,
         unit: '€',
         steps: [`${pc(kurs)} von ${eur(N)}`, `${pc(diff)} von ${eur(N)} = ${eur((N * diff) / 100)}`, `${eur(N)} ${kurs < 100 ? '−' : '+'} ${eur((N * diff) / 100)} = ${eur(r)}`],
-        wrong: [clean(N - (N * diff) / 100 === r ? N + (N * diff) / 100 : N - (N * diff) / 100), clean(N * kurs), N],
+        wrong: [clean(N - (N * diff) / 100 === r ? N + (N * diff) / 100 : N - (N * diff) / 100), clean(kurs < 100 ? N - (N * diff) / 10 : N + (N * diff) / 10), N],
       };
     }
     if (k === 'kup' || k === 'kupd') {
@@ -267,12 +307,13 @@ const anl = {
     if (k === 'lv') {
       const [c, kurs] = pick([[3, 75], [4, 80], [2, 80], [5, 125], [6, 120], [4.5, 90], [3, 120], [2.4, 80], [3, 60], [4, 50], [2, 50], [1.5, 75]]);
       const r = clean((c / kurs) * 100);
+      const [a, b] = reduce(c, kurs);
       return {
         story: `Eine Anleihe mit ${pc(c)} Kupon notiert bei ${pc(kurs)}.`,
         q: 'Wie hoch ist die laufende Verzinsung?',
         a: r,
         unit: '%',
-        steps: [`${fmt(c)} : ${fmt(kurs)} · 100`, `= ${fmt(c)} von ${fmt(kurs)} = ${pc(r)}`],
+        steps: [`${fmt(c)} von ${fmt(kurs)} = ${a}/${b}`, `${a}/${b} = ${pc(r)}`],
         wrong: [c, clean((c * kurs) / 100), clean(r + 1)],
       };
     }
@@ -284,7 +325,7 @@ const anl = {
       q: 'Wie hoch ist der Kursgewinn?',
       a: r,
       unit: '€',
-      steps: [`Rückzahlung: ${eur(N)}`, `Kaufpreis: ${pc(buy)} von ${eur(N)} = ${eur((N * buy) / 100)}`, `Kursgewinn: ${eur(r)}`],
+      steps: [`100 % − ${pc(buy)} = ${pc(100 - buy)}`, `${pc(100 - buy)} von ${eur(N)} = ${eur(r)}`],
       wrong: [clean(r * 10), clean((N * buy) / 100), clean(r * 2)],
     };
   },

@@ -253,14 +253,35 @@ func divSteps(_ x: Double, _ d: Double, _ u: String = "") -> [String] {
 /// Teilen durch einen Kurs mit Nachkommastellen: Komma verschieben, Probe.
 func divRateSteps(_ amount: Double, _ rate: Double, _ uIn: String, _ uOut: String) -> [String] {
     let r = clean(amount / rate)
+    let probe = "Probe: \(F(r, uOut)) · \(fmt(rate)) = \(F(amount, uIn)) ✓"
+    // 250 und 750 über den Tausender: 270 USD sind ein Viertel von 1.080 USD
+    if r == 250 || r == 750 {
+        let h = clean(rate * 1000)
+        var S = ["Vergleichen: \(F(1000, uOut)) = \(F(h, uIn))"]
+        if r == 250 { S.append("\(F(h, uIn)) : 4 = \(F(amount, uIn)), also ein Viertel: \(F(1000, uOut)) : 4 = \(F(250, uOut))") }
+        else { S.append("3/4 von \(F(h, uIn)) = \(F(amount, uIn)), also auch 3/4 von \(F(1000, uOut)) = \(F(750, uOut))") }
+        return S + [probe]
+    }
+    if rate == 1.25 { return ["Beides mal 4: \(fmt(amount)) : 1,25 = \(fmt(amount * 4)) : 5", "\(fmt(amount * 4)) : 5 = \(fmt(r))", probe] }
     var S: [String] = []
-    var k = 1.0
-    while !isInt(clean(rate * k)), k < 10000 { k *= 10 }
-    if k > 1 { S.append("Komma verschieben: \(fmt(amount)) : \(fmt(rate)) = \(fmt(amount * k)) : \(fmt(rate * k))") }
-    S.append("\(fmt(amount * k)) : \(fmt(rate * k)) = \(fmt(r))")
-    S.append("Probe: \(fmt(r)) · \(fmt(rate)) = \(fmt(amount))\(uIn.isEmpty ? "" : " " + uIn) ✓")
-    S.append("Ergebnis: \(F(r, uOut))")
-    return S
+    var A = amount
+    var B = rate
+    while !isInt(B) {
+        A = clean(A * 10)
+        B = clean(B * 10)
+    }
+    if B != rate { S.append("Komma verschieben: \(fmt(amount)) : \(fmt(rate)) = \(fmt(A)) : \(fmt(B))") }
+    if B % 10 == 0, A % 10 == 0 {
+        S.append("Null kürzen: \(fmt(A)) : \(fmt(B)) = \(fmt(A / 10)) : \(fmt(B / 10))")
+        A /= 10
+        B /= 10
+    }
+    // Nullen weglassen: 432 : 108 = 4, also 43.200 : 108 = 400
+    var m = r
+    while m % 10 == 0, m > 0 { m /= 10 }
+    if m > 1 { S.append("\(fmt(m * B)) : \(fmt(B)) = \(fmt(m)), also \(fmt(A)) : \(fmt(B)) = \(fmt(r))") }
+    else { S.append("\(fmt(A)) : \(fmt(B)) = \(fmt(r))") }
+    return S + [probe]
 }
 
 let NAMED: [Double: String] = [0.5: "die Hälfte", 0.25: "ein Viertel", 0.75: "drei Viertel", 0.2: "ein Fünftel", 0.1: "ein Zehntel"]
@@ -312,6 +333,8 @@ func pctSteps(_ p: Double, _ G: Double, _ u: String = "") -> [String] {
     }
     else if p == 2.5 { S += ["10 % = \(f(t10))", "2,5 % = ein Viertel davon: \(f(t10)) : 4 = \(f(W))"] }
     else if p == 0.5 { S += ["1 % = \(f(t1))", "0,5 % = die Hälfte davon = \(f(W))"] }
+    else if p == 0.25 { S += ["1 % = \(f(t1))", "0,25 % = ein Viertel davon: \(f(t1)) : 4 = \(f(W))"] }
+    else if p == 0.75 { S += ["1 % = \(f(t1))", "0,25 % = \(f(t1)) : 4 = \(f(t1 / 4))", "0,75 % = 3 · \(f(t1 / 4)) = \(f(W))"] }
     else if p == 19 { S += ["20 % = \(f(t10 * 2))", "1 % = \(f(t1))", "19 % = \(f(t10 * 2)) − \(f(t1)) = \(f(W))"] }
     else if p == 9 { S += ["10 % = \(f(t10))", "1 % = \(f(t1))", "9 % = \(f(t10)) − \(f(t1)) = \(f(W))"] }
     else if p == 18 { S += ["20 % = \(f(t10 * 2))", "2 % = \(f(t1 * 2))", "18 % = \(f(t10 * 2)) − \(f(t1 * 2)) = \(f(W))"] }
