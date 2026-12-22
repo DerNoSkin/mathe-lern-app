@@ -1,5 +1,12 @@
 # Baut die iPhone-App auf einem macOS-Rechner von GitHub (Xcode), prüft den Kern mit den Tests
 # und tippt die App im Simulator durch. Compilerfehler und fehlgeschlagene Tests erscheinen als Anmerkungen am Lauf.
+#
+# Mac-Minuten zählen bei privaten Repositorys zehnfach. Stichwörter in der Commit-Nachricht steuern deshalb, was läuft:
+#   [nur-bau]  nur Kerntests und Bauen, keine Oberflächentests
+#   [screens]  Bildschirmfotos nach ios/screenshots
+#   [netz]     Fortschritt übersteht Löschen und Neuinstallieren (Schlüsselbund)
+#   [skript]   Installationsskript mit den Werkzeugen eines echten Macs
+#   [alt]      zusätzlich mit einem älteren Xcode bauen
 name: iOS-App
 
 on:
@@ -70,9 +77,9 @@ jobs:
         working-directory: ios
         run: |
           set +e
+          # Gleich mit den Oberflächentests bauen, dann muss der Testschritt nichts mehr übersetzen
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build > build.log 2>&1
+            -destination "id=$SIM_BIG" -derivedDataPath build build-for-testing > build.log 2>&1
           code=$?
           tail -5 build.log
           enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
@@ -80,6 +87,7 @@ jobs:
           warns=$(grep -E ": warning: " build.log | grep -v "/build/" | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -60)
           if [ -n "$errs" ]; then echo "::error title=Swift-Fehler ($(echo "$errs" | wc -l | tr -d ' '))::$(printf '%s\n' "$errs" | enc)"; fi
           if [ -n "$warns" ]; then echo "::warning title=Swift-Warnungen ($(echo "$warns" | wc -l | tr -d ' '))::$(printf '%s\n' "$warns" | enc)"; fi
+          if [ $code -ne 0 ] && [ -z "$errs" ]; then echo "::error title=Bauen::$(tail -30 build.log | enc)"; fi
           exit $code
 
       - name: App für ein echtes iPhone bauen (ohne Signatur)
@@ -93,7 +101,7 @@ jobs:
       # Das Installationsskript mit dem Bash und den Werkzeugen eines echten Macs: einmal ohne iPhone und einmal
       # mit einem vorgetäuschten iPhone samt fast abgelaufenem Signierprofil. Das Bauen muss dann am Gerät
       # scheitern, und das beiseitegelegte Profil muss danach wieder an seinem Platz liegen.
-      # Dauert rund 2 Minuten (Xcode wartet auf das Gerät), daher nur auf Wunsch: [skript] oder manueller Start.
+      # Dauert rund 2 Minuten (Xcode wartet auf das Gerät), daher nur auf Wunsch.
       - name: Installationsskript prüfen
         if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[skript]') }}
         working-directory: ios
@@ -128,12 +136,48 @@ jobs:
           echo "::notice title=Installationsskript::$(tail -5 mit.log | tr '\n' ' ')"
           rm -rf "$DIR/test.mobileprovision" shim ohne.log mit.log build/device
 
+      # Der Fortschritt soll auch das Löschen der App überstehen: Lernstand unterschieben, App in den Hintergrund
+      # schicken, löschen, neu installieren – danach muss der Lernstand wieder als Datei da sein.
+      - name: Sicherheitsnetz prüfen (löschen und neu installieren)
+        if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[netz]') }}
+        working-directory: ios
+        run: |
+          set +e
+          APP=build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
+          BID=de.kopfkapital.app.k7q2
+          FILE="Library/Application Support/kopfkapital-progress.json"
+          S=$SIM_BIG
+          xcrun simctl boot "$S"; xcrun simctl bootstatus "$S" -b > /dev/null
+          xcrun simctl uninstall "$S" "$BID"
+          xcrun simctl install "$S" "$APP"
+          D=$(xcrun simctl get_app_container "$S" "$BID" data)
+          mkdir -p "$D/Library/Application Support"
+          echo '{"v":1,"createdAt":"2026-12-01","updatedAt":1766000000000,"onboarded":true,"settings":{"goal":30},"skills":{"add":{"lv":3,"c":20,"t":22,"last":"2026-12-02","seen":true}},"days":{"2026-12-02":{"xp":35,"n":3,"c":20,"t":22,"ms":123456}},"perfect":2,"blitzBest":17}' > "$D/$FILE"
+          xcrun simctl launch "$S" "$BID"; sleep 5
+          xcrun simctl launch "$S" com.apple.Preferences; sleep 5
+          xcrun simctl terminate "$S" "$BID"; xcrun simctl terminate "$S" com.apple.Preferences
+          xcrun simctl uninstall "$S" "$BID"
+          xcrun simctl install "$S" "$APP"
+          D=$(xcrun simctl get_app_container "$S" "$BID" data)
+          [ ! -e "$D/$FILE" ] || echo "::warning title=Sicherheitsnetz::Die Datei war nach dem Löschen noch da"
+          xcrun simctl launch "$S" "$BID"; sleep 3
+          mkdir -p shots; xcrun simctl io "$S" screenshot shots/restored.png > /dev/null 2>&1
+          sleep 3
+          if grep -q '"blitzBest":17' "$D/$FILE" && grep -q '"goal":30' "$D/$FILE"; then
+            echo "::notice title=Sicherheitsnetz::Lernstand nach Löschen und Neuinstallieren wieder da"
+          else
+            echo "::error title=Sicherheitsnetz::Lernstand fehlt nach dem Neuinstallieren: $(cut -c1-300 "$D/$FILE" 2>&1 | tr '\n' ' ')"
+            exit 1
+          fi
+          xcrun simctl uninstall "$S" "$BID"
+
       - name: Oberflächentests im Simulator
+        if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[nur-bau]') }}
         working-directory: ios
         run: |
           set +e
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
-            -destination "id=$SIM_BIG" -derivedDataPath build-test test > test.log 2>&1
+            -destination "id=$SIM_BIG" -derivedDataPath build test-without-building > test.log 2>&1
           code=$?
           enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
           grep -E "Test Case .*(passed|failed)|Executed [0-9]+ test" test.log | tail -20
@@ -143,10 +187,11 @@ jobs:
           if [ -n "$fails" ]; then echo "::error title=Oberflächentests fehlgeschlagen::$(printf '%s\n' "$fails" | enc)"; fi
           diag=$(grep -oE "KKDIAG .*" test.log | cut -c1-1500 | sort -u | head -12)
           if [ -n "$diag" ]; then echo "::warning title=Nicht antippbar::$(printf '%s\n' "$diag" | enc)"; fi
+          probe=$(grep -oE "KKPROBE .*" test.log | cut -c1-200 | sort -u | head -12)
+          if [ -n "$probe" ]; then echo "::notice title=Rechenzeit in Ruhe::$(printf '%s\n' "$probe" | enc)"; fi
           if [ $code -ne 0 ] && [ -z "$res" ]; then echo "::error title=Testlauf::$(tail -30 test.log | enc)"; fi
           exit $code
 
-      # Nur auf Wunsch ([screens] in der Commit-Nachricht oder manueller Start):
       # App im Simulator in verschiedenen Szenen starten und fotografieren.
       - name: Bildschirmfotos aus dem Simulator
         if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')) }}
@@ -164,7 +209,7 @@ jobs:
             xcrun simctl install "$U" "$APP"
             for s in "$@"; do
               xcrun simctl launch --terminate-running-process "$U" "$BID" -kkDemo "$s" > /dev/null
-              sleep 4
+              sleep 3
               xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
             done
           }
@@ -186,8 +231,7 @@ jobs:
             echo "::notice title=Bildschirmfotos::$(ls screenshots | tr '\n' ' ')"
           fi
 
-  # Zusätzlich mit einem älteren Xcode bauen (falls auf dem Mac kein neues läuft) –
-  # nur auf Wunsch: [alt] in der Commit-Nachricht oder manueller Start.
+  # Zusätzlich mit einem älteren Xcode bauen (falls auf dem Mac kein neues läuft).
   aelter:
     if: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[alt]') }}
     runs-on: macos-15
