@@ -223,7 +223,31 @@ public struct Settings: Codable, Equatable {
     }
 }
 
+/// Art einer falsch gelösten Aufgabe: Thema und Stufe. Im Lernstand als „Thema:Stufe“ gespeichert.
+public struct MistakeKind: Hashable {
+    public let skill: String
+    public let lv: Int
+
+    public init(skill: String, lv: Int) {
+        self.skill = skill
+        self.lv = lv
+    }
+
+    /// nil bei unbekanntem Thema, unmöglicher Stufe oder anderer Schreibweise („add:01“ wäre sonst eine zweite „add:1“)
+    public init?(key: String) {
+        let p = key.split(separator: ":", omittingEmptySubsequences: false)
+        guard p.count == 2, let lv = Int(p[1]), 1 ... Curriculum.levels ~= lv, Curriculum.skills[String(p[0])] != nil else { return nil }
+        self.init(skill: String(p[0]), lv: lv)
+        if self.key != key { return nil }
+    }
+
+    public var key: String { "\(skill):\(lv)" }
+}
+
 public struct AppState: Codable, Equatable {
+    /// So viele offene Fehler zählen je Art höchstens
+    public static let mistakeCap = 3
+
     public var v = 1
     public var createdAt: String
     public var updatedAt = 0
@@ -248,7 +272,7 @@ public struct AppState: Codable, Equatable {
     public init(today: String = Day.str()) { createdAt = today }
 
     enum CodingKeys: String, CodingKey {
-        case v, createdAt, updatedAt, onboarded, settings, skills, reviews, days, perfect, blitzBest, ach, resetAt, hours, comboBest
+        case v, createdAt, updatedAt, onboarded, settings, skills, reviews, days, perfect, blitzBest, ach, resetAt, hours, comboBest, mistakes
     }
 
     /// Fehlende Felder werden ergänzt (ältere oder fremde Stände bleiben ladbar).
@@ -272,6 +296,31 @@ public struct AppState: Codable, Equatable {
             .map { $0.isFinite && $0 >= 0 && $0 <= 1e9 ? Int($0.rounded()) : 0 }
         hours = h + Array(repeating: 0, count: 24 - h.count)
         comboBest = max(0, int(k, .comboBest))
+        // Nur bekannte Arten mit gültiger Anzahl – alles andere könnte die nächste Runde nicht stellen
+        mistakes = [:]
+        for (key, n) in entries(k, .mistakes, Double.self) where n >= 1 && n <= Double(Self.mistakeCap) && MistakeKind(key: key) != nil {
+            mistakes[key] = Int(n)
+        }
+    }
+
+    /// Offene Fehler nur schreiben, wenn es welche gibt: Sicherungscodes bleiben sonst kurz und wie bisher.
+    public func encode(to e: Encoder) throws {
+        var k = e.container(keyedBy: CodingKeys.self)
+        try k.encode(v, forKey: .v)
+        try k.encode(createdAt, forKey: .createdAt)
+        try k.encode(updatedAt, forKey: .updatedAt)
+        try k.encode(onboarded, forKey: .onboarded)
+        try k.encode(settings, forKey: .settings)
+        try k.encode(skills, forKey: .skills)
+        try k.encode(reviews, forKey: .reviews)
+        try k.encode(days, forKey: .days)
+        try k.encode(perfect, forKey: .perfect)
+        try k.encode(blitzBest, forKey: .blitzBest)
+        try k.encode(ach, forKey: .ach)
+        try k.encode(resetAt, forKey: .resetAt)
+        try k.encode(hours, forKey: .hours)
+        try k.encode(comboBest, forKey: .comboBest)
+        if !mistakes.isEmpty { try k.encode(mistakes, forKey: .mistakes) }
     }
 
     // MARK: Speichern als JSON
@@ -294,7 +343,10 @@ public struct AppState: Codable, Equatable {
         // Wurde auf einem Gerät zurückgesetzt, zählt der ältere Stand des anderen nicht mehr.
         if a.resetAt > b.updatedAt { return a }
         if b.resetAt > a.updatedAt { return b }
-        var out = a.updatedAt >= b.updatedAt ? a : b
+        let aNewer = a.updatedAt >= b.updatedAt
+        var out = aNewer ? a : b
+        // Offene Fehler: Der neuere Stand weiß, was inzwischen erledigt ist – es sei denn, dort wurde noch nie gelernt
+        if out.lessonsDone == 0 { out.mistakes = (aNewer ? b : a).mistakes }
         out.onboarded = a.onboarded || b.onboarded
         out.createdAt = a.createdAt < b.createdAt ? a.createdAt : b.createdAt
         out.updatedAt = max(a.updatedAt, b.updatedAt)
@@ -335,6 +387,13 @@ public struct AppState: Codable, Equatable {
 
     /// Anzahl der offenen Fehler
     public var openMistakes: Int { mistakes.values.reduce(0, +) }
+
+    /// Jeder offene Fehler einzeln, häufige Arten zuerst (bei Gleichstand gemischt, damit nicht jede Runde gleich beginnt)
+    var mistakeKinds: [MistakeKind] {
+        shuffle(mistakes.sorted { $0.key < $1.key })
+            .sorted { $0.value > $1.value }
+            .flatMap { e in MistakeKind(key: e.key).map { Array(repeating: $0, count: max(0, e.value)) } ?? [] }
+    }
 
     public var totalXP: Int { days.values.reduce(0) { $0 + $1.xp } }
     public var lessonsDone: Int { days.values.reduce(0) { $0 + $1.n } }
@@ -431,6 +490,18 @@ public struct AppState: Codable, Equatable {
         k.last = today
         if let ms { k.addTimed(ok: ok, ms: ms) }
         skills[skillId] = k
+    }
+
+    /// Falsch gelöste Aufgabe fürs Fehler-Training merken
+    mutating func addMistake(_ k: MistakeKind) {
+        mistakes[k.key] = min(Self.mistakeCap, (mistakes[k.key] ?? 0) + 1)
+    }
+
+    /// Einen offenen Fehler dieser Art erledigen (false: es war keiner offen)
+    mutating func fixMistake(_ k: MistakeKind) -> Bool {
+        guard let n = mistakes[k.key] else { return false }
+        mistakes[k.key] = n > 1 ? n - 1 : nil
+        return true
     }
 
     /// Lektion der Uhrzeit von `date` zuordnen (für „Wann lernst du?“)

@@ -24,9 +24,12 @@ public struct LessonSession {
     /// Eine beantwortete Aufgabe mit Antwortzeit
     public struct Answer: Equatable {
         public let skill: String
+        public let lv: Int
         public let ok: Bool
         /// Zeit vom Erscheinen der Aufgabe bis zum Prüfen in ms (höchstens `answerCapMs`)
         public let ms: Int
+        /// Wiederholung am Ende der Lektion (siehe `isRetry`)
+        public let retry: Bool
     }
 
     public static let praise = ["Richtig!", "Stark!", "Genau!", "Sauber gerechnet!", "Perfekt!", "Klasse!", "Treffer!"]
@@ -35,6 +38,8 @@ public struct LessonSession {
     public static let answerCapMs = 60_000
     /// Längste gezählte Lesezeit auf einer Rückmeldung (Lösungsweg)
     public static let dwellCapMs = 30_000
+    /// Ab so vielen Aufgaben gibt es volle XP und den Bonus für fehlerfreie Lektionen (nur das Fehler-Training kann kürzer sein)
+    public static let fullLength = 5
 
     public let kind: LessonKind
     public let skill: String?
@@ -115,14 +120,11 @@ public struct LessonSession {
         return LessonSession(kind: .train, questions: Engine.mixedLesson(pool, 10), now: now)
     }
 
-    /// Fehler-Training: neue Aufgaben genau von der Art, bei der zuletzt etwas falsch war (nil, wenn nichts offen ist)
+    /// Fehler-Training: je offenem Fehler eine neue Aufgabe derselben Art, höchstens 10, häufige Fehler zuerst
+    /// (nil, wenn nichts offen ist)
     public static func mistakes(state: AppState, now: Date = Date()) -> LessonSession? {
-        let open = state.mistakes.keys.sorted().compactMap { key -> Question? in
-            let p = key.split(separator: ":")
-            guard p.count == 2, let lv = Int(p[1]) else { return nil }
-            return Engine.makeQuestion(String(p[0]), lv)
-        }
-        return open.isEmpty ? nil : LessonSession(kind: .mistakes, questions: Array(open.prefix(10)), now: now)
+        let qs = Engine.mistakeLesson(state.mistakeKinds, 10)
+        return qs.isEmpty ? nil : LessonSession(kind: .mistakes, questions: qs, now: now)
     }
 
     public static func blitz(state: AppState, today: String = Day.str(), seconds: TimeInterval = blitzSeconds, now: Date = Date()) -> LessonSession? {
@@ -208,7 +210,7 @@ public struct LessonSession {
         let good = Engine.check(q, resp)
         let ms = Self.span(askedAt, now, cap: Self.answerCapMs)
         activeMs += ms
-        log.append(Answer(skill: q.skill, ok: good, ms: ms))
+        log.append(Answer(skill: q.skill, lv: q.level, ok: good, ms: ms, retry: isRetry))
         answeredAt = now
         if kind == .blitz {
             // Blitzrunde: Die nächste Aufgabe erscheint sofort
@@ -231,7 +233,9 @@ public struct LessonSession {
                 if wrong > maxErr { failed = true }
             } else if retries < slots {
                 retries += 1
-                items.append(Item(q: Engine.makeQuestion(q.skill, q.level), slot: current.slot))
+                // Wirklich eine neue Aufgabe: Manche Themen haben auf Stufe 1 nur etwa zehn verschiedene
+                let again = Engine.newQuestion(q.skill, q.level, besides: items.map(\.q)) ?? Engine.makeQuestion(q.skill, q.level)
+                items.append(Item(q: again, slot: current.slot))
             } else {
                 done += 1
             }
@@ -313,11 +317,29 @@ public struct LessonSession {
         public let streakStarted: Bool
         /// Tagesziel gerade erreicht
         public let goalReached: Bool
-        /// Fehler-Training: so viele offene Fehler sind jetzt erledigt
+        /// So viele offene Fehler sind mit dieser Lektion erledigt (Fehler-Training, Tagestraining, Tresor)
         public let fixed: Int
         public let achievements: [Achievement]
 
         public var accuracy: Int { answered > 0 ? Int(jsRound(100 * Double(right) / Double(answered))) : 0 }
+    }
+
+    /// Offene Fehler nachführen; liefert, wie viele erledigt sind. Es zählt immer nur der erste Versuch einer Aufgabe.
+    private func updateMistakes(_ S: inout AppState) -> Int {
+        // Unter Zeitdruck und im Einstufungstest sind Fehler normal
+        guard kind != .blitz, kind != .jump else { return 0 }
+        let first = log.filter { !$0.retry }
+        var fixed = 0
+        // Erst erledigen, dann neue zählen: Was in dieser Lektion falsch war, bleibt offen. In Lektionen zu einem einzigen
+        // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
+        if kind == .mistakes || kind == .train || kind == .review {
+            for a in first where a.ok && S.fixMistake(MistakeKind(skill: a.skill, lv: a.lv)) { fixed += 1 }
+        }
+        // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
+        if kind != .mistakes {
+            for a in first where !a.ok { S.addMistake(MistakeKind(skill: a.skill, lv: a.lv)) }
+        }
+        return fixed
     }
 
     /// Ergebnis in den Fortschritt übernehmen.
@@ -325,8 +347,9 @@ public struct LessonSession {
         let ms = activeTime(now)
         let answered = log.count
         let rightN = log.filter(\.ok).count
-        let perfect = wrong == 0 && kind != .blitz && kind != .jump
+        let perfect = wrong == 0 && slots >= Self.fullLength && kind != .blitz && kind != .jump
         for e in log { S.recordAnswer(e.skill, e.ok, ms: e.ms, today: today) }
+        let fixed = updateMistakes(&S)
         let before = S.todayXP(today)
         let goal = S.settings.goal
         var xp = 0
@@ -341,8 +364,10 @@ public struct LessonSession {
         case .review:
             if let unit { S.reviews[Curriculum.units[unit].id] = today }
             xp = 15
-        case .train, .practice, .mistakes:
+        case .train, .practice:
             xp = 10
+        case .mistakes:
+            xp = slots < Self.fullLength ? 2 * slots : 10
         case .blitz:
             xp = min(20, score)
             record = score > S.blitzBest
@@ -368,6 +393,6 @@ public struct LessonSession {
         S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
         return Result(kind: kind, xp: xp, perfect: perfect, right: rightN, answered: answered, ms: ms, lv: lv, skill: skill, unit: unit,
                       target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest,
-                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: 0, achievements: ach)
+                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: fixed, achievements: ach)
     }
 }
