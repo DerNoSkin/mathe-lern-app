@@ -267,6 +267,28 @@ final class SoundPlayer {
     }
 }
 
+/// Beim Nachdenken über einer Aufgabe soll der Bildschirm nicht ausgehen. Er bleibt höchstens zwei Minuten nach der letzten
+/// Aufgabe oder Eingabe an, danach gilt wieder die automatische Sperre – liegt das iPhone vergessen da, geht es also aus.
+@MainActor
+enum StayAwake {
+    private static var end: DispatchWorkItem?
+
+    static func poke() {
+        end?.cancel()
+        guard !Energy.shared.saving else { return stop() }
+        if !UIApplication.shared.isIdleTimerDisabled { UIApplication.shared.isIdleTimerDisabled = true }
+        let w = DispatchWorkItem { stop() }
+        end = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: w)
+    }
+
+    static func stop() {
+        end?.cancel()
+        end = nil
+        if UIApplication.shared.isIdleTimerDisabled { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+}
+
 /// Vibration über die Taptic Engine. Die Generatoren werden behalten statt bei jedem Aufruf neu erzeugt.
 enum Haptics {
     static var enabled = true
@@ -282,6 +304,12 @@ enum Haptics {
         guard enabled else { return }
         notification().prepare()
         lightImpact().prepare()
+    }
+
+    /// Eine Antwort steht da, gleich wird geprüft: So kommt „richtig“ oder „falsch“ ohne Verzögerung
+    static func expectResult() {
+        guard enabled else { return }
+        notification().prepare()
     }
 
     static func success() {

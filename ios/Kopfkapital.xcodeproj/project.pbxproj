@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		11398E5FC9FBA624BE59545F /* MonkeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55EE9E9340CEDFC426DE6266 /* MonkeyTests.swift */; };
 		2D2B2A303DAB85AA7303F5BC /* StatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 594BE9F7C0F34188679BD89D /* StatsView.swift */; };
 		2E6860160EA2571DEE23B64F /* ResultViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ACF69A887CE943AE239ACD8 /* ResultViews.swift */; };
 		4714999AC23076A4EE2D0BC1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6BF783257DA171D9477E6129 /* Assets.xcassets */; };
@@ -47,6 +48,7 @@
 		2960396769FFF07D9394B3DF /* FlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTests.swift; sourceTree = "<group>"; };
 		2C7B0AD14D8993CABCC4FA8F /* KopfkapitalCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = KopfkapitalCore; path = KopfkapitalCore; sourceTree = SOURCE_ROOT; };
 		3B17C40BC571197646DC2B4D /* LessonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonView.swift; sourceTree = "<group>"; };
+		55EE9E9340CEDFC426DE6266 /* MonkeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MonkeyTests.swift; sourceTree = "<group>"; };
 		57F0932BA3DC3862A0A2A729 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		594BE9F7C0F34188679BD89D /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
 		5B454E5E473C7DF1805F7C66 /* KopfkapitalUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KopfkapitalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -137,6 +139,7 @@
 			isa = PBXGroup;
 			children = (
 				2960396769FFF07D9394B3DF /* FlowTests.swift */,
+				55EE9E9340CEDFC426DE6266 /* MonkeyTests.swift */,
 			);
 			path = KopfkapitalUITests;
 			sourceTree = "<group>";
@@ -242,6 +245,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6B3F0073F9B6C72EE31E9901 /* FlowTests.swift in Sources */,
+				11398E5FC9FBA624BE59545F /* MonkeyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -359,7 +363,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -372,7 +376,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -461,7 +465,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -480,7 +484,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.2;
+				MARKETING_VERSION = 1.3;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

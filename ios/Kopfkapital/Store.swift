@@ -146,7 +146,22 @@ final class Store: ObservableObject {
         state = s
         save()
         if s.onboarded, screen == .onboarding { screen = nil }
+        if !s.onboarded { startOver() }
         if moved { scrollToCurrent = UUID() }
+    }
+
+    /// Auf dem anderen Gerät zurückgesetzt: Der Einstieg beginnt neu – sobald weder eine Lektion läuft noch ein Blatt offen
+    /// ist, denn darüber könnte iOS das Vollbild nicht zeigen.
+    private func startOver() {
+        Task { @MainActor [weak self] in
+            while let self, !self.state.onboarded, self.screen != .onboarding {
+                if self.screen == nil, !QuickStart.sheetOpen {
+                    self.screen = .onboarding
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
     }
 
     /// false: nicht gelungen – dann versucht es das nächste Speichern noch einmal

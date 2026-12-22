@@ -38,7 +38,7 @@ enum QuickStart {
     }
 
     /// Ein Blatt oder ein Dialog ist offen: Das Vollbild könnte nicht erscheinen
-    private static var sheetOpen: Bool {
+    static var sheetOpen: Bool {
         UIApplication.shared.connectedScenes.contains { scene in
             (scene as? UIWindowScene)?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
         }

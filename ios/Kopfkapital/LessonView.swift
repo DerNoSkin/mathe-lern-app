@@ -85,13 +85,18 @@ private struct LessonStage: View {
         .onAppear {
             armClock(l)
             Haptics.prepare()
+            StayAwake.poke()
         }
+        .onChange(of: l.current.id) { _ in StayAwake.poke() }
         .onChange(of: l.start) { _ in armClock(model.session) }
         // Zurück aus dem Hintergrund: Ist die Blitzrunde inzwischen abgelaufen, sofort das Ergebnis zeigen
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             armClock(model.session)
         }
-        .onDisappear { clock.stop() }
+        .onDisappear {
+            clock.stop()
+            StayAwake.stop()
+        }
     }
 
     // MARK: Kopfzeile
@@ -226,6 +231,8 @@ private struct LessonStage: View {
         guard let l = model.session, l.phase == .ask, l.question.type == .input, !timeIsUp(l) else { return }
         Haptics.tap()
         model.session?.key(k)
+        if model.session?.canSubmit == true { Haptics.expectResult() }
+        StayAwake.poke()
     }
 
     private func choose(_ p: LessonSession.Pick) {
@@ -237,6 +244,7 @@ private struct LessonStage: View {
         } else {
             SoundPlayer.shared.play(.tap)
             Haptics.tap()
+            Haptics.expectResult()
         }
     }
 
