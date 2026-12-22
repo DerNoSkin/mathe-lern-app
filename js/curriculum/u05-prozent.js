@@ -26,7 +26,7 @@ const THIRDS = {
   '1/3': ['1/3 = 100 % : 3 ≈ 33,3 %'],
   '2/3': ['1/3 = 100 % : 3 ≈ 33,3 %', '2/3 = 200 % : 3 ≈ 66,7 %'],
   '1/6': ['1/3 ≈ 33,3 %', '1/6 = die Hälfte davon ≈ 16,7 %'],
-  '5/6': ['1/6 = 100 % : 6 ≈ 16,7 %', '5/6 = 100 % − 1/6 ≈ 83,3 %'],
+  '5/6': ['1/6 = 100 % : 6 ≈ 16,7 %', '5/6 ≈ 100 % − 16,7 % = 83,3 %'],
 };
 
 const frac = {
@@ -85,7 +85,7 @@ const frac = {
     if (k === 'd2p') {
       const x = pick(DEC[lv]);
       const p = clean(x * 100);
-      return { label: 'Schreibe als Prozentsatz', q: fmt(x), a: p, unit: '%', steps: [`· 100 → Komma zwei Stellen nach rechts`, `${fmt(x)} = ${pc(p)}`], wrong: [clean(p * 10), clean(p / 10), clean(p + 1)] };
+      return { label: 'Schreibe als Prozentsatz', q: fmt(x), a: p, unit: '%', steps: [`· 100 → Komma zwei Stellen nach rechts`, `${fmt(x)} = ${pc(p)}`], wrong: [clean(p * 10 > 100 ? p + 10 : p * 10), clean(p / 10), clean(p + 1)] };
     }
     if (k === 'p2d') {
       const x = pick(DEC[lv]);

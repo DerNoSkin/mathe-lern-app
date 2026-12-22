@@ -64,7 +64,7 @@ const zz = {
       a: k,
       unit: '€',
       steps,
-      wrong: [clean(K + yearZ[0] * n), clean(k + yearZ[0]), clean(k - yearZ[0] / 10)],
+      wrong: [clean(K + yearZ[0] * n), clean(k + yearZ[0]), clean(K + yearZ[0] + (yearZ[0] * p) / 100)],
     };
   },
 };
@@ -234,7 +234,7 @@ const akt = {
     }
     if (k === 'gain') {
       const n = pick([20, 50, 100, 200, 25, 40]);
-      const buy = ri(10, 90);
+      const buy = ri(20, 90);
       const up = chance(0.7);
       const diff = pick([2, 3, 4, 5, 6, 8, 10, 1.5, 2.5]);
       const sell = clean(up ? buy + diff : buy - diff);

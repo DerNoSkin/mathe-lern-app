@@ -49,7 +49,7 @@ enum U09 {
                            wrong: [clean(yearZ[0] * n), k, clean(total + yearZ[0])])
             }
             return Raw(q: "Wie hoch ist das Endkapital?", story: "\(eur(K)) werden \(js(n)) Jahre zu \(pa(p)) mit Zinseszins angelegt.", a: k, unit: "€",
-                       steps: steps, wrong: [clean(K + yearZ[0] * n), clean(k + yearZ[0]), clean(k - yearZ[0] / 10)])
+                       steps: steps, wrong: [clean(K + yearZ[0] * n), clean(k + yearZ[0]), clean(K + yearZ[0] + (yearZ[0] * p) / 100)])
         }
     )
 
@@ -171,7 +171,7 @@ enum U09 {
         }
         if k == "gain" {
             let n = pick([20.0, 50, 100, 200, 25, 40])
-            let buy = ri(10, 90)
+            let buy = ri(20, 90)
             let up = chance(0.7)
             let diff = pick([2.0, 3, 4, 5, 6, 8, 10, 1.5, 2.5])
             let sell = clean(up ? buy + diff : buy - diff)

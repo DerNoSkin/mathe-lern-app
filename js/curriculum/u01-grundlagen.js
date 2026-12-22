@@ -76,7 +76,7 @@ const sub = {
       } while (a % 10 >= b % 10 || b % 10 === 0);
     }
     const d = a - b;
-    return { q: `${fmt(a)} − ${fmt(b)}`, expr: true, a: d, steps: subSteps(a, b), wrong: [d + 10, d - 10, d + 2, d - 2] };
+    return { q: `${fmt(a)} − ${fmt(b)}`, expr: true, a: d, steps: subSteps(a, b), wrong: [d + 10, d > 10 ? d - 10 : d + 20, d + 2, d - 2] };
   },
 };
 

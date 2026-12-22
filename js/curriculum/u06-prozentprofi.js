@@ -232,7 +232,7 @@ const bn = {
       a: G,
       unit: '€',
       steps: baseSteps(100 + p, Z).map((s, i) => (i === 0 ? `${eur(Z)} = ${100 + p} % → ` + s : s)),
-      wrong: [clean(Z * (1 - p / 100)), clean(Z - p), G + 10],
+      wrong: [clean(Z * (1 - p / 100)), clean(Z > p ? Z - p : Z / 2), G + 10],
     };
   },
 };

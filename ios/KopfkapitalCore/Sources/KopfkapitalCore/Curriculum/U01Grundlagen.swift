@@ -72,7 +72,7 @@ enum U01 {
                 } while a % 10 >= b % 10 || b % 10 == 0
             }
             let d = a - b
-            return Raw(q: "\(fmt(a)) − \(fmt(b))", a: d, expr: true, steps: subSteps(a, b), wrong: [d + 10, d - 10, d + 2, d - 2])
+            return Raw(q: "\(fmt(a)) − \(fmt(b))", a: d, expr: true, steps: subSteps(a, b), wrong: [d + 10, d > 10 ? d - 10 : d + 20, d + 2, d - 2])
         }
     )
 

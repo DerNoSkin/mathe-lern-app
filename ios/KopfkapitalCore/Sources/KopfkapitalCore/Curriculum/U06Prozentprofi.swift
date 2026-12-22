@@ -187,7 +187,7 @@ enum U06 {
             let Z = clean((G * (100 + p)) / 100)
             let steps = baseSteps(100 + p, Z).enumerated().map { i, s in i == 0 ? "\(eur(Z)) = \(js(100 + p)) % → " + s : s }
             return Raw(q: "Wie viel kostete sie vorher?", story: "Nach einer Erhöhung um \(pc(p)) kostet die Kontoführung \(eur(Z)) im Jahr.", a: G, unit: "€",
-                       steps: steps, wrong: [clean(Z * (1 - p / 100)), clean(Z - p), G + 10])
+                       steps: steps, wrong: [clean(Z * (1 - p / 100)), clean(Z > p ? Z - p : Z / 2), G + 10])
         }
     )
 
