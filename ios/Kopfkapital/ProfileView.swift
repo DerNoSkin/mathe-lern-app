@@ -120,7 +120,10 @@ struct ProfileView: View {
             Text(errorText ?? "")
         }
         .alert("Fortschritt zurücksetzen?", isPresented: $confirmReset) {
-            Button("Zurücksetzen", role: .destructive) { store.resetAll() }
+            Button("Zurücksetzen", role: .destructive) {
+                // Wie beim Übernehmen: Solange der Dialog noch schließt, könnte das Vollbild mit dem Einstieg nicht erscheinen
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.resetAll() }
+            }
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht. Das lässt sich nicht rückgängig machen.")

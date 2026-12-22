@@ -241,6 +241,21 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// Zurücksetzen: Nach dem Dialog kommt der Einstieg, und danach geht es ganz von vorne los.
+    func testReset() {
+        launch("profile")
+        let reset = app.buttons["Fortschritt zurücksetzen"]
+        for _ in 0 ..< 14 where !reset.isHittable { app.swipeUp() }
+        tap(reset, "Fortschritt zurücksetzen", scrolls: true)
+        tap(app.alerts.buttons["Zurücksetzen"], "Zurücksetzen im Dialog")
+        tap(app.buttons["Los geht’s"], "Los geht’s (Begrüßung nach dem Zurücksetzen)")
+        tap(app.buttons["Weiter"], "Weiter (Tagesziel)")
+        tap(button(containing: "Ganz von vorne"), "Ganz von vorne")
+        wait(app.staticTexts["Neue Fertigkeit"], "Lernkarte vor der ersten Lektion")
+        tap(app.buttons["Schließen"].firstMatch, "Lernkarte schließen")
+        wait(app.buttons["Addieren – Stufe 0 von 3"], "Lernpfad beginnt wieder vorne")
+    }
+
     /// Sicherung: Code kopieren, ungültigen Code ablehnen.
     func testBackup() {
         launch("profile")

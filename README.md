@@ -111,6 +111,7 @@ RAW=40 Q=30 node tools/ios-fixtures.mjs /tmp/gross.json && KK_FIXTURES=/tmp/gros
 Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf einem Mac mit Xcode 27 für Simulator und iPhone und führt die Tests aus. Stichwörter in der Commit-Nachricht steuern, was dabei läuft (Mac-Minuten zählen bei privaten Repositorys zehnfach):
 
 - `[nur-bau]` baut und testet nur den Kern, ohne die App im Simulator durchzutippen.
+- `[nur-test testReset]` lässt von den Klicktests nur den genannten laufen.
 - `[screens]` nimmt Bildschirmfotos im Simulator auf und legt sie unter `ios/screenshots` ab.
 - `[netz]` löscht die App im Simulator, installiert sie neu und prüft, ob der Fortschritt wieder da ist.
 - `[skript]` probiert das Installationsskript mit einem vorgetäuschten iPhone durch.

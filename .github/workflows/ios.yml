@@ -3,6 +3,7 @@
 #
 # Mac-Minuten zählen bei privaten Repositorys zehnfach. Stichwörter in der Commit-Nachricht steuern deshalb, was läuft:
 #   [nur-bau]  nur Kerntests und Bauen, keine Oberflächentests
+#   [nur-test testReset]  von den Oberflächentests nur den genannten
 #   [screens]  Bildschirmfotos nach ios/screenshots
 #   [netz]     Fortschritt übersteht Löschen und Neuinstallieren (Schlüsselbund)
 #   [skript]   Installationsskript mit den Werkzeugen eines echten Macs
@@ -186,10 +187,15 @@ jobs:
       - name: Oberflächentests im Simulator
         if: ${{ github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[nur-bau]') }}
         working-directory: ios
+        env:
+          MSG: ${{ github.event.head_commit.message }}
         run: |
           set +e
+          # „[nur-test testReset]“ in der Commit-Nachricht: nur diesen einen Klicktest (spart Mac-Minuten)
+          only=$(printf '%s' "$MSG" | sed -nE 's/.*\[nur-test ([A-Za-z0-9]+)\].*/\1/p' | head -1)
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
-            -destination "id=$SIM_BIG" -derivedDataPath build test-without-building > test.log 2>&1
+            -destination "id=$SIM_BIG" -derivedDataPath build test-without-building \
+            ${only:+-only-testing:KopfkapitalUITests/FlowTests/$only} > test.log 2>&1
           code=$?
           enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
           grep -E "Test Case .*(passed|failed)|Executed [0-9]+ test" test.log | tail -20

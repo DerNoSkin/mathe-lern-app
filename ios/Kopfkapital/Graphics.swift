@@ -234,7 +234,8 @@ private enum TalerPaths {
     static let sparkleLeft = SVGPath.parse("M18 14l2 5 5 2-5 2-2 5-2-5-5-2 5-2z")
     static let sparkleRight = SVGPath.parse("M124 8l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z")
     static let thinkBrow = SVGPath.parse("M78 46q7-4 13 0")
-    static let sadBrows = SVGPath.parse("M49 52l11 4M91 52l-11 4")
+    /// Innen höher als außen: Andersherum sähe Taler nach einem Fehler wütend statt traurig aus
+    static let sadBrows = SVGPath.parse("M49 55l11-5M91 55l-11-5")
     static let sadMouth = SVGPath.parse("M59 86q11-9 22 0")
     static let tear = SVGPath.parse("M104 36q7 10 0 14q-7-4 0-14z")
     static let happyMouth = SVGPath.parse("M58 78q12 11 24 0")
