@@ -3,14 +3,22 @@ import Foundation
 // Einheit 6: Prozent-Profi (Port von u06-prozentprofi.js)
 
 enum U06 {
-    /// Lösungsweg Prozentsatz: W von G als Bruch auf 100 bringen.
+    /// Lösungsweg Prozentsatz W von G: auf 100 bringen, als bekannter Bruch oder über 10 %, 5 %, 2,5 % oder 1 %.
     static func rateSteps(_ W: Double, _ G: Double, _ u: String = "€") -> [String] {
         let p = clean((W / G) * 100)
+        let k = G / 100
+        var core = k
+        while core % 10 == 0 { core /= 10 }
+        if W * 2 == G { return ["\(F(W, u)) ist die Hälfte von \(F(G, u))", "= \(pc(p))"] }
+        if k == 1 { return ["\(F(W, u)) von \(F(G, u)) = \(pc(p))"] }
+        if core < 10, isInt(core), isInt(p) { return ["Beides durch \(fmt(k)): \(fmt(W)) von \(fmt(G)) = \(fmt(p)) von 100", "= \(pc(p))"] }
         let (a, b) = reduceFrac(W, G)
-        var S = ["\(F(W, u)) von \(F(G, u)) = \(fmt(W))/\(fmt(G))\(a != W || b != G ? " = \(js(a))/\(js(b))" : "")"]
-        if 100 % b == 0 { S.append("= \(fmt((a * 100) / b))/100 = \(pc(p))") }
-        else { S.append("= \(js(a)) : \(js(b)) = \(fmt(a / b)) = \(pc(p))") }
-        return S
+        if b <= 8 { return ["\(F(W, u)) von \(F(G, u)) = \(js(a))/\(js(b))", "\(js(a))/\(js(b)) = \(pc(p))"] }
+        let t = [10, 5, 2.5, 1].first { isInt(clean(p / $0)) && hasMaxDec((G * $0) / 100, 2) } ?? 1
+        let part = clean((G * t) / 100)
+        let n = clean(p / t)
+        if n == 1 { return ["\(pc(t)) von \(F(G, u)) = \(F(W, u))"] }
+        return ["\(pc(t)) von \(F(G, u)) = \(F(part, u))", "\(F(W, u)) : \(F(part, u)) = \(js(n))", "\(js(n)) · \(pc(t)) = \(pc(p))"]
     }
 
     static let ps = Skill(
@@ -19,6 +27,7 @@ enum U06 {
             .f("Prozentsatz = Prozentwert : Grundwert · 100"),
             .ex("30 € von 200 €", ["30/200 = 15/100", "= 15 %"]),
             .tip("Bringe den Grundwert auf 100: 30 von 200 ist wie 15 von 100 – also 15 %."),
+            .tip("Geht das nicht glatt, hilft ein Baustein: 54 € von 120 € → 5 % sind 6 €, 54 : 6 = 9, also 9 · 5 % = 45 %."),
         ],
         gen: { lv in
             let Gs: [Double] = lv == 1 ? [100, 200, 50, 20, 10, 25, 500, 1000] : lv == 2 ? [40, 80, 250, 400, 120, 150, 300, 800] : [120, 160, 180, 240, 360, 75, 125, 1250, 2400, 3600]
@@ -43,13 +52,12 @@ enum U06 {
             W = clean(W * scale)
             let stories = [
                 "credit": "Von \(eur(G)) Kreditsumme sind bereits \(eur(W)) zurückgezahlt.",
-                "customers": "Von \(fmt(G)) Kunden einer Filiale nutzen \(fmt(W)) das Online-Banking.",
+                "customers": p <= 40 ? "Von \(fmt(G)) Kunden einer Filiale haben \(fmt(W)) ein Schließfach gemietet." : "Von \(fmt(G)) Kunden einer Filiale nutzen \(fmt(W)) das Online-Banking.",
                 "depot": "Ein Depot ist \(eur(G)) wert, davon sind \(eur(W)) in Aktien angelegt.",
             ]
             let story = ctx.0.flatMap { stories[$0] }
             let steps = rateSteps(W, G, ctx.2)
-            let inv = clean((G / W) * 100)
-            let wrong = [inv < 1000 ? inv : p + 10, clean(p * 2), clean(p + 5), clean(p / 2)]
+            let wrong = [clean(p < 10 ? p * 10 : 100 - p), clean(p * 2 <= 100 ? p * 2 : p - 5), clean(p + 5), clean(p / 2)]
             guard let story else {
                 return Raw(q: "\(eur(W)) von \(eur(G))", label: "Wie viel Prozent sind das?", a: p, unit: "%", steps: steps, wrong: wrong)
             }
@@ -94,12 +102,12 @@ enum U06 {
             let steps = baseSteps(p, W)
             let w0 = clean((W * p) / 100)
             let wrong = [w0 != 0 ? w0 : clean(W * 2), clean(W + (W * p) / 100), clean(G * 2), clean(G / 2)]
-            let ctx = pick([
-                ("\(pc(p)) eines Betrags sind \(eur(W)).", "Wie hoch ist der Betrag?"),
-                ("Die Provision von \(pc(p)) beträgt \(eur(W)).", "Wie hoch war der Umsatz?"),
-                ("\(eur(W)) sind \(pc(p)) eines Monatsgehalts.", "Wie hoch ist das Gehalt?"),
-                ("Ein Rabatt von \(pc(p)) macht \(eur(W)) aus.", "Wie hoch war der ursprüngliche Preis?"),
-            ])
+            var list = [("\(pc(p)) eines Betrags sind \(eur(W)).", "Wie hoch ist der Betrag?")]
+            if p <= 10 { list.append(("Die Provision von \(pc(p)) beträgt \(eur(W)).", "Wie hoch war der Umsatz?")) }
+            if G >= 1500, G <= 6000 { list.append(("\(eur(W)) sind \(pc(p)) eines Monatsgehalts.", "Wie hoch ist das Gehalt?")) }
+            if p >= 5, p <= 50, p != 19 { list.append(("Ein Rabatt von \(pc(p)) macht \(eur(W)) aus.", "Wie hoch war der ursprüngliche Preis?")) }
+            if p == 19 { list.append(("Eine Rechnung weist 19 % Mehrwertsteuer aus: \(eur(W)).", "Wie hoch ist der Nettobetrag?")) }
+            let ctx = pick(list)
             return Raw(q: ctx.1, story: ctx.0, a: G, unit: "€", steps: steps, wrong: wrong)
         }
     )
@@ -107,7 +115,7 @@ enum U06 {
     static let bn = Skill(
         id: "bn", title: "Aufschlag, Rabatt & MwSt", sym: "±%", desc: "Vermehrter und verminderter Grundwert",
         card: [
-            .p("**Vermehrter Grundwert:** Betrag plus Aufschlag (z. B. 19 % Mehrwertsteuer). **Verminderter Grundwert:** Betrag minus Rabatt oder Skonto."),
+            .p("**Vermehrter Grundwert** („auf Hundert“): Betrag plus Aufschlag, z. B. 19 % Mehrwertsteuer. **Verminderter Grundwert** („im Hundert“): Betrag minus Rabatt oder Skonto."),
             .f("+ 19 % → · 1,19"),
             .f("− 3 % → · 0,97"),
             .ex("Netto 300 € + 19 % MwSt", ["19 % von 300 € = 57 €", "300 € + 57 € = 357 €"]),
@@ -116,7 +124,7 @@ enum U06 {
         gen: { lv in
             let k = lv == 1 ? pick(["up", "down"]) : lv == 2 ? pick(["up", "down", "mwst", "skonto"]) : pick(["back", "back", "mwstin", "skontoback"])
             if k == "up" || k == "down" {
-                let p = pick(k == "up" ? [10.0, 50, 20, 25] : [10.0, 50, 20, 25])
+                let p = pick(lv == 1 ? [10.0, 50, 20, 25] : [5.0, 15, 30, 40])
                 let G = p == 25 ? 4 * ri(5, 60) * pick([1.0, 5]) : 10 * ri(4, 90)
                 let d = clean((G * p) / 100)
                 let r = k == "up" ? G + d : G - d
@@ -130,7 +138,7 @@ enum U06 {
                 let G = p == 19 ? pick([100.0, 200, 300, 400, 500, 1000, 50, 150, 250, 600]) : pick([100.0, 200, 300, 400, 500, 50, 1000])
                 let d = clean((G * p) / 100)
                 let r = clean(G + d)
-                return Raw(q: "Wie hoch ist der Bruttobetrag?", story: "Ein Nettobetrag von \(eur(G)) zuzüglich \(pc(p)) Mehrwertsteuer.", a: r, unit: "€",
+                return Raw(q: "Wie hoch ist der Bruttobetrag?", story: "Zu einem Nettobetrag von \(eur(G)) kommen \(pc(p)) Mehrwertsteuer hinzu.", a: r, unit: "€",
                            steps: pctSteps(p, G, "€") + ["\(eur(G)) + \(eur(d)) = \(eur(r))"], wrong: [d, clean(G - d), clean(r + 10)])
             }
             if k == "skonto" {
@@ -171,17 +179,19 @@ enum U06 {
                 let G = pick([80.0, 100, 120, 160, 200, 240, 300, 400, 500, 800])
                 let Z = clean((G * (100 - p)) / 100)
                 let steps = baseSteps(100 - p, Z).enumerated().map { i, s in i == 0 ? "\(eur(Z)) = \(js(100 - p)) % → " + s : s }
-                return Raw(q: "Wie hoch war der ursprüngliche Preis?", story: "Nach \(pc(p)) Rabatt kostet etwas \(eur(Z)).", a: G, unit: "€",
+                return Raw(q: "Wie hoch war der ursprüngliche Preis?", story: "Nach \(pc(p)) Rabatt kostet ein Artikel \(eur(Z)).", a: G, unit: "€",
                            steps: steps, wrong: [clean(Z * (1 + p / 100)), clean(Z + p), G + 20])
             }
             let p = pick([25.0, 20, 50, 10])
-            let G = p == 25 ? 4 * ri(2, 50) : 10 * ri(2, 50)
+            let G = p == 25 ? 4 * ri(5, 40) : 10 * ri(2, 16)
             let Z = clean((G * (100 + p)) / 100)
             let steps = baseSteps(100 + p, Z).enumerated().map { i, s in i == 0 ? "\(eur(Z)) = \(js(100 + p)) % → " + s : s }
             return Raw(q: "Wie viel kostete sie vorher?", story: "Nach einer Erhöhung um \(pc(p)) kostet die Kontoführung \(eur(Z)) im Jahr.", a: G, unit: "€",
-                       steps: steps, wrong: [clean(Z * (1 - p / 100)), clean(Z - p), G + 10])
+                       steps: steps, wrong: [clean(Z * (1 - p / 100)), clean(Z > p ? Z - p : Z / 2), G + 10])
         }
     )
+
+    static func points(_ d: Double) -> String { "\(fmt(d)) \(clean(d) == 1 ? "Prozentpunkt" : "Prozentpunkte")" }
 
     static let pp = Skill(
         id: "pp", title: "Prozentpunkte & Veränderung", sym: "pp", desc: "Prozent ist nicht gleich Prozentpunkt",
@@ -199,7 +209,7 @@ enum U06 {
                 repeat { b = pick([1.0, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6]) } while b <= a
                 let d = clean(b - a)
                 return Raw(q: "Um wie viele Prozentpunkte ist er gestiegen?", story: "Der Zinssatz für Tagesgeld steigt von \(pc(a)) auf \(pc(b)).", a: d, unit: "Prozentpunkte",
-                           steps: ["\(pc(b)) − \(pc(a)) = \(fmt(d)) Prozentpunkte"], wrong: [clean((d / a) * 100), clean(d + 1), clean(a + b)])
+                           steps: ["\(pc(b)) − \(pc(a)) = \(points(d))"], wrong: [clean((d / a) * 100), clean(d + 1), clean(a + b)])
             }
             if k == "rel" {
                 let ab = pick([[2.0, 3], [4, 5], [2, 2.5], [1, 1.5], [4, 3], [5, 4], [2, 1.5], [1, 2], [3, 4.5], [4, 6], [5, 3]])
@@ -207,7 +217,7 @@ enum U06 {
                 let up = b > a
                 let ch = clean((abs(b - a) / a) * 100)
                 return Raw(q: "Um wie viel Prozent ist er \(up ? "gestiegen" : "gesunken")?", story: "Ein Zinssatz \(up ? "steigt" : "sinkt") von \(pc(a)) auf \(pc(b)).", a: ch, unit: "%",
-                           steps: ["Differenz: \(fmt(abs(b - a))) Prozentpunkte", "\(fmt(abs(b - a))) von \(fmt(a)) = \(fmt(abs(b - a) / a)) = \(pc(ch))"],
+                           steps: ["Differenz: \(points(abs(b - a)))", "\(fmt(abs(b - a))) von \(fmt(a)) = \(a == 1 ? "" : "\(fmt(abs(b - a) / a)) = ")\(pc(ch))"],
                            wrong: [clean(abs(b - a)), clean((abs(b - a) / b) * 100), clean(ch * 2)])
             }
             if k == "chg" || k == "chg1" {
@@ -221,11 +231,10 @@ enum U06 {
                     b = clean(up ? a * (1 + p / 100) : a * (1 - p / 100))
                     t += 1
                 } while (!hasMaxDec(b, 2) || b <= 0) && t < 200
-                let story = pick([
-                    "Die Kontoführungsgebühr \(up ? "steigt" : "sinkt") von \(eur(a)) auf \(eur(b)).",
-                    "Der Kurs einer Aktie \(up ? "steigt" : "fällt") von \(eur(a)) auf \(eur(b)).",
-                ])
-                return Raw(q: "Um wie viel Prozent \(up ? "ist der Wert gestiegen" : "ist der Wert gesunken")?", story: story, a: p, unit: "%",
+                var list = [("Der Kurs einer Aktie \(up ? "steigt" : "fällt") von \(eur(a)) auf \(eur(b)).", "er")]
+                if a <= 60 { list.append(("Die Kontoführungsgebühr \(up ? "steigt" : "sinkt") von \(eur(a)) auf \(eur(b)).", "sie")) }
+                let ctx = pick(list)
+                return Raw(q: "Um wie viel Prozent ist \(ctx.1) \(up ? "gestiegen" : "gesunken")?", story: ctx.0, a: p, unit: "%",
                            steps: ["Differenz: \(eur(abs(b - a)))", "\(eur(abs(b - a))) von \(eur(a)) = \(fmt(abs(b - a) / a)) = \(pc(p))"],
                            wrong: [clean(abs(b - a)), clean((abs(b - a) / b) * 100), clean(p * 2)].filter { $0 != p })
             }
@@ -249,10 +258,9 @@ enum U06 {
                     return Raw(q: "Wie hoch ist die Veränderung insgesamt?", story: story, a: r, steps: steps + ["Veränderung insgesamt: \(sg(r))"],
                                options: o.map { ($0 > 0 ? "+" : $0 < 0 ? "−" : "±") + pc(abs($0)) }, correct: o.firstIndex(of: r))
                 }
-                let w0 = abs(p1 + p2)
-                return Raw(q: "Um wie viel Prozent ist es insgesamt gestiegen?", story: story, a: r, unit: "%",
+                return Raw(q: "Um wie viel Prozent hat sich das Depot insgesamt verändert?", story: story, a: r, unit: "%",
                            steps: steps + [r == 0 ? "Insgesamt: keine Veränderung (0 %)" : "Insgesamt: +\(pc(r))"],
-                           wrong: [w0 != 0 ? w0 : 5, r + 1, r + 10])
+                           wrong: r == 0 ? (p1 == 25 ? [5, 45, 2.5] : [50, 25, 150]) : [p1 + p2, r + 1, r + 10])
             }
             let dn = pick(Array([[50.0, 100], [20, 25], [75, 300], [60, 150], [80, 400], [10, 11.1]].prefix(5)))
             let (drop, need) = (dn[0], dn[1])

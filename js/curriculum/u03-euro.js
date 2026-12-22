@@ -69,16 +69,25 @@ const chg = {
       while (cents(price) % 10 === 0);
     }
     const r = clean(paid - price);
-    const base = { a: r, unit: '€', steps: changeSteps(price, paid), wrong: [clean(r + 1), clean(r - 1), clean(r + 0.1), clean(r + 10)].filter((x) => x > 0) };
+    const base = { a: r, unit: '€', steps: changeSteps(price, paid), wrong: [clean(r + 1), clean(r - 1), clean(r + (lv === 1 ? 0.5 : 0.1)), clean(r + 10)].filter((x) => x > 0) };
     if (chance(0.5)) return { ...base, q: `${eur(paid)} − ${eur(price)}`, expr: true };
     const story = pick([
       `Ein Kunde bezahlt ${eur(price)} mit einem ${paid}-€-Schein.`,
-      `Am Schalter kostet eine Leistung ${eur(price)}. Die Kundin gibt ${eur(paid)}.`,
+      price <= 30 ? `Am Schalter fallen ${eur(price)} Gebühren an. Die Kundin gibt ${eur(paid)}.` : `Eine Kundin zahlt am Schalter ${eur(price)} bar und gibt ${eur(paid)}.`,
       `Eine Rechnung über ${eur(price)} wird mit ${eur(paid)} bar bezahlt.`,
     ]);
     return { ...base, story, q: 'Wie viel Rückgeld gibt es?' };
   },
 };
+
+/** 0,3 · 80 wie auf der Karte: ohne Komma rechnen, dann das Komma setzen. */
+function commaSteps(f, n) {
+  if (f === 0.15) return [`0,1 · ${fmt(n)} = ${fmt(n / 10)}`, `0,05 · ${fmt(n)} = die Hälfte davon = ${fmt(n / 20)}`, `${fmt(n / 10)} + ${fmt(n / 20)} = ${fmt(f * n)}`];
+  if (![0.2, 0.3, 0.8, 0.06].includes(f)) return mulSteps(f, n);
+  const m = f === 0.06 ? 100 : 10;
+  const k = Math.round(f * m);
+  return [`${k} · ${fmt(n)} = ${fmt(k * n)}`, `${m === 10 ? 'Eine Nachkommastelle' : 'Zwei Nachkommastellen'} → ${fmt(f * n)}`];
+}
 
 const dmul = {
   id: 'dmul',
@@ -88,7 +97,7 @@ const dmul = {
   card: [
     { p: 'Rechne zuerst ohne Komma und setze es danach: Das Ergebnis hat so viele Nachkommastellen wie beide Faktoren zusammen.' },
     { ex: '0,3 · 40', steps: ['3 · 40 = 120', 'Eine Nachkommastelle → 12'] },
-    { table: [['· 0,5', 'halbieren'], ['· 0,25', 'vierteln'], ['· 0,1', 'durch 10'], ['· 1,5', 'plus die Hälfte'], ['· 0,75', 'drei Viertel']] },
+    { table: [['· 0,5', 'halbieren'], ['· 0,25', 'vierteln'], ['· 0,1', 'durch 10'], ['· 0,2', 'mal 2, durch 10'], ['· 1,5', 'plus die Hälfte'], ['· 0,75', 'drei Viertel']] },
     { tip: 'Zerlege Faktoren über 1: 1,2 · 35 = 35 + 0,2 · 35 = 35 + 7 = 42.' },
   ],
   gen(lv) {
@@ -129,7 +138,7 @@ const dmul = {
       ])();
     }
     const r = clean(f * n);
-    return { q: `${fmt(f)} · ${fmt(n)}`, expr: true, a: r, steps: mulSteps(f, n), wrong: [clean(r * 10), clean(r / 10), clean(r + n), clean(Math.abs(r - 1)) || clean(r + 1)] };
+    return { q: `${fmt(f)} · ${fmt(n)}`, expr: true, a: r, steps: commaSteps(f, n), wrong: [clean(r * 10), clean(r / 10), clean(r + n), clean(Math.abs(r - 1)) || clean(r + 1)] };
   },
 };
 
@@ -155,7 +164,7 @@ const ddiv = {
       else if (d === 3) r = ri(2, 99) + pick([0.5, 0, 0.25]);
       else r = ri(5, 199) + pick([0.2, 0.4, 0.6, 0.8]);
     } else {
-      d = pick([12, 6, 8, 3, 24]);
+      d = pick([12, 6, 8, 9, 24]);
       r = pick([25, 50, 75, 100, 125, 150, 175, 200, 225, 250, 300, 350, 375, 400, 450, 500, 600, 750]);
     }
     r = clean(r);
@@ -168,7 +177,7 @@ const ddiv = {
         : d === 24
           ? `Ein Kredit über ${eur(x)} wird in 24 gleichen Raten getilgt (ohne Zinsen).`
           : pick([`Eine Rechnung über ${eur(x)} wird auf ${d} Personen aufgeteilt.`, `${eur(x)} werden gleichmäßig auf ${d} Konten verteilt.`]);
-    const q = d === 12 || d === 24 ? 'Wie hoch ist eine Rate?' : 'Wie viel ist ein Anteil?';
+    const q = d === 12 || d === 24 ? 'Wie hoch ist eine Rate?' : 'Wie hoch ist ein Anteil?';
     return { ...base, story, q };
   },
 };

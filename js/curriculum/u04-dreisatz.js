@@ -1,5 +1,5 @@
 import { ri, pick, chance, fmt, eur, clean, gcd } from '../util.js';
-import { F } from './helpers.js';
+import { F, mulSteps, divTo } from './helpers.js';
 
 // Proportionale Kontexte: Einheitswerte passend zum Thema
 const PROP = [
@@ -7,7 +7,7 @@ const PROP = [
     one: 'Monat',
     u: '€',
     vals: [[50, 100, 200], [25, 75, 125, 150, 250], [35, 45, 60, 85, 120, 175]],
-    text: (a, X, b) => [`Ein Sparplan bringt in ${a} Monaten ${eur(X)}.`, `Wie viel bringt er in ${b} Monaten?`],
+    text: (a, X, b) => [`In einen Sparplan fließen in ${a} Monaten ${eur(X)}.`, `Wie viel sind es in ${b} Monaten?`],
   },
   {
     one: 'Rolle',
@@ -19,7 +19,7 @@ const PROP = [
     one: 'Tag',
     u: '€',
     vals: [[2, 3, 4, 5], [1.5, 2.5, 0.5, 1.2], [0.75, 1.25, 1.8, 2.4]],
-    text: (a, X, b) => [`Für ${a} Tage fallen auf einem überzogenen Konto ${eur(X)} Zinsen an.`, `Wie viel sind es für ${b} Tage (gleicher Betrag)?`],
+    text: (a, X, b) => [`Für ${a} Tage fallen auf einem überzogenen Konto ${eur(X)} Zinsen an.`, `Wie viel sind es für ${b} Tage bei gleichem Kontostand?`],
   },
   {
     one: 'Minute',
@@ -51,15 +51,15 @@ const prop = {
       const per100 = pick([92, 88, 95, 85, 90]);
       const b = pick([150, 250, 300, 400, 50, 350]);
       const X = per100;
-      const u = clean(per100 / 100);
-      const r = clean(b * u);
+      const k = clean(b / 100);
+      const r = clean(k * X);
       return {
         story: `100 US-Dollar kosten heute ${eur(X)}.`,
         q: `Wie viel kosten ${b} US-Dollar?`,
         a: r,
         unit: '€',
-        steps: [`1 US-Dollar: ${eur(X)} : 100 = ${eur(u)}`, `${b} US-Dollar: ${b} · ${eur(u)} = ${eur(r)}`],
-        wrong: [clean(r * 10), clean(r + X), clean(b - (100 - per100))],
+        steps: b === 50 ? ['50 US-Dollar sind die Hälfte von 100 US-Dollar', `${eur(X)} : 2 = ${eur(r)}`] : [`${b} US-Dollar sind ${fmt(k)} · 100 US-Dollar`, ...mulSteps(k, X, '€')],
+        wrong: [clean(r * 10), clean(r + X), clean(Math.round((b * 10000) / X) / 100)],
       };
     }
     const c = pick(PROP);
@@ -126,7 +126,7 @@ const anti = {
       let tries = 0;
       do {
         T = pick(goals);
-        const rates = [50, 75, 100, 120, 150, 180, 200, 225, 250, 300, 360, 400, 450, 500, 600, 750, 900];
+        const rates = lv === 1 ? [50, 100, 150, 200, 300, 400, 600] : [50, 75, 100, 120, 150, 180, 200, 225, 250, 300, 360, 400, 450, 500, 600, 750, 900];
         a = pick(rates);
         b = pick(rates);
         tries++;
@@ -140,7 +140,7 @@ const anti = {
           q: `Wie viele Monate sind es bei ${eur(b)} im Monat?`,
           a: r,
           unit: 'Monate',
-          steps: [`Sparziel: ${X} · ${eur(a)} = ${eur(T)}`, `${eur(T)} : ${eur(b)} = ${r} Monate`],
+          steps: [`Sparziel: ${X} · ${eur(a)} = ${eur(T)}`, ...divTo(T, b, 'Monate')],
           wrong: [r + 1, Math.max(1, r - 1), Math.round((X * b) / a) || X + 2],
         };
       return {
@@ -148,7 +148,7 @@ const anti = {
         q: `Wie viele Raten wären es bei ${eur(b)} pro Rate?`,
         a: r,
         unit: 'Raten',
-        steps: [`Kreditbetrag: ${X} · ${eur(a)} = ${eur(T)}`, `${eur(T)} : ${eur(b)} = ${r} Raten`],
+        steps: [`Kreditbetrag: ${X} · ${eur(a)} = ${eur(T)}`, ...divTo(T, b, 'Raten')],
         wrong: [r + 1, Math.max(1, r - 1), Math.round((X * b) / a) || X + 2],
       };
     }
@@ -174,7 +174,7 @@ const avg = {
   card: [
     { f: 'Durchschnitt = Summe aller Werte : Anzahl der Werte' },
     { ex: 'Kontostände: 300 €, 500 €, 400 €', steps: ['Summe: 300 + 500 + 400 = 1.200', '1.200 : 3 = 400 €'] },
-    { tip: '**Gewogener Durchschnitt:** Jeder Wert zählt so oft, wie er gilt – z. B. Kontostände nach Tagen. 10 Tage 1.200 € und 20 Tage 600 € ergeben (12.000 + 12.000) : 30 = 800 €.' },
+    { tip: '**Gewogener Durchschnitt:** Jeder Wert zählt so oft, wie er gilt – z. B. Kontostände nach Tagen. 10 Tage 1.200 € und 20 Tage 600 € ergeben (12.000 + 12.000) : 30 = 800 €. Kürzer: 10 und 20 Tage sind 1 : 2, also (1.200 + 2 · 600) : 3 = 800 €.' },
   ],
   gen(lv) {
     if (lv === 3) {
@@ -190,12 +190,19 @@ const avg = {
       } while ((b1 === b2 || sum % 30 !== 0 || (sum / 30) % 10 !== 0) && t < 400);
       if (t >= 400) [b1, b2, sum] = [1200, 600, d1 * 1200 + d2 * 600];
       const r = sum / 30;
+      // Tage kürzen: 18 : 12 = 3 : 2
+      const g = gcd(d1, d2);
+      const [k1, k2] = [d1 / g, d2 / g];
+      const steps = [`Tage kürzen: ${d1} : ${d2} = ${k1} : ${k2}`];
+      if (k1 > 1) steps.push(`${k1} · ${eur(b1)} = ${eur(k1 * b1)}`);
+      if (k2 > 1) steps.push(`${k2} · ${eur(b2)} = ${eur(k2 * b2)}`);
+      steps.push(`${eur(k1 * b1)} + ${eur(k2 * b2)} = ${eur(sum / g)}`, `${eur(sum / g)} : ${k1 + k2} = ${eur(r)}`);
       return {
         story: `Ein Konto hatte ${d1} Tage lang ${eur(b1)} Guthaben und ${d2} Tage lang ${eur(b2)}.`,
         q: 'Wie hoch war das durchschnittliche Guthaben in diesen 30 Tagen?',
         a: r,
         unit: '€',
-        steps: [`${d1} · ${eur(b1)} = ${eur(d1 * b1)}`, `${d2} · ${eur(b2)} = ${eur(d2 * b2)}`, `Summe: ${eur(sum)}`, `${eur(sum)} : 30 = ${eur(r)}`],
+        steps,
         wrong: [clean((b1 + b2) / 2), r + 100, Math.abs(r - 100) || r + 200],
       };
     }
@@ -256,7 +263,7 @@ const split = {
         q: `Wie viel erhält ${who === 0 ? 'A' : 'B'}?`,
         a: r,
         unit: '€',
-        steps: [`Verhältnis ${fmt(caps[0])} : ${fmt(caps[1])} = ${ra} : ${rb}`, `${ra} + ${rb} = ${parts} Teile`, `1 Teil: ${eur(X)} : ${parts} = ${eur(unitPart)}`, `${who === 0 ? ra : rb} Teile: ${eur(r)}`],
+        steps: [`Verhältnis ${fmt(caps[0])} : ${fmt(caps[1])} = ${ra} : ${rb}`, `${ra} + ${rb} = ${parts} Teile`, `1 Teil: ${eur(X)} : ${parts} = ${eur(unitPart)}`, (who === 0 ? ra : rb) === 1 ? `Anteil: 1 Teil = ${eur(r)}` : `${who === 0 ? ra : rb} Teile: ${who === 0 ? ra : rb} · ${eur(unitPart)} = ${eur(r)}`],
         wrong: [X / 2, (who === 0 ? rb : ra) * unitPart, r + unitPart],
       };
     }
@@ -270,12 +277,12 @@ const split = {
     const r = ratio[idx] * unitPart;
     const names = ['der erste', 'der zweite', 'der dritte'];
     const ctx = pick([
-      `Ein Gewinn von ${eur(X)} wird im Verhältnis ${ratio.join(' : ')} verteilt.`,
-      `${ratio.length === 2 ? 'Zwei' : 'Drei'} Erben teilen ${eur(X)} im Verhältnis ${ratio.join(' : ')}.`,
+      [`Ein Gewinn von ${eur(X)} wird im Verhältnis ${ratio.join(' : ')} verteilt.`, 'Beteiligte'],
+      [`${ratio.length === 2 ? 'Zwei' : 'Drei'} Erben teilen ${eur(X)} im Verhältnis ${ratio.join(' : ')}.`, 'Erbe'],
     ]);
     return {
-      story: ctx,
-      q: `Wie viel erhält ${names[idx]} Beteiligte?`,
+      story: ctx[0],
+      q: `Wie viel erhält ${names[idx]} ${ctx[1]}?`,
       a: r,
       unit: '€',
       steps: [`Teile: ${ratio.join(' + ')} = ${parts}`, `1 Teil: ${eur(X)} : ${parts} = ${eur(unitPart)}`, ratio[idx] === 1 ? `Anteil: 1 Teil = ${eur(r)}` : `${ratio[idx]} Teile: ${ratio[idx]} · ${eur(unitPart)} = ${eur(r)}`],

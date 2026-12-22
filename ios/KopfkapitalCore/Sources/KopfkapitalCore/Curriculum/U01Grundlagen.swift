@@ -72,7 +72,7 @@ enum U01 {
                 } while a % 10 >= b % 10 || b % 10 == 0
             }
             let d = a - b
-            return Raw(q: "\(fmt(a)) − \(fmt(b))", a: d, expr: true, steps: subSteps(a, b), wrong: [d + 10, d - 10, d + 2, d - 2])
+            return Raw(q: "\(fmt(a)) − \(fmt(b))", a: d, expr: true, steps: subSteps(a, b), wrong: [d + 10, d > 10 ? d - 10 : d + 20, d + 2, d - 2])
         }
     )
 
@@ -80,7 +80,7 @@ enum U01 {
         id: "mul", title: "Multiplizieren", sym: "×", desc: "Einmaleins, Nullen, Zerlegen",
         card: [
             .p("Das kleine Einmaleins ist dein Werkzeugkasten – je sicherer es sitzt, desto schneller rechnest du alles andere."),
-            .p("Mit 10, 100 oder 1.000 malnehmen heißt: **Nullen anhängen**."),
+            .p("Eine ganze Zahl mit 10, 100 oder 1.000 malnehmen heißt: **Nullen anhängen**."),
             .ex("6 · 300", ["6 · 3 = 18", "Zwei Nullen anhängen: 1.800"]),
             .ex("7 · 34", ["7 · 30 = 210", "7 · 4 = 28", "210 + 28 = 238"]),
             .tip("Bei Zahlen mit 9 rechnest du einfacher mit 10: 9 · 7 = 70 − 7 = 63."),
@@ -138,6 +138,7 @@ enum U01 {
         card: [
             .p("Teilen ist Malnehmen rückwärts: 56 : 7 = 8, weil 7 · 8 = 56."),
             .ex("84 : 6", ["84 = 60 + 24", "60 : 6 = 10", "24 : 6 = 4", "10 + 4 = 14"]),
+            .p("Durch 10, 100 oder 1.000 teilen heißt: **Nullen streichen**. 4.500 : 100 = 45."),
             .tip("Durch 5 teilen = verdoppeln und durch 10 teilen: 340 : 5 = 680 : 10 = 68."),
             .tip("Durch 4 teilen = zweimal halbieren: 96 : 4 → 48 → 24."),
         ],
@@ -146,7 +147,7 @@ enum U01 {
                 let a = ri(2, 9)
                 let b = ri(2, 9)
                 let c = a * b
-                return Raw(q: "\(js(c)) : \(js(a))", a: b, expr: true, steps: ["\(js(a)) · \(js(b)) = \(js(c))", "also \(js(c)) : \(js(a)) = \(js(b))"], wrong: [b + 1, b - 1, a])
+                return Raw(q: "\(js(c)) : \(js(a))", a: b, expr: true, steps: ["\(js(a)) · \(js(b)) = \(js(c))", "also \(js(c)) : \(js(a)) = \(js(b))"], wrong: [b + 1, b - 1, a == b ? b + 2 : a])
             }
             if lv == 2 {
                 if chance(0.7) {

@@ -11,7 +11,7 @@ enum U07 {
             .f("Jahreszinsen = Kapital · Zinssatz : 100"),
             .p("K = Kapital, p = Zinssatz pro Jahr („p. a.“ = per annum). Zinsen sind Prozentrechnung mit Zeit: Für ein Jahr sind sie einfach p % vom Kapital."),
             .ex("5.000 € zu 3 % für ein Jahr", ["1 % von 5.000 € = 50 €", "3 % = 3 · 50 € = 150 €"]),
-            .tip("Ohne Zinseszins sind die Zinsen für mehrere Jahre einfach ein Vielfaches: 3 Jahre = 3 · Jahreszinsen."),
+            .tip("Ohne Zinseszins sind die Zinsen für mehrere Jahre einfach ein Vielfaches: Zinsen für 3 Jahre = 3 · Jahreszinsen."),
         ],
         gen: { lv in
             var K = 0.0, p = 0.0, n = 1.0
@@ -27,7 +27,9 @@ enum U07 {
             let Zj = clean((K * p) / 100)
             let Z = clean(Zj * n)
             let total = lv == 3 && chance(0.35)
-            let ctx = pick(["Festgeld: \(eur(K)) zu \(pa(p))", "Ein Kunde hat \(eur(K)) auf dem Tagesgeldkonto zu \(pa(p)).", "Ein Kredit über \(eur(K)) kostet \(pa(p))."])
+            var list = ["Festgeld: \(eur(K)) zu \(pa(p))", "Ein Kunde hat \(eur(K)) auf dem Tagesgeldkonto zu \(pa(p))."]
+            if p >= 3 { list.append("Ein Kredit über \(eur(K)) kostet \(pa(p)).") }
+            let ctx = pick(list)
             var steps = pctSteps(p, K, "€")
             if n > 1 { steps.append("\(js(n)) Jahre: \(js(n)) · \(eur(Zj)) = \(eur(Z))") }
             if total {
@@ -35,7 +37,7 @@ enum U07 {
                 return Raw(q: "Wie hoch ist das Guthaben nach einem Jahr?", story: "\(eur(K)) werden ein Jahr zu \(pa(p)) angelegt.", a: clean(K + Zj), unit: "€",
                            steps: steps, wrong: [Zj, clean(K + Zj * 10), clean(K + Zj / 10)])
             }
-            return Raw(q: n > 1 ? "Wie viel Zinsen sind es in \(js(n)) Jahren (ohne Zinseszins)?" : "Wie hoch sind die Zinsen für ein Jahr?", story: ctx, a: Z, unit: "€",
+            return Raw(q: n > 1 ? "Wie hoch sind die Zinsen für \(js(n)) Jahre insgesamt (ohne Zinseszins)?" : "Wie hoch sind die Zinsen für ein Jahr?", story: ctx, a: Z, unit: "€",
                        steps: steps, wrong: [clean(Z * 10), clean(Z / 10), clean(Zj * (n + 1)), clean(K * (p + 1) / 100)])
         }
     )
@@ -45,8 +47,8 @@ enum U07 {
         card: [
             .f("Monatszinsen = K · p · Monate : (100 · 12)"),
             .ex("6.000 € zu 4 % für 3 Monate", ["Jahreszinsen: 4 % von 6.000 € = 240 €", "3 Monate = 1/4 Jahr", "240 € : 4 = 60 €"]),
-            .table([["1 Monat", "1/12 Jahr"], ["3 Monate", "1/4 Jahr"], ["4 Monate", "1/3 Jahr"], ["6 Monate", "1/2 Jahr"], ["9 Monate", "3/4 Jahr"]]),
-            .tip("Erst die Jahreszinsen, dann der passende Bruchteil des Jahres."),
+            .table([["1 Monat", "1/12 Jahr"], ["2 Monate", "1/6 Jahr"], ["3 Monate", "1/4 Jahr"], ["4 Monate", "1/3 Jahr"], ["6 Monate", "1/2 Jahr"], ["8 Monate", "2/3 Jahr"], ["9 Monate", "3/4 Jahr"]]),
+            .tip("Erst die Jahreszinsen, dann der passende Bruchteil des Jahres. Abkürzung: 12 % p. a. sind 1 % im Monat, 6 % p. a. sind 0,5 % im Monat."),
         ],
         gen: { lv in
             let Ms: [Double] = lv == 1 ? [6, 3, 12] : lv == 2 ? [1, 2, 4, 9, 8] : [5, 7, 10, 11]
@@ -63,9 +65,12 @@ enum U07 {
             let (a, b) = reduceFrac(m, 12)
             let dispo = p >= 9
             let mon = m == 1 ? "Monat" : "Monate"
+            var list: [String] = []
+            if p <= 4.5 { list.append("Ein Kunde legt \(eur(K)) für \(js(m)) \(mon) zu \(pa(p)) an.") }
+            if p >= 3 { list.append("Kredit: \(eur(K)) zu \(pa(p)), Laufzeit \(js(m)) \(mon).") }
             let story = dispo
                 ? "Ein Kunde nutzt \(js(m)) \(mon) lang \(eur(K)) Dispokredit zu \(pa(p))."
-                : pick(["Ein Kunde legt \(eur(K)) für \(js(m)) \(mon) zu \(pa(p)) an.", "Kredit: \(eur(K)) zu \(pa(p)), Laufzeit \(js(m)) \(mon)."])
+                : pick(list)
             var steps = ["Jahreszinsen: \(pc(p)) von \(eur(K)) = \(eur(Zj))", "\(js(m)) \(mon) = \(a == b ? "1 Jahr" : "\(js(a))/\(js(b)) Jahr")"]
             if a != b { steps += partSteps(Zj, a, b) }
             return Raw(q: dispo ? "Wie viel Zinsen zahlt er?" : "Wie hoch sind die Zinsen?", story: story, a: Z, unit: "€",
@@ -79,17 +84,20 @@ enum U07 {
             .p("Banken rechnen bei vielen Geschäften mit der **deutschen (kaufmännischen) Zinsmethode 30/360**: Jeder Monat hat 30 Tage, das Jahr 360 Tage."),
             .f("Zinstage = (Monat₂ − Monat₁) · 30 + (Tag₂ − Tag₁)"),
             .ex("Vom 15.03. bis 10.07.", ["(7 − 3) · 30 = 120 Tage", "10 − 15 = −5 Tage", "120 − 5 = 115 Tage"]),
-            .tip("Ein 31. wird wie der 30. behandelt. Geht der Zeitraum über den Jahreswechsel, zählst du die Monate bis Dezember weiter (Januar = 13, Februar = 14 …)."),
+            .p("Der erste Tag zählt nicht mit, der letzte schon. Ein **31.** zählt wie der 30.: Vom 31.03. bis 15.05. sind es (5 − 3) · 30 + (15 − 30) = 45 Tage."),
+            .p("Auch der **Februar** hat 30 Tage. Nur wenn der Zeitraum am 28. oder 29. Februar endet, zählst du genau bis zu diesem Tag."),
+            .tip("Geht der Zeitraum über den Jahreswechsel, zählst du die Monate nach Dezember weiter (Januar = 13, Februar = 14 …)."),
         ],
         gen: { lv in
+            // Tage nur bis 27: Beginn oder Ende am 28. Februar wird nicht überall gleich gezählt
             var d1 = 0.0, m1 = 0.0, d2 = 0.0, m2 = 0.0, cross = false
             if lv == 1 {
                 if chance(0.5) {
                     m1 = ri(1, 12); m2 = m1
                     d1 = ri(1, 18)
-                    d2 = ri(d1 + 3, 28)
+                    d2 = ri(d1 + 3, 27)
                 } else {
-                    d1 = ri(1, 28); d2 = d1
+                    d1 = ri(1, 27); d2 = d1
                     m1 = ri(1, 9)
                     m2 = ri(m1 + 1, min(12, m1 + 6))
                 }
@@ -97,29 +105,46 @@ enum U07 {
                 m1 = ri(1, 10)
                 m2 = ri(m1 + 1, min(12, m1 + 5))
                 d1 = ri(1, 25)
-                d2 = ri(d1 + 1, 28)
-            } else if chance(0.5) {
-                m1 = ri(1, 9)
-                m2 = ri(m1 + 2, 12)
-                d2 = ri(1, 24)
-                d1 = ri(d2 + 2, 28)
+                d2 = ri(d1 + 1, 27)
             } else {
-                cross = true
-                m1 = ri(9, 12)
-                m2 = ri(1, 4)
-                d1 = ri(1, 28)
-                d2 = ri(1, 28)
+                let k = pick(["minus", "cross", "start31", "end31"])
+                if k == "minus" {
+                    m1 = ri(1, 9)
+                    m2 = ri(m1 + 2, 12)
+                    d2 = ri(1, 24)
+                    d1 = ri(d2 + 2, 27)
+                } else if k == "cross" {
+                    cross = true
+                    m1 = ri(9, 12)
+                    m2 = ri(1, 4)
+                    d1 = ri(1, 27)
+                    d2 = ri(1, 27)
+                } else if k == "start31" {
+                    m1 = pick([1.0, 3, 5, 7, 8, 10])
+                    m2 = ri(m1 + 1, min(12, m1 + 5))
+                    d1 = 31
+                    d2 = ri(1, 27)
+                } else {
+                    m2 = pick([3.0, 5, 7, 8, 10, 12])
+                    m1 = ri(max(1, m2 - 5), m2 - 1)
+                    d1 = ri(1, 27)
+                    d2 = 31
+                }
             }
+            let q = "\(dateStr(d1, m1)) bis \(dateStr(d2, m2))\(cross ? " (Folgejahr)" : "")"
+            var steps: [String] = []
+            if d1 == 31 || d2 == 31 { steps.append("Der 31. zählt wie der 30.") }
+            d1 = min(d1, 30)
+            d2 = min(d2, 30)
             let mm = cross ? 12 - m1 + m2 : m2 - m1
             let days = mm * 30 + (d2 - d1)
-            var steps: [String] = []
-            if cross { steps.append("Monate: (12 − \(js(m1)) + \(js(m2))) · 30 = \(js(mm * 30)) Tage") }
+            if cross { steps += ["Folgejahr: Monat \(js(m2)) + 12 = \(js(m2 + 12))", "Monate: (\(js(m2 + 12)) − \(js(m1))) · 30 = \(js(mm * 30)) Tage"] }
             else if mm != 0 { steps.append("Monate: (\(js(m2)) − \(js(m1))) · 30 = \(js(mm * 30)) Tage") }
             if d2 != d1 || mm == 0 { steps.append("Tage: \(js(d2)) − \(js(d1)) = \(fmt(d2 - d1))") }
             if mm != 0 && d2 != d1 { steps.append("\(js(mm * 30)) \(d2 - d1 >= 0 ? "+" : "−") \(js(abs(d2 - d1))) = \(js(days)) Tage") }
             else { steps.append("Zusammen: \(js(days)) Tage") }
             let w3 = abs(days - 30)
-            return Raw(q: "\(dateStr(d1, m1)) bis \(dateStr(d2, m2))\(cross ? " (Folgejahr)" : "")", label: "Zinstage nach der deutschen Methode (30/360)",
+            return Raw(q: q, label: "Zinstage nach der deutschen Methode (30/360)",
                        a: days, unit: "Tage", steps: steps,
                        wrong: [days + 1, days - 1 > 0 ? days - 1 : days + 2, days + 30, w3 != 0 ? w3 : days + 60])
         }
@@ -154,14 +179,17 @@ enum U07 {
             let Zj = clean((K * p) / 100)
             let (a, b) = reduceFrac(d, 360)
             let dispo = p >= 8
+            var list: [String] = []
+            if p <= 5 { list.append("Festgeld: \(eur(K)) für \(js(d)) Tage zu \(pa(p)).") }
+            if p >= 3 { list.append("Ein Kredit über \(eur(K)) läuft \(js(d)) Tage zu \(pa(p)).") }
             let story = dispo
                 ? "Ein Kunde überzieht sein Konto \(js(d)) Tage lang um \(eur(K)). Dispozins: \(pa(p))."
-                : pick(["Festgeld: \(eur(K)) für \(js(d)) Tage zu \(pa(p)).", "Ein Kredit über \(eur(K)) läuft \(js(d)) Tage zu \(pa(p))."])
+                : pick(list)
             var steps = ["Jahreszinsen: \(pc(p)) von \(eur(K)) = \(eur(Zj))", "\(js(d)) Tage = \(a == b ? "1 Jahr" : "\(js(a))/\(js(b)) Jahr")"]
             if a != b { steps += partSteps(Zj, a, b) }
             if abs(p * d - 360) < 1e-9 { steps.append("Merksatz: \(pc(p)) für \(js(d)) Tage = 1 % des Kapitals") }
             let z365 = (K * p * d) / 36500
-            let w0 = clean(z365) != 0 && hasMaxDec(z365, 2) ? clean(z365) : clean(Z + 1)
+            let w0 = clean(z365) != 0 && hasMaxDec(z365, 2) ? clean(z365) : clean(jsRound((Z + Zj / 12) * 100) / 100)
             return Raw(q: "Wie hoch sind die Zinsen? (30/360)", story: story, a: Z, unit: "€", steps: steps,
                        wrong: [w0, clean(Z * 2), Zj, clean(Z / 2)])
         }

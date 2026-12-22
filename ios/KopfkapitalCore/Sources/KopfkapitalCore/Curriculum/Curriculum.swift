@@ -5,7 +5,7 @@ public enum Curriculum {
     public static let levels = 3
 
     public static let units: [LearnUnit] = {
-        let us: [LearnUnit] = [U01.unit, U02.unit, U03.unit, U04.unit, U05.unit, U06.unit, U07.unit, U08.unit, U09.unit, U10.unit, U11.unit]
+        let us: [LearnUnit] = [U01.unit, U02.unit, U03.unit, U04.unit, U05.unit, U06.unit, U07.unit, U08.unit, U09.unit, U10.unit, U11.unit].map(nonBreaking)
         for (ui, u) in us.enumerated() {
             u.index = ui
             for (si, s) in u.skills.enumerated() {
@@ -15,6 +15,13 @@ public enum Curriculum {
         }
         return us
     }()
+
+    /// Karten und Aufgaben mit geschützten Leerzeichen zwischen Zahl und Einheit.
+    private static func nonBreaking(_ u: LearnUnit) -> LearnUnit {
+        LearnUnit(id: u.id, title: u.title, desc: u.desc, color: u.color, skills: u.skills.map { s in
+            Skill(id: s.id, title: s.title, sym: s.sym, icon: s.icon, desc: s.desc, card: s.card.map(\.nonBreaking), gen: { s.generate($0).nonBreaking })
+        })
+    }
 
     /// Alle Fertigkeiten in Lernreihenfolge.
     public static let allSkills: [Skill] = units.flatMap(\.skills)

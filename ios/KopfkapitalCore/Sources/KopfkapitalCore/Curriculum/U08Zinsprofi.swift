@@ -15,7 +15,7 @@ enum U08 {
         ],
         gen: { lv in
             if lv == 1 || (lv == 2 && chance(0.35)) {
-                let p = lv == 1 ? pick([1.0, 2, 3, 4, 5, 6, 8, 9, 10, 12]) : pick([1.5, 2.5, 4.5, 7.5, 0.5])
+                let p = lv == 1 ? pick([1.0, 2, 3, 4, 5, 6, 8, 9, 10, 12, 1.5, 4.5, 7.2]) : pick([1.5, 2.5, 4.5, 7.5, 0.5])
                 let zt = clean(360 / p)
                 let w3 = clean(365 / p) != 0 && hasMaxDec(365 / p, 2) ? clean(365 / p) : zt + 10
                 return Raw(q: "Zinssatz \(pc(p))", label: "Wie groß ist der Zinsteiler?", a: zt,
@@ -58,17 +58,18 @@ enum U08 {
         let n: Double
     }
 
-    /// Kapital, Zinssatz und Zeit so wählen, dass alle Werte glatt sind.
+    /// Kapital, Zinssatz und Zeit so wählen, dass alle Werte glatt sind (lv 4: schwierigere Tage).
     static func pickKPT(_ lv: Int, _ mode: String) -> KPT {
         for _ in 0 ..< 600 {
             let K = pick([1000.0, 1200, 1500, 2000, 2400, 2500, 3000, 3600, 4000, 4800, 5000, 6000, 7200, 8000, 9000, 10000, 12000, 15000, 18000, 20000, 24000])
-            let p = pick(mode == "p" && lv == 1 ? [1.0, 1.5, 2, 2.5, 3, 4, 5, 6] : [1.0, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6, 8])
+            let p = pick(mode == "p" && lv == 1 ? [1.0, 1.5, 2, 2.5, 3, 4, 5, 6] : mode == "k" ? [1.0, 1.5, 2, 2.5, 3, 4, 4.5, 5] : [1.0, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6])
             let Zj = clean((K * p) / 100)
             if !isInt(Zj) { continue }
             let unit: String, n: Double, part: Double
             if lv == 1 { (unit, n) = ("y", 1) }
             else if lv == 2 { (unit, n) = ("m", pick([3.0, 6, 4, 9, 2, 8])) }
-            else { (unit, n) = ("d", pick([30.0, 45, 60, 72, 90, 120, 180, 50, 80, 20, 40, 240])) }
+            else if lv == 3 { (unit, n) = ("d", pick([30.0, 45, 60, 72, 90, 120, 180, 50, 80, 20, 40, 240])) }
+            else { (unit, n) = ("d", pick([20.0, 50, 72, 80, 100, 150, 200, 240])) }
             if unit == "y" { part = 1 }
             else if unit == "m" { part = n / 12 }
             else { part = n / 360 }
@@ -83,8 +84,11 @@ enum U08 {
 
     static func upSteps(_ Z: Double, _ unit: String, _ n: Double, _ Zj: Double) -> [String] {
         if unit == "y" { return [] }
-        if unit == "m" { return ["Auf ein Jahr hochrechnen: \(eur(Z)) · 12 : \(js(n)) = \(eur(Zj))"] }
-        return ["Auf ein Jahr hochrechnen: \(eur(Z)) · 360 : \(js(n)) = \(eur(Zj))"]
+        let (a, b) = reduceFrac(n, unit == "m" ? 12 : 360)
+        var S = ["\(js(n)) \(unit == "m" ? "Monate" : "Tage") = \(js(a))/\(js(b)) Jahr"]
+        if a > 1 { S.append("1/\(js(b)) Jahr: \(eur(Z)) : \(js(a)) = \(eur(Z / a))") }
+        S.append("Auf ein Jahr: \(eur(Z / a)) · \(js(b)) = \(eur(Zj))")
+        return S
     }
 
     static let zp = Skill(
@@ -114,12 +118,17 @@ enum U08 {
         gen: { lv in
             let x = pickKPT(lv, "k")
             let (K, p, Zj, Z, unit, n) = (x.K, x.p, x.Zj, x.Z, x.unit, x.n)
-            let steps = upSteps(Z, unit, n, Zj) + ["\(pc(p)) = \(eur(Zj))"] + (p == 1 ? [] : ["1 % = \(eur(Zj)) : \(fmt(p)) = \(eur(Zj / p))"]) + ["100 % = \(eur(K))"]
+            // Halbe Prozente zuerst verdoppeln: 2,5 % = 225 €, also 5 % = 450 €
+            let f: Double = isInt(p) ? 1 : 2
+            var steps = upSteps(Z, unit, n, Zj) + ["\(pc(p)) = \(eur(Zj))\(f == 2 ? ", also \(pc(2 * p)) = \(eur(2 * Zj))" : "")"]
+            if p != 1 { steps.append("1 % = \(eur(f * Zj)) : \(fmt(f * p)) = \(eur(Zj / p))") }
+            steps.append("100 % = 100 · \(eur(K / 100)) = \(eur(K))")
+            // Typische Fehler: nicht hochgerechnet, nicht durch den Zinssatz geteilt
+            let wrong = [unit == "y" ? clean(K / 10) : clean(jsRound((Z * 10000) / p) / 100), clean(Zj * 100), clean(K * 2)]
             let story = unit == "y"
                 ? pick(["Ein Sparer erhält bei \(pa(p)) \(eur(Z)) Zinsen im Jahr.", "Ein Kunde möchte bei \(pa(p)) jedes Jahr \(eur(Z)) Zinsen bekommen."])
                 : "Ein Festgeld zu \(pa(p)) bringt \(timeTxt(unit, n)) genau \(eur(Z)) Zinsen."
-            return Raw(q: unit == "y" && story.contains("möchte") ? "Wie viel muss er anlegen?" : "Wie hoch ist das Kapital?", story: story, a: K, unit: "€", steps: steps,
-                       wrong: [clean(K * 10), clean(K / 10), clean(K * 2)])
+            return Raw(q: unit == "y" && story.contains("möchte") ? "Wie viel muss er anlegen?" : "Wie hoch ist das Kapital?", story: story, a: K, unit: "€", steps: steps, wrong: wrong)
         }
     )
 
@@ -136,21 +145,26 @@ enum U08 {
                 let p = pick([2.0, 2.5, 3, 4, 5])
                 let Zj = clean((K * p) / 100)
                 let n = ri(2, 8)
-                return Raw(q: "Wie viele Jahre dauert das?", story: "\(eur(K)) werden zu \(pa(p)) angelegt (ohne Zinseszins). Insgesamt soll es \(eur(Zj * n)) Zinsen geben.",
-                           a: n, unit: "Jahre", steps: ["Jahreszinsen: \(pc(p)) von \(eur(K)) = \(eur(Zj))", "\(eur(Zj * n)) : \(eur(Zj)) = \(js(n)) Jahre"],
+                return Raw(q: "Wie viele Jahre dauert das?", story: "\(eur(K)) sollen auf \(eur(K + Zj * n)) wachsen (\(pa(p)), ohne Zinseszins).",
+                           a: n, unit: "Jahre", steps: ["Zinsen: \(eur(K + Zj * n)) − \(eur(K)) = \(eur(Zj * n))", "Jahreszinsen: \(pc(p)) von \(eur(K)) = \(eur(Zj))", "\(eur(Zj * n)) : \(eur(Zj)) = \(js(n)) Jahre"],
                            wrong: [n + 1, n * 2, max(1, n - 1)])
             }
-            let x = pickKPT(lv == 1 ? 2 : 3, "d")
+            let x = pickKPT(lv + 1, "d")
             let (K, p, Zj, Z, unit, n) = (x.K, x.p, x.Zj, x.Z, x.unit, x.n)
             let (a, b) = reduceFrac(Z, Zj)
             let asMonths = unit == "m"
             let res = n
+            // Bruchteil des Jahres in Monate oder Tage umrechnen: 2/9 Jahr → 360 : 9 = 40, 2 · 40 = 80 Tage
+            let T: Double = asMonths ? 12 : 360
+            let word = asMonths ? "Monate" : "Tage"
+            var steps = ["Jahreszinsen: \(pc(p)) von \(eur(K)) = \(eur(Zj))", "\(eur(Z)) von \(eur(Zj)) = \(js(a))/\(js(b)) Jahr"]
+            if a == 1 { steps.append("\(js(T)) : \(js(b)) = \(js(res)) \(word)") }
+            else { steps += ["1/\(js(b)) Jahr: \(js(T)) : \(js(b)) = \(js(T / b))", "\(js(a))/\(js(b)) Jahr: \(js(a)) · \(js(T / b)) = \(js(res)) \(word)"] }
             let w1 = abs(res - 30)
             let r365 = jsRound((res * 365) / 360)
             return Raw(q: asMonths ? "Wie viele Monate liegt das Geld?" : "Wie viele Tage liegt das Geld? (30/360)", story: "\(eur(K)) zu \(pa(p)) bringen \(eur(Z)) Zinsen.",
                        a: res, unit: asMonths ? "Monate" : "Tage",
-                       steps: ["Jahreszinsen: \(pc(p)) von \(eur(K)) = \(eur(Zj))", "\(eur(Z)) von \(eur(Zj)) = \(js(a))/\(js(b)) Jahr",
-                               asMonths ? "\(js(a))/\(js(b)) · 12 = \(js(res)) Monate" : "\(js(a))/\(js(b)) · 360 = \(js(res)) Tage"],
+                       steps: steps,
                        wrong: asMonths ? [res + 1, max(1, res - 1), res * 2] : [res + 30, w1 != 0 ? w1 : res + 60, r365 != res ? r365 : res + 5])
         }
     )

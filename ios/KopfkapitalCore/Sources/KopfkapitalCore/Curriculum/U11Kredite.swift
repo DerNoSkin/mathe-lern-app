@@ -27,15 +27,14 @@ enum U11 {
                 let r = pick([100.0, 125, 150, 200, 250, 300, 400, 500])
                 let K = r * n
                 return Raw(q: "Wie hoch ist eine Rate?", story: "Ein Kredit über \(eur(K)) wird in \(js(n)) gleichen Monatsraten zurückgezahlt (ohne Zinsen).", a: r, unit: "€",
-                           steps: divSteps(K, n, "€"), wrong: [r * 2, clean(K / (n / 12) / 10), r + 50])
+                           steps: divSteps(K, n, "€"),
+                           // Falsche Laufzeit: ein Jahr zu viel oder zu wenig, falls das glatt ist
+                           wrong: [r * 2, n > 12 && isInt(K / (n - 12)) ? K / (n - 12) : isInt(K / (n + 12)) ? K / (n + 12) : r - 50, r + 50])
             }
             if k == "cost" {
                 let n = pick([12.0, 24, 36, 48])
                 var K = pick([6000.0, 12000, 9000, 18000, 24000])
-                // Abweichung von der Web-Version (dort ein Rechenfehler): 6.000, 12.000 und 24.000 € ergeben bei
-                // 36 Raten keine glatte Grundrate (333,33… €); die angezeigte, gerundete Rate passte dann nicht zur
-                // Lösung. ×1,5 macht den Betrag durch 36 teilbar – ohne weiteren Zufallszug, damit alle folgenden
-                // Aufgaben gleich bleiben.
+                // 6.000, 12.000 und 24.000 € ergeben bei 36 Raten keine glatte Grundrate; das 1,5-Fache schon
                 if !hasMaxDec(K / n, 2) { K = K * 3 / 2 }
                 let base = K / n
                 let add = pick([10.0, 20, 25, 30, 50])
@@ -49,10 +48,10 @@ enum U11 {
                 let n = pick([6.0, 9, 12, 15, 18, 20, 24])
                 let goal = r * n
                 return Raw(q: "Wie viele Monate braucht sie (ohne Zinsen)?", story: "Für ein Sparziel von \(eur(goal)) legt eine Kundin jeden Monat \(eur(r)) zurück.", a: n, unit: "Monate",
-                           steps: divSteps(goal, r), wrong: [n + 1, n * 2, max(1, n - 2)])
+                           steps: divTo(goal, r, "Monate"), wrong: [n + 1, n * 2, max(1, n - 2)])
             }
             // flat: vereinfachter Ratenkredit (Zinsen auf den Ursprungsbetrag)
-            let x = pick([[12000.0, 5, 2], [6000, 4, 2], [12000, 3, 2], [24000, 5, 1], [9000, 4, 1], [18000, 6, 2]])
+            let x = pick([[12000.0, 5, 2], [6000, 4, 2], [12000, 3, 2], [24000, 5, 1], [9000, 4, 1], [18000, 6, 2], [24000, 4, 2], [12000, 4, 1], [6000, 5, 2], [18000, 4, 1]])
             let (K, p, y) = (x[0], x[1], x[2])
             let n = y * 12
             let Z = clean((K * p * y) / 100)
@@ -60,7 +59,8 @@ enum U11 {
             return Raw(q: "Wie hoch ist eine Rate?",
                        story: "Vereinfachte Rechnung: Ein Kredit über \(eur(K)) kostet \(pa(p)) auf den Kreditbetrag. Laufzeit \(js(y)) \(y == 1 ? "Jahr" : "Jahre"), \(js(n)) gleiche Monatsraten.",
                        a: r, unit: "€",
-                       steps: ["Zinsen: \(pc(p)) von \(eur(K)) · \(js(y)) = \(eur(Z))", "Gesamt: \(eur(K)) + \(eur(Z)) = \(eur(K + Z))", "\(eur(K + Z)) : \(js(n)) = \(eur(r))"],
+                       steps: (y == 1 ? ["Zinsen: \(pc(p)) von \(eur(K)) = \(eur(Z))"] : ["Zinsen pro Jahr: \(pc(p)) von \(eur(K)) = \(eur(Z / y))", "\(js(y)) Jahre: \(js(y)) · \(eur(Z / y)) = \(eur(Z))"])
+                           + ["Gesamt: \(eur(K)) + \(eur(Z)) = \(eur(K + Z))", "\(eur(K + Z)) : \(js(n)) = \(eur(r))"],
                        wrong: [clean(K / n), clean((K + Z / y) / n), clean(r + 50)])
         }
     )
@@ -78,6 +78,7 @@ enum U11 {
             let combos: [[Double]] = [
                 [200000, 3, 2], [240000, 3, 2], [300000, 3.5, 2.5], [180000, 4, 2], [360000, 3, 1],
                 [150000, 4, 2], [120000, 3, 3], [400000, 3.5, 1.5], [480000, 3, 2], [250000, 2.5, 2.5],
+                [240000, 3.5, 2.5], [270000, 4, 2], [210000, 3.5, 2.5], [300000, 3, 2], [360000, 3.5, 1.5], [180000, 3, 2],
             ]
             var K = 0.0, z = 0.0, t = 0.0
             var tries = 0
@@ -105,7 +106,7 @@ enum U11 {
                            steps: ["Jahreszinsen anfangs: \(pc(z)) von \(eur(K)) = \(eur((K * z) / 100))", "\(eur((K * z) / 100)) : 12 = \(eur(Zm))"], wrong: [Tm, clean((K * z) / 100), M])
             }
             return Raw(q: "Wie hoch ist der Tilgungsanteil der ersten Monatsrate?", story: "\(head) Monatsrate: \(eur(M)).", a: Tm, unit: "€",
-                       steps: ["Zinsanteil: \(pc(z)) von \(eur(K)) : 12 = \(eur(Zm))", "Tilgung: \(eur(M)) − \(eur(Zm)) = \(eur(Tm))"], wrong: [Zm, clean((K * t) / 100), M])
+                       steps: ["Jahreszinsen anfangs: \(pc(z)) von \(eur(K)) = \(eur((K * z) / 100))", "Zinsanteil: \(eur((K * z) / 100)) : 12 = \(eur(Zm))", "Tilgung: \(eur(M)) − \(eur(Zm)) = \(eur(Tm))"], wrong: [Zm, clean((K * t) / 100), M])
         }
     )
 
@@ -116,20 +117,20 @@ enum U11 {
             .f("Max. erstrangiger Kredit = Beleihungswert · Beleihungsgrenze"),
             .f("Beleihungsauslauf = Darlehen : Beleihungswert · 100"),
             .f("Darlehensbedarf = Kaufpreis + Nebenkosten − Eigenkapital"),
-            .tip("Kaufnebenkosten (Grunderwerbsteuer, Notar, Grundbuch, ggf. Makler) liegen je nach Bundesland oft bei rund 7–15 % des Kaufpreises. In den Aufgaben rechnen wir mit runden Werten."),
+            .tip("Kaufnebenkosten (Grunderwerbsteuer, Notar, Grundbuch, ggf. Makler) liegen je nach Bundesland und Makler bei rund 5–12 % des Kaufpreises. In den Aufgaben rechnen wir mit runden Werten."),
         ],
         gen: { lv in
-            let k = lv == 1 ? pick(["ek", "nk"]) : lv == 2 ? pick(["grenze", "bedarf", "ek"]) : pick(["auslauf", "combo", "grenze"])
+            let k = lv == 1 ? pick(["ek", "nk"]) : lv == 2 ? pick(["grenze", "bedarf", "ek"]) : pick(["auslauf", "combo"])
             if k == "ek" {
                 let P = 10000 * ri(15, 60)
-                let q = pick([10.0, 20, 25, 30])
+                let q = pick(lv == 1 ? [10.0, 20, 25, 30] : [15.0, 35, 40])
                 let E = clean((P * q) / 100)
                 return Raw(q: "Wie viel Eigenkapital ist nötig?", story: "Kaufpreis einer Wohnung: \(eur(P)). Die Bank erwartet \(pc(q)) Eigenkapital.", a: E, unit: "€",
                            steps: pctSteps(q, P, "€"), wrong: [clean(P - E), clean(E * 10), clean(E / 2)])
             }
             if k == "nk" {
                 let P = 10000 * ri(15, 60)
-                let q = pick([10.0, 5, 12, 8])
+                let q = pick([10.0, 8, 12])
                 let N = clean((P * q) / 100)
                 return Raw(q: "Wie hoch sind die Gesamtkosten?", story: "Kaufpreis: \(eur(P)). Für Nebenkosten werden \(pc(q)) des Kaufpreises angesetzt.", a: clean(P + N), unit: "€",
                            steps: pctSteps(q, P, "€") + ["\(eur(P)) + \(eur(N)) = \(eur(P + N))"], wrong: [N, clean(P - N), clean(P + N * 10)])
@@ -144,15 +145,16 @@ enum U11 {
             if k == "bedarf" {
                 let P = 10000 * ri(20, 50)
                 let E = 5000 * ri(6, 30)
-                return Raw(q: "Wie hoch ist der Darlehensbedarf?", story: "Kaufpreis: \(eur(P)) (Nebenkosten bereits enthalten). Der Kunde bringt \(eur(E)) Eigenkapital mit.", a: P - E, unit: "€",
+                return Raw(q: "Wie hoch ist der Darlehensbedarf?", story: "Gesamtkosten (Kaufpreis und Nebenkosten): \(eur(P)). Der Kunde bringt \(eur(E)) Eigenkapital mit.", a: P - E, unit: "€",
                            steps: ["\(eur(P)) − \(eur(E)) = \(eur(P - E))"], wrong: [P + E, P - E - 10000, P - E + 5000])
             }
             if k == "auslauf" {
-                let x = pick([[240000.0, 300000], [150000, 200000], [180000, 300000], [210000, 300000], [160000, 200000], [270000, 300000], [200000, 250000], [300000, 400000]])
+                let x = pick([[240000.0, 300000], [150000, 200000], [180000, 300000], [210000, 300000], [160000, 200000], [270000, 300000], [200000, 250000], [300000, 400000], [120000, 200000], [225000, 300000], [260000, 400000], [275000, 500000], [350000, 500000], [170000, 200000], [320000, 400000], [425000, 500000]])
                 let (D, W) = (x[0], x[1])
                 let r = clean((D / W) * 100)
+                let (a, b) = reduceFrac(D, W)
                 return Raw(q: "Wie hoch ist der Beleihungsauslauf?", story: "Ein Darlehen über \(eur(D)) ist durch eine Immobilie mit \(eur(W)) Beleihungswert gesichert.", a: r, unit: "%",
-                           steps: ["\(fmt(D)) von \(fmt(W)) = \(fmt(D / 10000))/\(fmt(W / 10000))", "= \(pc(r))"], wrong: [clean((W / D) * 100), clean(100 - r), clean(r + 10)])
+                           steps: ["\(eur(D)) von \(eur(W)) = \(js(a))/\(js(b))", "\(js(a))/\(js(b)) = \(js(r))/100 = \(pc(r))"], wrong: [clean(100 - r), clean(r + 10), clean(r - 5)])
             }
             let P = 50000 * ri(5, 9)
             let N = clean(P * 0.1)

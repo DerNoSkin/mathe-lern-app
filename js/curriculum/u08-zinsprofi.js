@@ -17,7 +17,7 @@ const zzz = {
   ],
   gen(lv) {
     if (lv === 1 || (lv === 2 && chance(0.35))) {
-      const p = lv === 1 ? pick([1, 2, 3, 4, 5, 6, 8, 9, 10, 12]) : pick([1.5, 2.5, 4.5, 7.5, 0.5]);
+      const p = lv === 1 ? pick([1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 1.5, 4.5, 7.2]) : pick([1.5, 2.5, 4.5, 7.5, 0.5]);
       const zt = clean(360 / p);
       return { label: 'Wie groß ist der Zinsteiler?', q: `Zinssatz ${pc(p)}`, a: zt, steps: [`Zinsteiler = 360 : ${fmt(p)} = ${fmt(zt)}`], wrong: [clean(100 / p), clean(zt * 2), clean(zt / 2), clean(365 / p) && hasMaxDec(365 / p, 2) ? clean(365 / p) : zt + 10] };
     }
@@ -67,17 +67,18 @@ const zzz = {
   },
 };
 
-/** Kapital, Zinssatz und Zeit so wählen, dass alle Werte glatt sind. */
+/** Kapital, Zinssatz und Zeit so wählen, dass alle Werte glatt sind (lv 4: schwierigere Tage). */
 function pickKPT(lv, mode) {
   for (let t = 0; t < 600; t++) {
     const K = pick([1000, 1200, 1500, 2000, 2400, 2500, 3000, 3600, 4000, 4800, 5000, 6000, 7200, 8000, 9000, 10000, 12000, 15000, 18000, 20000, 24000]);
-    const p = pick(mode === 'p' && lv === 1 ? [1, 1.5, 2, 2.5, 3, 4, 5, 6] : [1, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6, 8]);
+    const p = pick(mode === 'p' && lv === 1 ? [1, 1.5, 2, 2.5, 3, 4, 5, 6] : mode === 'k' ? [1, 1.5, 2, 2.5, 3, 4, 4.5, 5] : [1, 1.5, 2, 2.5, 3, 4, 4.5, 5, 6]);
     const Zj = clean((K * p) / 100);
     if (!Number.isInteger(Zj)) continue;
     let unit, n, part;
     if (lv === 1) [unit, n] = ['y', 1];
     else if (lv === 2) [unit, n] = ['m', pick([3, 6, 4, 9, 2, 8])];
-    else [unit, n] = ['d', pick([30, 45, 60, 72, 90, 120, 180, 50, 80, 20, 40, 240])];
+    else if (lv === 3) [unit, n] = ['d', pick([30, 45, 60, 72, 90, 120, 180, 50, 80, 20, 40, 240])];
+    else [unit, n] = ['d', pick([20, 50, 72, 80, 100, 150, 200, 240])];
     if (unit === 'y') part = 1;
     else if (unit === 'm') part = n / 12;
     else part = n / 360;
@@ -92,8 +93,11 @@ const timeTxt = (unit, n) => (unit === 'y' ? 'im Jahr' : unit === 'm' ? `in ${n}
 
 function upSteps(Z, unit, n, Zj) {
   if (unit === 'y') return [];
-  if (unit === 'm') return [`Auf ein Jahr hochrechnen: ${eur(Z)} · 12 : ${n} = ${eur(Zj)}`];
-  return [`Auf ein Jahr hochrechnen: ${eur(Z)} · 360 : ${n} = ${eur(Zj)}`];
+  const [a, b] = reduce(n, unit === 'm' ? 12 : 360);
+  const S = [`${n} ${unit === 'm' ? 'Monate' : 'Tage'} = ${a}/${b} Jahr`];
+  if (a > 1) S.push(`1/${b} Jahr: ${eur(Z)} : ${a} = ${eur(Z / a)}`);
+  S.push(`Auf ein Jahr: ${eur(Z / a)} · ${b} = ${eur(Zj)}`);
+  return S;
 }
 
 const zp = {
@@ -132,12 +136,18 @@ const zk = {
   ],
   gen(lv) {
     const { K, p, Zj, Z, unit, n } = pickKPT(lv, 'k');
-    const steps = [...upSteps(Z, unit, n, Zj), `${pc(p)} = ${eur(Zj)}`, ...(p === 1 ? [] : [`1 % = ${eur(Zj)} : ${fmt(p)} = ${eur(Zj / p)}`]), `100 % = ${eur(K)}`];
+    // Halbe Prozente zuerst verdoppeln: 2,5 % = 225 €, also 5 % = 450 €
+    const f = Number.isInteger(p) ? 1 : 2;
+    const steps = [...upSteps(Z, unit, n, Zj), `${pc(p)} = ${eur(Zj)}${f === 2 ? `, also ${pc(2 * p)} = ${eur(2 * Zj)}` : ''}`];
+    if (p !== 1) steps.push(`1 % = ${eur(f * Zj)} : ${fmt(f * p)} = ${eur(Zj / p)}`);
+    steps.push(`100 % = 100 · ${eur(K / 100)} = ${eur(K)}`);
+    // Typische Fehler: nicht hochgerechnet, nicht durch den Zinssatz geteilt
+    const wrong = [unit === 'y' ? clean(K / 10) : clean(Math.round((Z * 10000) / p) / 100), clean(Zj * 100), clean(K * 2)];
     const story =
       unit === 'y'
         ? pick([`Ein Sparer erhält bei ${pa(p)} ${eur(Z)} Zinsen im Jahr.`, `Ein Kunde möchte bei ${pa(p)} jedes Jahr ${eur(Z)} Zinsen bekommen.`])
         : `Ein Festgeld zu ${pa(p)} bringt ${timeTxt(unit, n)} genau ${eur(Z)} Zinsen.`;
-    return { story, q: unit === 'y' && story.includes('möchte') ? 'Wie viel muss er anlegen?' : 'Wie hoch ist das Kapital?', a: K, unit: '€', steps, wrong: [clean(K * 10), clean(K / 10), clean(K * 2)] };
+    return { story, q: unit === 'y' && story.includes('möchte') ? 'Wie viel muss er anlegen?' : 'Wie hoch ist das Kapital?', a: K, unit: '€', steps, wrong };
   },
 };
 
@@ -158,24 +168,30 @@ const zd = {
       const Zj = clean((K * p) / 100);
       const n = ri(2, 8);
       return {
-        story: `${eur(K)} werden zu ${pa(p)} angelegt (ohne Zinseszins). Insgesamt soll es ${eur(Zj * n)} Zinsen geben.`,
+        story: `${eur(K)} sollen auf ${eur(K + Zj * n)} wachsen (${pa(p)}, ohne Zinseszins).`,
         q: 'Wie viele Jahre dauert das?',
         a: n,
         unit: 'Jahre',
-        steps: [`Jahreszinsen: ${pc(p)} von ${eur(K)} = ${eur(Zj)}`, `${eur(Zj * n)} : ${eur(Zj)} = ${n} Jahre`],
+        steps: [`Zinsen: ${eur(K + Zj * n)} − ${eur(K)} = ${eur(Zj * n)}`, `Jahreszinsen: ${pc(p)} von ${eur(K)} = ${eur(Zj)}`, `${eur(Zj * n)} : ${eur(Zj)} = ${n} Jahre`],
         wrong: [n + 1, n * 2, Math.max(1, n - 1)],
       };
     }
-    const { K, p, Zj, Z, unit, n } = pickKPT(lv === 1 ? 2 : 3, 'd');
+    const { K, p, Zj, Z, unit, n } = pickKPT(lv + 1, 'd');
     const [a, b] = reduce(Z, Zj);
     const asMonths = unit === 'm';
     const res = n;
+    // Bruchteil des Jahres in Monate oder Tage umrechnen: 2/9 Jahr → 360 : 9 = 40, 2 · 40 = 80 Tage
+    const one = (asMonths ? 12 : 360) / b;
+    const word = asMonths ? 'Monate' : 'Tage';
+    const steps = [`Jahreszinsen: ${pc(p)} von ${eur(K)} = ${eur(Zj)}`, `${eur(Z)} von ${eur(Zj)} = ${a}/${b} Jahr`];
+    if (a === 1) steps.push(`${asMonths ? 12 : 360} : ${b} = ${res} ${word}`);
+    else steps.push(`1/${b} Jahr: ${asMonths ? 12 : 360} : ${b} = ${one}`, `${a}/${b} Jahr: ${a} · ${one} = ${res} ${word}`);
     return {
       story: `${eur(K)} zu ${pa(p)} bringen ${eur(Z)} Zinsen.`,
       q: asMonths ? 'Wie viele Monate liegt das Geld?' : 'Wie viele Tage liegt das Geld? (30/360)',
       a: res,
       unit: asMonths ? 'Monate' : 'Tage',
-      steps: [`Jahreszinsen: ${pc(p)} von ${eur(K)} = ${eur(Zj)}`, `${eur(Z)} von ${eur(Zj)} = ${a}/${b} Jahr`, asMonths ? `${a}/${b} · 12 = ${res} Monate` : `${a}/${b} · 360 = ${res} Tage`],
+      steps,
       wrong: asMonths ? [res + 1, Math.max(1, res - 1), res * 2] : [res + 30, Math.abs(res - 30) || res + 60, Math.round((res * 365) / 360) !== res ? Math.round((res * 365) / 360) : res + 5],
     };
   },

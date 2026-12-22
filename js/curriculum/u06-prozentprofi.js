@@ -1,14 +1,22 @@
 import { ri, pick, chance, fmt, eur, pc, clean, reduce, hasMaxDec, shuffle } from '../util.js';
 import { pctSteps, F } from './helpers.js';
 
-/** Lösungsweg Prozentsatz: W von G als Bruch auf 100 bringen. */
+/** Lösungsweg Prozentsatz W von G: auf 100 bringen, als bekannter Bruch oder über 10 %, 5 %, 2,5 % oder 1 %. */
 function rateSteps(W, G, u = '€') {
   const p = clean((W / G) * 100);
+  const k = G / 100;
+  let core = k;
+  while (core % 10 === 0) core /= 10;
+  if (W * 2 === G) return [`${F(W, u)} ist die Hälfte von ${F(G, u)}`, `= ${pc(p)}`];
+  if (k === 1) return [`${F(W, u)} von ${F(G, u)} = ${pc(p)}`];
+  if (core < 10 && Number.isInteger(core) && Number.isInteger(p)) return [`Beides durch ${fmt(k)}: ${fmt(W)} von ${fmt(G)} = ${fmt(p)} von 100`, `= ${pc(p)}`];
   const [a, b] = reduce(W, G);
-  const S = [`${F(W, u)} von ${F(G, u)} = ${fmt(W)}/${fmt(G)}${a !== W || b !== G ? ` = ${a}/${b}` : ''}`];
-  if (100 % b === 0) S.push(`= ${fmt((a * 100) / b)}/100 = ${pc(p)}`);
-  else S.push(`= ${a} : ${b} = ${fmt(a / b)} = ${pc(p)}`);
-  return S;
+  if (b <= 8) return [`${F(W, u)} von ${F(G, u)} = ${a}/${b}`, `${a}/${b} = ${pc(p)}`];
+  const t = [10, 5, 2.5, 1].find((x) => Number.isInteger(clean(p / x)) && hasMaxDec((G * x) / 100, 2)) || 1;
+  const part = clean((G * t) / 100);
+  const n = clean(p / t);
+  if (n === 1) return [`${pc(t)} von ${F(G, u)} = ${F(W, u)}`];
+  return [`${pc(t)} von ${F(G, u)} = ${F(part, u)}`, `${F(W, u)} : ${F(part, u)} = ${n}`, `${n} · ${pc(t)} = ${pc(p)}`];
 }
 
 const ps = {
@@ -20,6 +28,7 @@ const ps = {
     { f: 'Prozentsatz = Prozentwert : Grundwert · 100' },
     { ex: '30 € von 200 €', steps: ['30/200 = 15/100', '= 15 %'] },
     { tip: 'Bringe den Grundwert auf 100: 30 von 200 ist wie 15 von 100 – also 15 %.' },
+    { tip: 'Geht das nicht glatt, hilft ein Baustein: 54 € von 120 € → 5 % sind 6 €, 54 : 6 = 9, also 9 · 5 % = 45 %.' },
   ],
   gen(lv) {
     const Gs = lv === 1 ? [100, 200, 50, 20, 10, 25, 500, 1000] : lv === 2 ? [40, 80, 250, 400, 120, 150, 300, 800] : [120, 160, 180, 240, 360, 75, 125, 1250, 2400, 3600];
@@ -44,12 +53,12 @@ const ps = {
     W = clean(W * scale);
     const stories = {
       credit: `Von ${eur(G)} Kreditsumme sind bereits ${eur(W)} zurückgezahlt.`,
-      customers: `Von ${fmt(G)} Kunden einer Filiale nutzen ${fmt(W)} das Online-Banking.`,
+      customers: p <= 40 ? `Von ${fmt(G)} Kunden einer Filiale haben ${fmt(W)} ein Schließfach gemietet.` : `Von ${fmt(G)} Kunden einer Filiale nutzen ${fmt(W)} das Online-Banking.`,
       depot: `Ein Depot ist ${eur(G)} wert, davon sind ${eur(W)} in Aktien angelegt.`,
     };
     ctx[0] = ctx[0] && stories[ctx[0]];
     const steps = rateSteps(W, G, ctx[2]);
-    const wrong = [clean((G / W) * 100) < 1000 ? clean((G / W) * 100) : p + 10, clean(p * 2), clean(p + 5), clean(p / 2)];
+    const wrong = [clean(p < 10 ? p * 10 : 100 - p), clean(p * 2 <= 100 ? p * 2 : p - 5), clean(p + 5), clean(p / 2)];
     if (!ctx[0]) return { q: `${eur(W)} von ${eur(G)}`, label: 'Wie viel Prozent sind das?', a: p, unit: '%', steps, wrong };
     return { story: ctx[0], q: ctx[1], a: p, unit: '%', steps, wrong };
   },
@@ -94,12 +103,12 @@ const gw = {
     } while ((!hasMaxDec(W, 2) || W < 1) && t < 400);
     const steps = baseSteps(p, W);
     const wrong = [clean((W * p) / 100) || clean(W * 2), clean(W + (W * p) / 100), clean(G * 2), clean(G / 2)];
-    const ctx = pick([
-      [`${pc(p)} eines Betrags sind ${eur(W)}.`, 'Wie hoch ist der Betrag?'],
-      [`Die Provision von ${pc(p)} beträgt ${eur(W)}.`, 'Wie hoch war der Umsatz?'],
-      [`${eur(W)} sind ${pc(p)} eines Monatsgehalts.`, 'Wie hoch ist das Gehalt?'],
-      [`Ein Rabatt von ${pc(p)} macht ${eur(W)} aus.`, 'Wie hoch war der ursprüngliche Preis?'],
-    ]);
+    const list = [[`${pc(p)} eines Betrags sind ${eur(W)}.`, 'Wie hoch ist der Betrag?']];
+    if (p <= 10) list.push([`Die Provision von ${pc(p)} beträgt ${eur(W)}.`, 'Wie hoch war der Umsatz?']);
+    if (G >= 1500 && G <= 6000) list.push([`${eur(W)} sind ${pc(p)} eines Monatsgehalts.`, 'Wie hoch ist das Gehalt?']);
+    if (p >= 5 && p <= 50 && p !== 19) list.push([`Ein Rabatt von ${pc(p)} macht ${eur(W)} aus.`, 'Wie hoch war der ursprüngliche Preis?']);
+    if (p === 19) list.push([`Eine Rechnung weist 19 % Mehrwertsteuer aus: ${eur(W)}.`, 'Wie hoch ist der Nettobetrag?']);
+    const ctx = pick(list);
     return { story: ctx[0], q: ctx[1], a: G, unit: '€', steps, wrong };
   },
 };
@@ -110,7 +119,7 @@ const bn = {
   sym: '±%',
   desc: 'Vermehrter und verminderter Grundwert',
   card: [
-    { p: '**Vermehrter Grundwert:** Betrag plus Aufschlag (z. B. 19 % Mehrwertsteuer). **Verminderter Grundwert:** Betrag minus Rabatt oder Skonto.' },
+    { p: '**Vermehrter Grundwert** („auf Hundert“): Betrag plus Aufschlag, z. B. 19 % Mehrwertsteuer. **Verminderter Grundwert** („im Hundert“): Betrag minus Rabatt oder Skonto.' },
     { f: '+ 19 % → · 1,19' },
     { f: '− 3 % → · 0,97' },
     { ex: 'Netto 300 € + 19 % MwSt', steps: ['19 % von 300 € = 57 €', '300 € + 57 € = 357 €'] },
@@ -119,7 +128,7 @@ const bn = {
   gen(lv) {
     const k = lv === 1 ? pick(['up', 'down']) : lv === 2 ? pick(['up', 'down', 'mwst', 'skonto']) : pick(['back', 'back', 'mwstin', 'skontoback']);
     if (k === 'up' || k === 'down') {
-      const p = pick(k === 'up' ? [10, 50, 20, 25] : [10, 50, 20, 25]);
+      const p = pick(lv === 1 ? [10, 50, 20, 25] : [5, 15, 30, 40]);
       const G = p === 25 ? 4 * ri(5, 60) * pick([1, 5]) : 10 * ri(4, 90);
       const d = clean((G * p) / 100);
       const r = k === 'up' ? G + d : G - d;
@@ -139,7 +148,7 @@ const bn = {
       const d = clean((G * p) / 100);
       const r = clean(G + d);
       return {
-        story: `Ein Nettobetrag von ${eur(G)} zuzüglich ${pc(p)} Mehrwertsteuer.`,
+        story: `Zu einem Nettobetrag von ${eur(G)} kommen ${pc(p)} Mehrwertsteuer hinzu.`,
         q: 'Wie hoch ist der Bruttobetrag?',
         a: r,
         unit: '€',
@@ -206,7 +215,7 @@ const bn = {
       const G = pick([80, 100, 120, 160, 200, 240, 300, 400, 500, 800]);
       const Z = clean((G * (100 - p)) / 100);
       return {
-        story: `Nach ${pc(p)} Rabatt kostet etwas ${eur(Z)}.`,
+        story: `Nach ${pc(p)} Rabatt kostet ein Artikel ${eur(Z)}.`,
         q: 'Wie hoch war der ursprüngliche Preis?',
         a: G,
         unit: '€',
@@ -215,7 +224,7 @@ const bn = {
       };
     }
     const p = pick([25, 20, 50, 10]);
-    const G = p === 25 ? 4 * ri(2, 50) : 10 * ri(2, 50);
+    const G = p === 25 ? 4 * ri(5, 40) : 10 * ri(2, 16);
     const Z = clean((G * (100 + p)) / 100);
     return {
       story: `Nach einer Erhöhung um ${pc(p)} kostet die Kontoführung ${eur(Z)} im Jahr.`,
@@ -223,10 +232,12 @@ const bn = {
       a: G,
       unit: '€',
       steps: baseSteps(100 + p, Z).map((s, i) => (i === 0 ? `${eur(Z)} = ${100 + p} % → ` + s : s)),
-      wrong: [clean(Z * (1 - p / 100)), clean(Z - p), G + 10],
+      wrong: [clean(Z * (1 - p / 100)), clean(Z > p ? Z - p : Z / 2), G + 10],
     };
   },
 };
+
+const points = (d) => `${fmt(d)} ${clean(d) === 1 ? 'Prozentpunkt' : 'Prozentpunkte'}`;
 
 const pp = {
   id: 'pp',
@@ -252,7 +263,7 @@ const pp = {
         q: 'Um wie viele Prozentpunkte ist er gestiegen?',
         a: d,
         unit: 'Prozentpunkte',
-        steps: [`${pc(b)} − ${pc(a)} = ${fmt(d)} Prozentpunkte`],
+        steps: [`${pc(b)} − ${pc(a)} = ${points(d)}`],
         wrong: [clean((d / a) * 100), clean(d + 1), clean(a + b)],
       };
     }
@@ -265,7 +276,7 @@ const pp = {
         q: `Um wie viel Prozent ist er ${up ? 'gestiegen' : 'gesunken'}?`,
         a: ch,
         unit: '%',
-        steps: [`Differenz: ${fmt(Math.abs(b - a))} Prozentpunkte`, `${fmt(Math.abs(b - a))} von ${fmt(a)} = ${fmt(Math.abs(b - a) / a)} = ${pc(ch)}`],
+        steps: [`Differenz: ${points(Math.abs(b - a))}`, `${fmt(Math.abs(b - a))} von ${fmt(a)} = ${a === 1 ? '' : `${fmt(Math.abs(b - a) / a)} = `}${pc(ch)}`],
         wrong: [clean(Math.abs(b - a)), clean((Math.abs(b - a) / b) * 100), clean(ch * 2)],
       };
     }
@@ -280,13 +291,12 @@ const pp = {
         b = clean(up ? a * (1 + p / 100) : a * (1 - p / 100));
         t++;
       } while ((!hasMaxDec(b, 2) || b <= 0) && t < 200);
-      const ctx = pick([
-        [`Die Kontoführungsgebühr ${up ? 'steigt' : 'sinkt'} von ${eur(a)} auf ${eur(b)}.`],
-        [`Der Kurs einer Aktie ${up ? 'steigt' : 'fällt'} von ${eur(a)} auf ${eur(b)}.`],
-      ]);
+      const list = [[`Der Kurs einer Aktie ${up ? 'steigt' : 'fällt'} von ${eur(a)} auf ${eur(b)}.`, 'er']];
+      if (a <= 60) list.push([`Die Kontoführungsgebühr ${up ? 'steigt' : 'sinkt'} von ${eur(a)} auf ${eur(b)}.`, 'sie']);
+      const ctx = pick(list);
       return {
         story: ctx[0],
-        q: `Um wie viel Prozent ${up ? 'ist der Wert gestiegen' : 'ist der Wert gesunken'}?`,
+        q: `Um wie viel Prozent ist ${ctx[1]} ${up ? 'gestiegen' : 'gesunken'}?`,
         a: p,
         unit: '%',
         steps: [`Differenz: ${eur(Math.abs(b - a))}`, `${eur(Math.abs(b - a))} von ${eur(a)} = ${fmt(Math.abs(b - a) / a)} = ${pc(p)}`],
@@ -320,11 +330,11 @@ const pp = {
       }
       return {
         story,
-        q: 'Um wie viel Prozent ist es insgesamt gestiegen?',
+        q: 'Um wie viel Prozent hat sich das Depot insgesamt verändert?',
         a: r,
         unit: '%',
         steps: [...steps, r === 0 ? 'Insgesamt: keine Veränderung (0 %)' : `Insgesamt: +${pc(r)}`],
-        wrong: [Math.abs(p1 + p2) || 5, r + 1, r + 10],
+        wrong: r === 0 ? (p1 === 25 ? [5, 45, 2.5] : [50, 25, 150]) : [p1 + p2, r + 1, r + 10],
       };
     }
     const [drop, need] = pick([[50, 100], [20, 25], [75, 300], [60, 150], [80, 400], [10, 11.1]].slice(0, 5));
