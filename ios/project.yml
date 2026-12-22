@@ -59,7 +59,7 @@ targets:
   KopfkapitalUITests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "16.0"
+    deploymentTarget: "17.0"
     sources:
       - path: KopfkapitalUITests
     dependencies:
