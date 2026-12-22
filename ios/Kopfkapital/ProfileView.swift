@@ -19,6 +19,9 @@ struct ProfileView: View {
     @State private var notifDenied = false
     /// Erlaubnis für Mitteilungen wird gerade erfragt: Schalter bleibt so lange an, statt zurückzuspringen
     @State private var reminderAsking = false
+    /// Mitteilungen sind erlaubt. Ohne Erlaubnis (in den iPhone-Einstellungen entzogen oder Stand von einem anderen Gerät)
+    /// kommt keine Erinnerung an – dann steht der Schalter auf „aus“.
+    @State private var notifAllowed = true
     /// Kurzes Häkchen am Kopieren-Knopf
     @State private var copied = false
     @State private var copyTick = 0
@@ -28,9 +31,9 @@ struct ProfileView: View {
         let today = Day.str()
         let st = s.streak(today)
         let n = s.lessonsDone
-        let acc: Int? = n > 0 ? Int(jsRound(s.accuracy * 100)) : nil
+        let acc: Int? = n > 0 ? wholePercent(s.accuracy) : nil
         let week: [Int] = (0 ..< 7).map { s.days[Day.add(today, $0 - 6)]?.xp ?? 0 }
-        let units: [Int] = Curriculum.units.indices.map { Int(jsRound(s.unitProgress($0) * 100)) }
+        let units: [Int] = Curriculum.units.indices.map { wholePercent(s.unitProgress($0)) }
         let got: [Bool] = Achievement.all.map { !(s.ach[$0.id] ?? "").isEmpty }
         let gotCount = got.filter { $0 }.count
         ScrollViewReader { proxy in
@@ -79,11 +82,14 @@ struct ProfileView: View {
                     .padding(.top, 8)
             }
             .onAppear {
+                checkPermission()
                 // Vorführmodus: für Bildschirmfotos zu einem Abschnitt springen
                 guard let a = Demo.profileAnchor else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(a, anchor: .center) }
             }
         }
+        // Zurück aus den iPhone-Einstellungen: Erlaubnis kann sich geändert haben
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in checkPermission() }
         .alert("Fortschritt übernehmen?", isPresented: $confirmRestore) {
             Button("Übernehmen") {
                 // Erst den Dialog schließen lassen, sonst kann die Fehlermeldung nicht erscheinen
@@ -102,7 +108,7 @@ struct ProfileView: View {
             Button("Zurücksetzen", role: .destructive) { store.resetAll() }
             Button("Abbrechen", role: .cancel) {}
         } message: {
-            Text("Alle Lektionen, XP, Serien und Erfolge werden gelöscht. Das lässt sich nicht rückgängig machen.")
+            Text("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht. Das lässt sich nicht rückgängig machen.")
         }
         .alert("Mitteilungen sind aus", isPresented: $notifDenied) {
             Button("Einstellungen öffnen") {
@@ -132,6 +138,7 @@ struct ProfileView: View {
     private var settings: some View {
         let s = store.state.settings
         let goalAnim: Animation? = reduceMotion ? nil : Motion.snappy
+        let reminderOn: Bool = s.reminder && notifAllowed
         return VStack(spacing: 0) {
             ProfileSettingRow(icon: "target", title: "Tagesziel (XP)") {
                 Picker("Tagesziel", selection: Binding(get: { s.goal }, set: { g in
@@ -152,7 +159,7 @@ struct ProfileView: View {
                 Toggle("Töne", isOn: Binding(get: { s.sound }, set: { v in
                     store.state.settings.sound = v
                     store.commit()
-                    Haptics.tap()
+                    // Keine eigene Vibration: Der Schalter von iOS gibt sie selbst
                     if v { SoundPlayer.shared.play(.ok) }
                 }))
                 .labelsHidden()
@@ -169,10 +176,10 @@ struct ProfileView: View {
             }
             Divider().padding(.leading, 54)
             ProfileSettingRow(icon: "bell.fill", title: "Tägliche Erinnerung") {
-                Toggle("Tägliche Erinnerung", isOn: Binding(get: { s.reminder || reminderAsking }, set: { v in setReminder(v) }))
+                Toggle("Tägliche Erinnerung", isOn: Binding(get: { reminderOn || reminderAsking }, set: { v in setReminder(v) }))
                     .labelsHidden()
             }
-            if s.reminder {
+            if reminderOn {
                 Divider().padding(.leading, 54)
                 ProfileSettingRow(icon: "clock.fill", title: "Uhrzeit") {
                     DatePicker("Uhrzeit", selection: Binding(get: { reminderDate }, set: { d in
@@ -199,7 +206,6 @@ struct ProfileView: View {
     }
 
     private func setReminder(_ on: Bool) {
-        Haptics.tap()
         guard on else {
             reminderAsking = false
             withAnimation(Motion.smooth) { store.state.settings.reminder = false }
@@ -218,13 +224,30 @@ struct ProfileView: View {
         guard reminderAsking else { return }
         reminderAsking = false
         guard ok else {
+            notifAllowed = false
             notifDenied = true
             return
         }
-        withAnimation(Motion.smooth) { store.state.settings.reminder = true }
+        withAnimation(Motion.smooth) {
+            notifAllowed = true
+            store.state.settings.reminder = true
+        }
         store.commit()
         let s = store.state.settings
         store.showToast("Erinnerung um \(String(format: "%02d:%02d", s.reminderHour, s.reminderMinute)) Uhr")
+    }
+
+    /// Sind Mitteilungen noch erlaubt? (nur nötig, wenn die Erinnerung an ist)
+    private func checkPermission() {
+        guard store.state.settings.reminder, !reminderAsking, !Demo.still else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { n in
+            let st = n.authorizationStatus
+            let ok = st != .denied && st != .notDetermined
+            DispatchQueue.main.async {
+                guard ok != notifAllowed, !reminderAsking else { return }
+                withAnimation(Motion.smooth) { notifAllowed = ok }
+            }
+        }
     }
 
     // MARK: Sicherung
@@ -240,11 +263,11 @@ struct ProfileView: View {
                     .background(Circle().fill(K.bg))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Mit dem Sicherungscode nimmst du ihn auf ein anderes Gerät mit.")
+                    Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Auch wenn du die App löschst und hier neu installierst, ist er normalerweise wieder da.")
                         .font(.system(size: 15))
                         .foregroundColor(K.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Der Sicherungscode enthält deinen kompletten Fortschritt – bewahre ihn zum Beispiel in deinen Notizen auf.")
+                    Text("Der Sicherungscode enthält deinen kompletten Fortschritt – für ein anderes Gerät oder zur Sicherheit. Bewahre ihn zum Beispiel in deinen Notizen auf.")
                         .font(.system(size: 13))
                         .foregroundColor(K.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -351,7 +374,7 @@ private struct ProfileInstallation: View {
                 .background(Circle().fill(K.bg))
             VStack(alignment: .leading, spacing: 4) {
                 Text(info.title).font(rounded(16)).foregroundColor(K.ink)
-                Text("Gültig bis \(info.until). Danach startet die App erst wieder, wenn du sie vom Mac neu aufspielst. Dein Fortschritt bleibt dabei erhalten.")
+                Text("Gültig bis \(info.until). Danach startet die App erst wieder, wenn du sie vom Mac neu aufspielst – einfach darüber, ohne sie vorher zu löschen. Dein Fortschritt bleibt dabei erhalten.")
                     .font(.system(size: 14))
                     .foregroundColor(K.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -649,7 +672,9 @@ private struct ProfileWeekChart: View, Equatable {
     var body: some View {
         let t = today
         let bars = makeBars()
-        let top = niceMax(max(goal, xps.max() ?? 0))
+        // Kopfraum für „Tagesziel“ und die Werte über den Balken
+        let highest: Int = max(goal, xps.max() ?? 0)
+        let top: Int = niceMax(Int((Double(highest) / 0.85).rounded(.up)))
         let sum = xps.reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
