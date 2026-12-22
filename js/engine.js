@@ -1,6 +1,6 @@
 // Aufgaben-Engine: Rohaufgaben → Eingabe / Auswahl / Stimmt-das, Lektionen bauen, prüfen.
 import { SKILLS, UNITS, LEVELS } from './curriculum/index.js';
-import { rand, pick, shuffle, clean, hasMaxDec, withUnit, parseInput, ri } from './util.js';
+import { rand, pick, shuffle, clean, hasMaxDec, withUnit, parseInput, ri, singular } from './util.js';
 
 let qid = 0;
 
@@ -22,8 +22,15 @@ export function makeWrong(a, given = [], n = 3, maxDec = 2) {
   return out.slice(0, n);
 }
 
-/** Rohaufgabe → fertige Aufgabe für die Oberfläche. */
+/** Rohaufgabe → fertige Aufgabe für die Oberfläche (mit Einzahl nach „1“ in allem, was man liest). */
 export function finalize(raw, skill, level, opts = {}) {
+  const q = assemble(raw, skill, level, opts);
+  for (const k of ['story', 'prompt', 'claim', 'answerText']) if (q[k]) q[k] = singular(q[k]);
+  for (const k of ['steps', 'options']) if (q[k]) q[k] = q[k].map(singular);
+  return q;
+}
+
+function assemble(raw, skill, level, opts) {
   const tidy = (t) => String(t).replace(/\.\./g, '.');
   const q = {
     id: ++qid,
@@ -112,18 +119,31 @@ export function check(q, resp) {
   return resp === q.correct;
 }
 
+/** Woran sich zwei gleiche Aufgaben erkennen lassen */
+const sameKey = (q) => q.prompt + '|' + q.story + '|' + (q.claim || '');
+
 function uniqueList(makeOne, count) {
   const list = [];
   const seen = new Set();
   let guard = 0;
   while (list.length < count && guard++ < count * 25) {
     const q = makeOne(list.length);
-    const key = q.prompt + '|' + q.story + '|' + (q.claim || '');
+    const key = sameKey(q);
     if (seen.has(key)) continue;
     seen.add(key);
     list.push(q);
   }
   return list;
+}
+
+/** Neue Aufgabe dieser Art, die in used noch nicht vorkommt (null: in 25 Versuchen war keine dabei) */
+export function newQuestion(skillId, level, used) {
+  const seen = new Set(used.map(sameKey));
+  for (let i = 0; i < 25; i++) {
+    const q = makeQuestion(skillId, level);
+    if (!seen.has(sameKey(q))) return q;
+  }
+  return null;
 }
 
 /** Lektion für eine Fertigkeit auf Stufe lv: langsam steigend (erst leichter, dann Zielstufe). */
@@ -157,6 +177,17 @@ export function mixedLesson(pool, count = 10, opts = {}) {
     }
     return makeQuestion(p.id, Math.max(1, Math.min(LEVELS, p.lv)), opts);
   }, count);
+}
+
+/** Fehler-Training: der Reihe nach zu jeder Art (auch mehrfach) eine neue Aufgabe, höchstens count, am Ende gemischt. */
+export function mistakeLesson(kinds, count = 10) {
+  const list = [];
+  for (const k of kinds) {
+    if (list.length >= count) break;
+    const q = newQuestion(k.skill, k.lv, list);
+    if (q) list.push(q);
+  }
+  return shuffle(list);
 }
 
 /** Einstufungstest bis Einheit target (exklusiv): Fragen aus allen übersprungenen Einheiten. */

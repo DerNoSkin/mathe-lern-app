@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as St from '../js/state.js';
 import { NODES, UNITS, LEVELS } from '../js/curriculum/index.js';
-import { dayStr, addDays } from '../js/util.js';
+import { dayStr, addDays, weekday, monday, dayCount } from '../js/util.js';
 
 const T = dayStr();
 
@@ -124,14 +124,15 @@ test('Sicherungscode: hin und zurück, Umlaute bleiben erhalten', () => {
   s.onboarded = true;
   s.skills.add = { lv: 2, c: 3, t: 4, last: T, seen: true };
   s.days[T] = { xp: 25, n: 2, c: 7, t: 8, ms: 100 };
-  s.note = 'Übung macht den Meister – 100 %';
+  s.ach.note = 'Übung macht den Meister – 100 %';
   const code = St.exportCode(s);
   assert.match(code, /^KK1:[A-Za-z0-9+/=]+$/);
   const back = St.importCode('  ' + code + '\n');
-  assert.deepEqual(back.skills, s.skills);
-  assert.equal(back.note, s.note);
+  assert.deepEqual(back, St.normalize(s));
+  assert.equal(back.ach.note, s.ach.note);
   assert.throws(() => St.importCode('hallo'), /Kein gültiger Sicherungscode/);
-  assert.throws(() => St.importCode('KK1:%%%'));
+  assert.throws(() => St.importCode('KK1:%%%'), /beschädigt/);
+  assert.throws(() => St.importCode('KK1:' + btoa('{"v":2}')), /Unbekanntes Format/);
 });
 
 test('Erfolge werden nur einmal gemeldet', () => {
@@ -148,4 +149,33 @@ test('normalize ergänzt fehlende Felder älterer Stände', () => {
   assert.equal(s.settings.sound, true);
   assert.deepEqual(s.days, {});
   assert.equal(St.normalize(null).v, 1);
+});
+
+test('Beschädigte Einträge gehen einzeln verloren, nicht der ganze Stand', () => {
+  const s = St.normalize({
+    v: 1, createdAt: 'gestern', updatedAt: 1e300, settings: { goal: 0, sound: 'ja' },
+    skills: { add: { lv: -2, c: 9, t: 4, e: [1, 5000], r: 'x' }, sub: 7 },
+    days: { '2026-12-01': { xp: 20, n: 1 }, '2026-13-01': { xp: 5 }, x: { xp: 1 }, '2026-12-02': null },
+    mistakes: { 'add:1': 2, 'add:9': 1, 'gibtsnicht:1': 1, 'sub:1': 99 }, hours: [1, -5], ach: { first: 3 },
+  });
+  assert.equal(s.createdAt, '2026-12-01');
+  assert.equal(s.updatedAt, 0);
+  assert.equal(s.settings.goal, 20);
+  assert.equal(s.settings.sound, true);
+  assert.deepEqual(s.skills, { add: { lv: 0, c: 4, t: 4, last: '', seen: false, ms: 0, k: 0, e: [1], r: [] } });
+  assert.deepEqual(Object.keys(s.days), ['2026-12-01']);
+  assert.deepEqual(s.mistakes, { 'add:1': 2 });
+  assert.equal(s.hours.length, 24);
+  assert.equal(s.hours[1], 0);
+  assert.deepEqual(s.ach, {});
+});
+
+test('Kalenderrechnung stimmt mit Date überein (Schaltjahre, Jahreswechsel)', () => {
+  for (const [a, n] of [['2024-02-28', 1], ['2025-02-28', 1], ['2026-12-31', 1], ['2000-01-01', -1], ['2026-03-29', 200], ['1999-12-31', 400]]) {
+    const d = new Date(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8) + n, 12);
+    assert.equal(addDays(a, n), dayStr(d));
+    assert.equal(weekday(addDays(a, n)), d.getDay());
+  }
+  assert.equal(monday('2026-12-27'), '2026-12-21');
+  assert.equal(dayCount('2026-12-21', '2026-12-27'), 7);
 });

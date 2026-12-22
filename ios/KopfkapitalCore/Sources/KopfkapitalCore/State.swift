@@ -383,6 +383,65 @@ public struct AppState: Codable, Equatable {
         return out
     }
 
+    /// Abgleich mit gemeinsamem Ausgangsstand (wie `mergeSync` in state.js): Was hier seit dem letzten Abgleich dazukam,
+    /// wird zum fremden Stand dazugezählt. So gehen auch zwei Lektionen vom selben Tag nicht verloren, die auf zwei
+    /// Geräten ohne Netz entstanden. `base`: Stand nach dem letzten Abgleich dieses Geräts (nil: noch keiner)
+    public static func mergeSync(local: AppState, remote: AppState, base: AppState?) -> AppState {
+        var out = merge(local, remote)
+        // Nach dem Zurücksetzen auf einem der Geräte fehlt der gemeinsame Ausgangsstand
+        guard let base, base.resetAt == local.resetAt, base.resetAt == remote.resetAt else { return out }
+        func gain(_ now: Int, _ was: Int) -> Int { max(0, now - was) }
+        func sum(_ o: Int, _ r: Int, _ l: Int, _ b: Int) -> Int { max(o, r + gain(l, b)) }
+        out.perfect = sum(out.perfect, remote.perfect, local.perfect, base.perfect)
+        out.hours = (0 ..< 24).map { sum(out.hours[$0], remote.hours[$0], local.hours[$0], base.hours[$0]) }
+        for (d, v) in out.days {
+            let l = local.days[d] ?? DayStat(), r = remote.days[d] ?? DayStat(), b = base.days[d] ?? DayStat()
+            var o = v
+            o.xp = sum(o.xp, r.xp, l.xp, b.xp)
+            o.n = sum(o.n, r.n, l.n, b.n)
+            o.c = sum(o.c, r.c, l.c, b.c)
+            o.t = sum(o.t, r.t, l.t, b.t)
+            o.ms = sum(o.ms, r.ms, l.ms, b.ms)
+            o.p = sum(o.p, r.p, l.p, b.p)
+            if l.rn > b.rn, r.rn > b.rn {
+                o.rn = r.rn + l.rn - b.rn
+                o.rt = r.rt + gain(l.rt, b.rt)
+            }
+            out.days[d] = o
+        }
+        for (id, v) in out.skills {
+            let l = local.skills[id] ?? SkillProgress(), r = remote.skills[id] ?? SkillProgress(), b = base.skills[id] ?? SkillProgress()
+            var o = v
+            o.c = sum(o.c, r.c, l.c, b.c)
+            o.t = sum(o.t, r.t, l.t, b.t)
+            let fresh = l.timed - b.timed
+            if fresh > 0, r.timed > b.timed {
+                let mine = l.recent.suffix(min(fresh, SkillProgress.historyCount))
+                o.timed = r.timed + fresh
+                o.timeMs = r.timeMs + gain(l.timeMs, b.timeMs)
+                o.early = Array((r.early + mine).prefix(SkillProgress.historyCount))
+                o.recent = Array((r.recent + mine).suffix(SkillProgress.historyCount))
+            }
+            out.skills[id] = o
+        }
+        out.mistakes = [:]
+        for k in Set(local.mistakes.keys).union(remote.mistakes.keys) {
+            let n = min(mistakeCap, (remote.mistakes[k] ?? 0) + (local.mistakes[k] ?? 0) - (base.mistakes[k] ?? 0))
+            if n > 0 { out.mistakes[k] = n }
+        }
+        // Einstellungen: was hier geändert wurde, gilt; sonst der fremde Wert
+        func pick<T: Equatable>(_ k: WritableKeyPath<Settings, T>) {
+            out.settings[keyPath: k] = local.settings[keyPath: k] != base.settings[keyPath: k] ? local.settings[keyPath: k] : remote.settings[keyPath: k]
+        }
+        pick(\.goal)
+        pick(\.sound)
+        pick(\.haptics)
+        pick(\.reminder)
+        pick(\.reminderHour)
+        pick(\.reminderMinute)
+        return out
+    }
+
     // MARK: Abgeleitete Werte
 
     /// Anzahl der offenen Fehler

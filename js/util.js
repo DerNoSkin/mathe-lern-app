@@ -132,33 +132,104 @@ export function rich(s) {
   return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 }
 
-// ---------- Datum (lokal, nie UTC) ----------
-const pad = (n) => String(n).padStart(2, '0');
+// ---------- Einzahl ----------
+const SINGULAR = [['Monate', 'Monat'], ['Tage', 'Tag'], ['Jahre', 'Jahr'], ['Raten', 'Rate'], ['Teile', 'Teil'], ['Prozentpunkte', 'Prozentpunkt']].map(
+  ([pl, sg]) => [new RegExp('(^|[^0-9.,])1([ \u00a0])' + pl + '(?![A-Za-zÄÖÜäöüß])', 'g'), sg],
+);
 
-export function dayStr(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** Einzahl nach einer alleinstehenden 1: „1 Monat“ statt „1 Monate“. „21 Tage“ und „1 Tagen“ bleiben. */
+export function singular(s) {
+  if (!s || !s.includes('1')) return s;
+  for (const [re, sg] of SINGULAR) s = s.replace(re, (_, before, gap) => `${before}1${gap}${sg}`);
+  return s;
 }
 
-export function parseDay(s) {
-  const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d, 12);
+export const plural = (n, one, many) => `${fmt(n)}${NB}${n === 1 ? one : many}`;
+
+/** Ganze Prozent. 100 nur, wenn wirklich alles stimmt, und 0 nur, wenn nichts stimmt (249 von 250 sind 99 %). */
+export function wholePercent(v) {
+  const n = Math.round(v * 100);
+  if (n >= 100 && v < 1) return 99;
+  if (n <= 0 && v > 0) return 1;
+  return n;
 }
 
-export function addDays(s, n) {
-  const d = parseDay(s);
-  d.setDate(d.getDate() + n);
-  return dayStr(d);
+// ---------- Zeiten ----------
+/** Dauer: "45 Sek.", "24 Min.", "1 Std. 5 Min." */
+export function duration(ms) {
+  const s = Math.round(Math.max(0, ms) / 1000);
+  if (s < 60) return `${s}${NB}Sek.`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}${NB}Min.`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r === 0 ? `${fmt(h)}${NB}Std.` : `${fmt(h)}${NB}Std. ${r}${NB}Min.`;
 }
 
-export const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-
-export function longDate(s) {
-  const d = parseDay(s);
-  return `${d.getDate()}. ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
-}
+/** Sekunden mit einer Nachkommastelle: 6400 → "6,4 s" */
+export const seconds = (ms) => fmt(Math.round(Math.max(0, ms) / 100) / 10, 1) + NB + 's';
 
 export function mmss(ms) {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${pad(s % 60)}`;
 }
+
+// ---------- Datum: lokaler Kalendertag "JJJJ-MM-TT" (nie UTC) ----------
+const pad = (n) => String(n).padStart(2, '0');
+
+export function dayStr(d = new Date()) {
+  return `${String(d.getFullYear()).padStart(4, '0')}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const monthLength = (m, y) => (m === 2 ? ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31);
+
+/** Fortlaufende Nummer eines Kalendertags (0 = 1. Januar 1970); null, wenn s kein gültiges Datum ist. */
+export function dayNumber(s) {
+  const p = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!p) return null;
+  const y = +p[1];
+  const m = +p[2];
+  const d = +p[3];
+  if (y < 1 || m < 1 || m > 12 || d < 1 || d > monthLength(m, y)) return null;
+  const a = m <= 2 ? y - 1 : y; // Rechenjahr beginnt im März, dann liegt der Schalttag am Ende
+  const era = Math.floor(a / 400);
+  const yoe = a - era * 400;
+  const doy = Math.floor((153 * (m > 2 ? m - 3 : m + 9) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/** Umkehrung von dayNumber: 0 → "1970-01-01" */
+export function dayFrom(number) {
+  const z = number + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  const y = Math.max(0, yoe + era * 400 + (m <= 2 ? 1 : 0));
+  return `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}`;
+}
+
+export const validDay = (s) => typeof s === 'string' && dayNumber(s) !== null;
+export const addDays = (s, n) => dayFrom((dayNumber(s) ?? 0) + n);
+/** Wochentag 0 = Sonntag … 6 = Samstag */
+export const weekday = (s) => (((dayNumber(s) + 4) % 7) + 7) % 7;
+/** Anzahl Kalendertage von a bis b (beide mitgezählt); 0, wenn b vor a liegt */
+export const dayCount = (a, b) => Math.max(0, dayNumber(b) - dayNumber(a) + 1);
+/** Montag der Woche, in der s liegt */
+export const monday = (s) => addDays(s, -((weekday(s) + 6) % 7));
+
+export const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+export const MONTHS_SHORT = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+
+const parts = (s) => s.split('-').map(Number);
+/** "2026-12-21" → "21.12." */
+export const shortDate = (s) => `${parts(s)[2]}.${parts(s)[1]}.`;
+/** "2026-12-21" → "Dezember 2026" */
+export const monthDate = (s) => `${MONTHS[parts(s)[1] - 1]} ${parts(s)[0]}`;
+/** "2026-12-21" → "21. Dezember 2026" */
+export const longDate = (s) => `${parts(s)[2]}. ${MONTHS[parts(s)[1] - 1]} ${parts(s)[0]}`;

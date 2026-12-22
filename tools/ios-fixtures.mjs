@@ -3,9 +3,12 @@
 // Aufruf: node tools/ios-fixtures.mjs [ausgabe.json]
 //         RAW=24 Q=16 node tools/ios-fixtures.mjs /tmp/gross.json   (mehr Seeds)
 import { writeFileSync } from 'node:fs';
-import { setSeed } from '../js/util.js';
-import { SKILLS, UNITS, LEVELS } from '../js/curriculum/index.js';
+import { setSeed, addDays } from '../js/util.js';
+import { SKILLS, UNITS, LEVELS, NODES } from '../js/curriculum/index.js';
 import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson } from '../js/engine.js';
+import * as St from '../js/state.js';
+import * as L from '../js/lesson.js';
+import * as Sta from '../js/stats.js';
 
 const OUT = process.argv[2] || new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/parity.json', import.meta.url);
 const RAW = Number(process.env.RAW || 8);
@@ -71,3 +74,115 @@ const meta = UNITS.map((u) => ({
 
 writeFileSync(OUT, JSON.stringify({ raw, questions, lessons, meta }));
 console.log(`${raw.length} Rohaufgaben, ${questions.length} Aufgaben, ${lessons.length} Lektionen → ${OUT}`);
+
+// ---------- Fortschritt: gespielte Tage, Statistik und Abgleich ----------
+// Swift spielt dieselben Lektionen nach (WebParityTests.swift) und muss auf denselben Stand kommen.
+const FULL = !process.argv[2];
+if (FULL || process.env.STATE) {
+  const START = '2026-03-02';
+  const f = (x) => (x === null || x === undefined ? '-' : Number(x).toFixed(4));
+  const per = (p) => [p.xp, p.lessons, p.answers, p.correct, p.ms, p.rt, p.rn, p.path, p.activeDays, p.days, f(p.accuracy), f(p.avgMs)].join(' ');
+
+  /** Alle Kennzahlen als Textzeilen, damit sie sich leicht vergleichen lassen */
+  const report = (s, today) => {
+    const out = [];
+    for (const r of ['week', 'month', 'all']) {
+      const x = Sta.summary(s, r, today);
+      out.push(`summary ${r} ${x.from} | ${per(x.now)} | ${x.before ? per(x.before) : '-'}`);
+      out.push(`series ${r} ` + Sta.series(s, r, today).map((p) => `${p.id} ${p.label} ${p.detail} ${p.current ? 1 : 0} ${per(p.stats)}`).join(' ; '));
+    }
+    const i = Sta.improvement(s);
+    out.push(i ? `improvement ${i.earlyFrom} ${i.earlyTo} ${i.recentFrom} ${i.recentTo} | ${per(i.early)} | ${per(i.recent)}` : 'improvement -');
+    out.push('trends ' + Sta.skillTrends(s).map((t) => `${t.id} ${f(t.early.acc)} ${f(t.early.ms)} ${f(t.recent.acc)} ${f(t.recent.ms)}`).sort().join(' ; '));
+    out.push('skills ' + Sta.skillStats(s).map((x) => `${x.id} ${x.lv} ${x.answers} ${f(x.acc)} ${x.basis} ${f(x.avgMs)}`).join(' ; '));
+    out.push('weak ' + Sta.weaknesses(s).map((x) => f(x.acc) + ' ' + x.answers).join(' ') + ' strong ' + Sta.strengths(s).map((x) => f(x.acc) + ' ' + x.answers).join(' '));
+    out.push('units ' + Sta.unitStats(s).map((u) => `${u.answers} ${f(u.acc)} ${f(u.avgMs)} ${f(u.progress)}`).join(' ; '));
+    const p = Sta.pathStats(s);
+    out.push(`path ${p.lessonsDone} ${p.lessonsTotal} ${p.mastered} ${p.started} ${p.unitsDone} ${p.reviewsDone} ${p.levels.join(' ')}`);
+    const c = Sta.forecast(s, today);
+    out.push(c ? `forecast ${c.remaining} ${f(c.perDay)} ${f(c.daysPerWeek)} ${c.learnDays} ${c.calendarDays} ${c.finish} ${c.measured ? 1 : 0}` : 'forecast -');
+    const r = Sta.records(s);
+    const rec = (x) => (x ? `${x.day} ${x.value}` : '-');
+    out.push(`records ${r.bestStreak} ${rec(r.bestXP)} ${rec(r.mostAnswers)} ${rec(r.longestTime)} ${rec(r.fastestDay)} ${r.comboBest} ${r.blitzBest} ${r.perfect} ${r.totalMs} ${r.totalAnswers} ${r.activeDays}`);
+    out.push('parts ' + Sta.dayParts(s).map((x) => x.lessons).join(' '));
+    out.push('calendar ' + Sta.calendar(s, 16, today).flat().map((d) => `${d.id} ${d.xp} ${d.level} ${d.future ? 1 : 0}`).join(' ; '));
+    out.push(`basics ${St.totalXP(s)} ${St.lessonsDone(s)} ${f(St.accuracy(s))} ${St.streak(s, today)} ${St.bestStreak(s)} ${St.currentNode(s)} ${St.currentUnit(s)} ${St.openMistakes(s)}`);
+    return out;
+  };
+
+  const KINDS = ['skill', 'skill', 'skill', 'train', 'skill', 'mistakes', 'blitz', 'practice'];
+  /** Eine Lektion nach Drehbuch spielen: seed legt Aufgaben, Fehler und Zeiten fest */
+  const play = (s, step) => {
+    const now = new Date(+step.day.slice(0, 4), +step.day.slice(5, 7) - 1, +step.day.slice(8), step.hour).getTime();
+    setSeed(step.seed);
+    const opts = { now, today: step.day };
+    const node = NODES[St.currentNode(s)];
+    let l = null;
+    if (step.kind === 'jump') l = L.jumpLesson(2, St.currentUnit(s), opts);
+    else if (step.kind === 'train') l = L.dailyLesson(s, opts);
+    else if (step.kind === 'mistakes') l = L.mistakesLesson(s, opts);
+    else if (step.kind === 'blitz') l = L.blitzLesson(s, opts);
+    else if (step.kind === 'practice' && St.startedSkills(s).length) l = L.practiceLesson(St.startedSkills(s)[0], s, opts);
+    if (!l) l = node.type === 'skill' ? L.skillLesson(node.skill, s, opts) : L.reviewLesson(node.unit, opts);
+    let t = now;
+    for (let k = 0; k < 60; k++) {
+      const q = l.question;
+      const ok = (k * 7 + step.seed) % step.miss !== 0;
+      if (q.type === 'input') for (const c of ok ? String(q.answer).replace('.', ',') : '9999999') l.key(c);
+      else l.choose(ok ? q.correct : q.type === 'tf' ? !q.correct : (q.correct + 1) % q.options.length);
+      t += 1500 + ((k * 977 + step.seed) % 9000);
+      const r = l.submit(t);
+      if (r.flash !== undefined) {
+        if (l.timeLeft(t) <= 0) break;
+        continue;
+      }
+      t += 800;
+      if (l.next(t)) break;
+    }
+    const r = l.finish(s, t, step.day);
+    setSeed(null);
+    return `${r.kind} ${r.xp} ${r.perfect ? 1 : 0} ${r.right}/${r.answered} ${r.ms} ${r.failed ? 1 : 0} ${r.score} ${r.streakStarted ? 1 : 0} ${r.goalReached ? 1 : 0} ${r.fixed} ${r.accuracy} ${r.achievements.map((a) => a.id).join(',')}`;
+  };
+  const plan = (n, seed, day0, gap, miss) => {
+    const steps = [];
+    let day = day0;
+    for (let k = 0; k < n; k++) {
+      steps.push({ kind: k === 0 && seed % 2 ? 'jump' : KINDS[(k + seed) % KINDS.length], seed: seed * 1000 + k, day, hour: 6 + ((k * 5 + seed) % 16), miss });
+      if (k % gap === gap - 1) day = addDays(day, 1 + (k % 5 === 4 ? 2 : 0));
+    }
+    return steps;
+  };
+  const body = (s) => ({ ...St.compact(s), updatedAt: 0 }); // hängt von der Zeitzone ab
+
+  const runs = [];
+  for (const [n, seed, gap, miss] of [[9, 1, 2, 5], [40, 2, 3, 6], [90, 3, 2, 9], [150, 4, 1, 4]]) {
+    const s = St.defaultState(START);
+    const steps = plan(n, seed, START, gap, miss);
+    const results = steps.map((x) => play(s, x));
+    const today = addDays(steps.at(-1).day, seed % 3);
+    runs.push({ start: START, steps, results, today, state: body(s), report: report(s, today) });
+  }
+
+  // Abgleich: gemeinsamer Stand, danach lernen beide Geräte getrennt weiter
+  const syncs = [];
+  for (const [seed, both] of [[5, true], [6, false], [7, true]]) {
+    const base = St.defaultState(START);
+    plan(12, seed, START, 3, 5).forEach((x) => play(base, x));
+    const a = St.normalize(St.compact(base));
+    const b = St.normalize(St.compact(base));
+    const day = addDays(START, 9);
+    plan(3, seed + 10, day, 2, 4).forEach((x) => play(a, x));
+    if (both) plan(4, seed + 20, day, 2, 7).forEach((x) => play(b, x));
+    a.updatedAt = 2000;
+    b.updatedAt = both ? 3000 : 1000;
+    base.updatedAt = 1000;
+    if (seed === 7) {
+      a.settings.goal = 50;
+      b.settings.sound = false;
+    }
+    syncs.push({ base: St.compact(base), a: St.compact(a), b: St.compact(b), merged: St.compact(St.merge(a, b)), ab: St.compact(St.mergeSync(a, b, base)), ba: St.compact(St.mergeSync(b, a, base)) });
+  }
+  const file = new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/progress.json', import.meta.url);
+  writeFileSync(file, JSON.stringify({ runs, syncs }));
+  console.log(`${runs.length} Lernstände, ${syncs.length} Abgleiche → ${file.pathname}`);
+}
