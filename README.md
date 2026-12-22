@@ -84,6 +84,7 @@ Was die iPhone-App zusätzlich kann:
 - **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
 - **Fehler wiederholen** (Training): neue Aufgaben genau von der Art, die zuletzt falsch war. Was sitzt, verschwindet aus der Liste.
 - **Sicherheitsnetz**: Eine Kopie des Fortschritts liegt im Schlüsselbund des iPhones. Nach dem Löschen und Neuinstallieren der App ist er damit normalerweise wieder da. Apple garantiert das nicht – für ein anderes Gerät und für ganz sicher gibt es den Sicherungscode.
+- **Schnellstart**: lange auf das App-Symbol drücken oder Siri fragen („Tagestraining in Kopfkapital“) – Weiterlernen, Tagestraining, Blitzrunde und Fehler wiederholen starten direkt. Geht auch über Spotlight, Kurzbefehle und die Aktionstaste.
 - **Sparsam mit dem Akku**: Animationen kommen nach kurzer Zeit zur Ruhe, gerechnet wird nur für den sichtbaren Bildschirm, die Tonausgabe ist im Hintergrund abgeschaltet, der Stromsparmodus wird beachtet, und im Dunkelmodus ist der Hintergrund echtes Schwarz.
 - **Diagramm** der XP der letzten 7 Tage im Profil (antippen zeigt den Wert eines Tages).
 - Der **Sicherungscode** ist mit der Web-Version kompatibel: Fortschritt aus der Web-Version lässt sich übernehmen (Profil → Sicherung → Sicherungscode einfügen) und umgekehrt.

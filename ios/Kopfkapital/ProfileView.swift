@@ -189,7 +189,7 @@ struct ProfileView: View {
             ProfileSettingRow(icon: "target", title: "Tagesziel (XP)") {
                 Picker("Tagesziel", selection: Binding(get: { s.goal }, set: { g in
                     guard g != store.state.settings.goal else { return }
-                    Haptics.tap()
+                    Haptics.selection()
                     // Ring oben und Ziellinie im Diagramm gleiten zum neuen Ziel
                     withAnimation(goalAnim) { store.setGoal(g) }
                 })) {

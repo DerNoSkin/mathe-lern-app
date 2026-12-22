@@ -78,6 +78,8 @@ struct LearnView: View {
                 if store.screen == nil { scheduleReveal(proxy, delay: frozen == nil ? 0.05 : 0.45) }
             }
         }
+        // Wer die App verlässt, kommt vielleicht über den Schnellstart zurück – ein offenes Blatt stünde ihm im Weg
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in sheet = nil }
         .sheet(item: $sheet, onDismiss: {
             let p = pending
             pending = nil
