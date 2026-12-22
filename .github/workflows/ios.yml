@@ -35,15 +35,25 @@ jobs:
       - name: Xcode und Simulatoren
         run: |
           python3 - <<'PY'
-          import json, os, re, subprocess
+          import json, os, re, subprocess, sys, time
 
           def sim(*a):
               return subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True)
 
-          info = json.loads(sim("list", "-j").stdout)
-          runtimes = [r for r in info["runtimes"] if r.get("isAvailable") and ".SimRuntime.iOS-" in r["identifier"]]
-          rt = max(runtimes, key=lambda r: [int(x) for x in r["version"].split(".")])
-          devs = [d for d in info["devices"].get(rt["identifier"], []) if d.get("isAvailable")]
+          # Kurz nach dem Start des Rechners meldet der Simulator-Dienst manchmal noch keine Geräte: nachfragen
+          rt, devs = None, []
+          for _ in range(18):
+              r = sim("list", "-j")
+              info = json.loads(r.stdout) if r.returncode == 0 else {}
+              runtimes = [x for x in info.get("runtimes", []) if x.get("isAvailable") and ".SimRuntime.iOS-" in x["identifier"]]
+              if runtimes:
+                  rt = max(runtimes, key=lambda x: [int(n) for n in x["version"].split(".")])
+                  devs = [d for d in info["devices"].get(rt["identifier"], []) if d.get("isAvailable")]
+              if devs:
+                  break
+              time.sleep(5)
+          if not rt:
+              sys.exit("::error title=Simulatoren::Keine iOS-Version gefunden: " + r.stderr.strip().replace("\n", " ")[:300])
 
           def pick(*names):
               for n in names:
@@ -57,10 +67,13 @@ jobs:
                           r = sim("create", t["name"], t["identifier"], rt["identifier"])
                           if r.returncode == 0:
                               return r.stdout.strip(), t["name"]
+                          print("Anlegen gescheitert:", t["name"], r.stderr.strip())
               return "", "–"
 
           big = pick("iPhone 17", "iPhone 18", "iPhone 16", r"iPhone 1\d( Pro)?")
           small = pick(r"iPhone SE \(3rd generation\)", "iPhone SE.*", "iPhone 13 mini", "iPhone 12 mini")
+          if not big[0]:
+              sys.exit(f"::error title=Simulatoren::Kein iPhone für iOS {rt['version']} gefunden ({len(devs)} Geräte gemeldet)")
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write(f"SIM_BIG={big[0]}\nSIM_SMALL={small[0]}\n")
           xcode = subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True).stdout.replace("\n", " ").strip()
