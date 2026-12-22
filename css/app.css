@@ -181,9 +181,9 @@ main { position: relative; flex: 1; min-height: 0; }
 .card { padding: 14px; border-radius: 20px; background: var(--bg2); border: 1px solid var(--line); --cut: var(--bg2); }
 .card.roomy { padding: 16px; }
 .shield { display: flex; gap: 12px; align-items: center; }
-.shield > .o { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--priSoft); color: var(--pri); font-size: 21px; }
+.shield > .o { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--pri); color: #fff; font-size: 21px; }
 .shield > div { flex: 1; min-width: 0; }
-.shield h3 { font: 700 16px/1.25 var(--r); }
+.shield h2 { font: 700 16px/1.25 var(--r); }
 .shield p { margin-top: 2px; font-size: 13px; color: var(--ink2); }
 .shield > b { font: 800 24px/1 var(--r); font-variant-numeric: tabular-nums; }
 .shield > b small { font-size: 16px; color: var(--ink3); }
