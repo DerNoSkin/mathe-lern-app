@@ -84,11 +84,12 @@ enum SVGPath {
 }
 
 /// Das Maskottchen: eine Goldmünze mit Gesicht.
-/// Die große Figur blinzelt ab und zu, atmet sanft und hüpft, wenn sie sich freut; Stimmungen blenden weich über.
+/// Die große Figur atmet nach dem Erscheinen und nach jedem Stimmungswechsel ein paarmal, blinzelt noch etwa eine halbe
+/// Minute ab und zu und steht dann still. Freut sie sich, hüpft sie kurz; Stimmungen blenden weich über.
 /// Die Mini-Variante (Kopfzeile) bleibt unbewegt, ebenso alles bei „Bewegung reduzieren“ und im Vorführmodus.
 /// Bewegung ist rein optisch: Der belegte Platz bleibt immer `size` × `size`.
 struct Taler: View {
-    enum Mood { case happy, cheer, think, sad }
+    enum Mood: Int { case happy, cheer, think, sad }
 
     var mood: Mood
     var size: CGFloat
@@ -98,12 +99,8 @@ struct Taler: View {
     var animated: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var breathing = false
-    @State private var blinking = false
-    /// Kleiner Hüpfer: hoch, dann mit Feder zurück
-    @State private var hopUp = false
-    /// Laufende Leerlauf-Runde; ältere verzögerte Aufrufe erkennen daran, dass sie aufhören sollen
-    @State private var idleRun = 0
+    /// Zählt die Freudensprünge (siehe `TalerHop`)
+    @State private var hops = 0
 
     init(mood: Mood = .happy, size: CGFloat = 96, mini: Bool = false, animated: Bool = true) {
         self.mood = mood
@@ -112,8 +109,9 @@ struct Taler: View {
         self.animated = animated
     }
 
-    private static let breath = Animation.easeInOut(duration: 1.8).repeatForever(autoreverses: true)
-    private static let settle = Animation.easeOut(duration: 0.3)
+    /// Klein (in den Aufgaben) atmet Taler nicht: Die ein, zwei Punkte sieht kaum jemand, aber das Bild käme beim
+    /// Überlegen nie zur Ruhe.
+    private var breathes: Bool { animated && size >= 80 }
 
     var body: some View {
         Group {
@@ -130,104 +128,64 @@ struct Taler: View {
     /// Große Figur: Schatten bleibt am Boden, darüber Arme, Münzkörper, Gesicht und Augen als eigene Ebenen
     private var figure: some View {
         let s: CGFloat = size / 140
-        let breathX: CGFloat = breathing ? 0.985 : 1
-        let breathY: CGFloat = breathing ? 1.025 : 1
-        let lift: CGFloat = hopUp ? size * -0.1 : 0
-        let shadowScale: CGFloat = hopUp ? 0.7 : 1
+        let jump = CGFloat(hops)
         return ZStack {
             Ellipse()
                 .fill(Color.black.opacity(0.1))
                 .frame(width: 64 * s, height: 9 * s)
-                .scaleEffect(shadowScale)
+                .modifier(TalerHop(count: jump, lift: 0, shrink: 0.3))
                 .position(x: 70 * s, y: 133 * s)
-            ZStack {
-                TalerArt(layer: .arms, mood: mood)
-                    .id(mood)
-                    .transition(.opacity)
-                TalerArt(layer: .coin, mood: .happy)
-                TalerArt(layer: .face, mood: mood)
-                    .id(mood)
-                    .transition(.opacity)
-                TalerEyes(mood: mood, closed: blinking)
-                    .id(mood)
-                    .transition(.opacity)
+            IdleBreath(restart: mood.rawValue, active: breathes) { up in
+                layers
+                    .scaleEffect(x: up ? 0.985 : 1, y: up ? 1.025 : 1, anchor: UnitPoint(x: 0.5, y: 0.92))
             }
-            .scaleEffect(x: breathX, y: breathY, anchor: UnitPoint(x: 0.5, y: 0.92))
-            .animation(breathing ? Taler.breath : Taler.settle, value: breathing)
-            .offset(y: lift)
+            .modifier(TalerHop(count: jump, lift: size * 0.1, shrink: 0))
         }
+        .animation(Motion.keyframes(0.45), value: hops)
         .animation(Motion.fade, value: mood)
-        .onAppear { startIdle() }
-        .onDisappear { stopIdle() }
         .onChange(of: mood) { m in
-            if m == .cheer { hop() }
-        }
-        .onChange(of: reduceMotion) { _ in
-            stopIdle()
-            startIdle()
+            if m == .cheer && animated && !reduceMotion && !Demo.still { hops += 1 }
         }
     }
 
-    /// Bewegung nur bei der großen Figur, ohne „Bewegung reduzieren“ und nicht im Vorführmodus
-    /// (Bildschirmfotos und Oberflächentests sollen ein ruhiges, gleichbleibendes Bild sehen).
-    private var lively: Bool { animated && !mini && !reduceMotion && Demo.scene == nil }
-
-    private func startIdle() {
-        guard lively else { return }
-        let run = idleRun + 1
-        idleRun = run
-        // Erst nach dem Einblenden anfangen, damit die Endlos-Animation keine andere Änderung mitnimmt
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            guard idleRun == run else { return }
-            breathing = true
-        }
-        scheduleBlink(run)
-    }
-
-    private func stopIdle() {
-        idleRun += 1
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) {
-            breathing = false
-            blinking = false
-            hopUp = false
+    private var layers: some View {
+        ZStack {
+            TalerArt(layer: .arms, mood: mood)
+                .id(mood)
+                .transition(.opacity)
+            TalerArt(layer: .coin, mood: .happy)
+            TalerArt(layer: .face, mood: mood)
+                .id(mood)
+                .transition(.opacity)
+            TalerEyes(mood: mood, animated: animated)
+                .id(mood)
+                .transition(.opacity)
         }
     }
+}
 
-    /// Nächstes Blinzeln nach zufälliger Pause, damit mehrere Taler nicht im Gleichtakt blinzeln
-    private func scheduleBlink(_ run: Int) {
-        let wait = Double.random(in: 2.2 ... 5.2)
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-            guard idleRun == run else { return }
-            blink(run, again: Double.random(in: 0 ... 1) < 0.18)
-        }
+/// Kleiner Freudensprung: Jede Erhöhung von `count` spielt ihn einmal ab. In Ruhe steht der Zähler auf einer ganzen Zahl,
+/// der Sprung endet also immer am Boden. `lift` hebt die Figur, `shrink` verkleinert den Schatten, solange sie in der Luft ist.
+private struct TalerHop: GeometryEffect {
+    var count: CGFloat
+    let lift: CGFloat
+    let shrink: CGFloat
+
+    var animatableData: CGFloat {
+        get { count }
+        set { count = newValue }
     }
 
-    private func blink(_ run: Int, again: Bool) {
-        withAnimation(.easeIn(duration: 0.06)) { blinking = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-            withAnimation(.easeOut(duration: 0.1)) { blinking = false }
-            guard idleRun == run else { return }
-            if again {
-                // Ab und zu zweimal kurz hintereinander, wie echte Augen
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                    guard idleRun == run else { return }
-                    blink(run, again: false)
-                }
-            } else {
-                scheduleBlink(run)
-            }
-        }
-    }
-
-    /// Kleiner Freudensprung mit weicher Landung (der Schatten wird kleiner, solange Taler in der Luft ist)
-    private func hop() {
-        guard lively else { return }
-        withAnimation(.easeOut(duration: 0.15)) { hopUp = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            withAnimation(Motion.snappy) { hopUp = false }
-        }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let p: CGFloat = count - count.rounded(.down)
+        let up: CGFloat = sin(p * .pi)
+        let k: CGFloat = 1 - shrink * up
+        let cx: CGFloat = size.width / 2
+        let cy: CGFloat = size.height / 2
+        let m = CGAffineTransform(translationX: cx, y: cy - lift * up)
+            .scaledBy(x: k, y: k)
+            .translatedBy(x: -cx, y: -cy)
+        return ProjectionTransform(m)
     }
 }
 
@@ -389,10 +347,17 @@ private enum TalerDraw {
     }
 }
 
-/// Augen als eigene Ebene: Zum Blinzeln werden sie um die Augenlinie gestaucht, ohne neu zu zeichnen.
+/// Augen als eigene Ebene: Zum Blinzeln werden sie um die Augenlinie gestaucht, ohne neu zu zeichnen – und nur diese
+/// kleine Ansicht wird dabei neu berechnet, nicht die ganze Figur.
 private struct TalerEyes: View {
     let mood: Taler.Mood
-    let closed: Bool
+    let animated: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var energy = Energy.shared
+    @State private var closed = false
+
+    /// Bei „cheer“ sind die Augen ohnehin geschlossene Bögen
+    private var blinks: Bool { animated && mood != .cheer && !reduceMotion && !energy.saving && !Demo.still }
 
     var body: some View {
         let line: CGFloat = TalerEyeSpec.lineY(mood) / 140
@@ -401,6 +366,28 @@ private struct TalerEyes: View {
             TalerEyeShape(mood: mood, glint: true).fill(Color.white).opacity(closed ? 0 : 1)
         }
         .scaleEffect(x: 1, y: closed ? 0.22 : 1, anchor: UnitPoint(x: 0.5, y: line))
+        .animation(closed ? Motion.press : Motion.fade, value: closed)
+        .task(id: blinks) { try? await blinkForAWhile() }
+    }
+
+    /// Etwa 30 Sekunden lang ab und zu blinzeln, dann Ruhe. Eine neue Stimmung bringt neue Augen und fängt von vorn an.
+    /// Verschwindet die Figur, bricht SwiftUI die Folge ab: `sleep` endet dann sofort, und die Augen stehen wieder offen.
+    private func blinkForAWhile() async throws {
+        guard blinks else { return }
+        defer { closed = false }
+        let end = Date().addingTimeInterval(30)
+        while Date() < end {
+            // Zufällige Pausen, damit mehrere Taler nicht im Gleichtakt blinzeln
+            try await Task.sleep(nanoseconds: UInt64.random(in: 2_200_000_000 ... 5_200_000_000))
+            // Ab und zu zweimal kurz hintereinander, wie echte Augen
+            let times = Int.random(in: 0 ..< 6) == 0 ? 2 : 1
+            for _ in 0 ..< times {
+                closed = true
+                try await Task.sleep(nanoseconds: 110_000_000)
+                closed = false
+                try await Task.sleep(nanoseconds: 180_000_000)
+            }
+        }
     }
 }
 
