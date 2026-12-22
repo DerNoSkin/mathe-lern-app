@@ -155,6 +155,37 @@ export function ask({ title, text = '', ok = 'OK', cancel = 'Abbrechen', destruc
 /** Alle offenen Blätter schließen (z. B. beim Start einer Lektion) */
 export const shutSheets = () => $$('dialog.sheet').forEach((d) => d.shut());
 
+// ---------- Bildschirm anlassen ----------
+let lock = null;
+let lockTimer = 0;
+let awake = false;
+let asking = false;
+/** Beim Nachdenken geht der Bildschirm nicht aus: höchstens zwei Minuten nach der letzten Aufgabe oder Eingabe. Nicht jeder Browser kann das. */
+export async function stayAwake() {
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(letSleep, 120000);
+  awake = true;
+  if (lock || asking || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  asking = true; // schnelle Eingaben: nur einmal anfragen, sonst bliebe eine zweite Sperre übrig
+  try {
+    const l = (lock = await navigator.wakeLock.request('screen'));
+    // Im Hintergrund gibt der Browser ihn selbst frei
+    l.addEventListener('release', () => lock === l && (lock = null));
+    if (!awake) letSleep(); // inzwischen beendet
+  } catch {
+    lock = null; // Stromsparmodus oder nicht erlaubt
+  } finally {
+    asking = false;
+  }
+}
+export function letSleep() {
+  clearTimeout(lockTimer);
+  awake = false;
+  const l = lock;
+  lock = null;
+  l?.release().catch(() => {});
+}
+
 // ---------- Hinweis am unteren Rand ----------
 let toastTimer = 0;
 export function toast(text, { warn = false } = {}) {

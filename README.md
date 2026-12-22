@@ -87,6 +87,7 @@ Was die iPhone-App zusätzlich kann:
 - **Vibration** bei richtigen und falschen Antworten (abschaltbar), Töne respektieren den Lautlos-Schalter.
 - **Sicherheitsnetz**: Eine Kopie des Fortschritts liegt im Schlüsselbund des iPhones. Nach dem Löschen und Neuinstallieren der App ist er damit normalerweise wieder da. Apple garantiert das nicht – für ein anderes Gerät und für ganz sicher gibt es den Sicherungscode.
 - **Schnellstart**: lange auf das App-Symbol drücken oder Siri fragen („Tagestraining in Kopfkapital“) – Weiterlernen, Tagestraining, Blitzrunde und Fehler wiederholen starten direkt. Geht auch über Spotlight, Kurzbefehle und die Aktionstaste.
+- **Bildschirm bleibt an**: Beim Nachdenken in einer Lektion sperrt sich das iPhone nicht von selbst, höchstens zwei Minuten nach der letzten Eingabe (im Stromsparmodus nicht). Das kann auch die Web-App, wenn der Browser es erlaubt.
 - **Sparsam mit dem Akku**: Animationen kommen nach kurzer Zeit zur Ruhe, gerechnet wird nur für den sichtbaren Bildschirm, die Tonausgabe ist im Hintergrund abgeschaltet, der Stromsparmodus wird beachtet, und im Dunkelmodus ist der Hintergrund echtes Schwarz.
 
 ### Aufbau der iPhone-App

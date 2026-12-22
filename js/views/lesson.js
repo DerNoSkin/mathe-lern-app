@@ -1,7 +1,7 @@
 // Eine Lektion: Aufgabe, Ziffernblock oder Antwortknöpfe, Rückmeldung mit Lösungsweg. Auch Blitzrunde und Einstufungstest.
 import { store, finishLesson, quitLesson } from '../store.js';
 import { BLITZ_MS } from '../lesson.js';
-import { $, $$, h, ask, play, after, setMeter, reduced } from '../ui.js';
+import { $, $$, h, ask, play, after, setMeter, reduced, stayAwake, letSleep } from '../ui.js';
 import { icon, taler } from '../icons.js';
 import { sfx, haptic } from '../sound.js';
 import { esc, fmtTyping } from '../util.js';
@@ -61,6 +61,7 @@ export function lessonView() {
   function showQuestion(first = false) {
     const old = current;
     current = page();
+    stayAwake();
     stage.append(current);
     if (old) {
       old.setAttribute('inert', '');
@@ -140,6 +141,7 @@ export function lessonView() {
     const before = l.input;
     l.key(k);
     haptic.tap();
+    stayAwake();
     if (l.input !== before) typed(k);
     ready();
   }
@@ -334,7 +336,11 @@ export function lessonView() {
     } else if (k === 'Escape') quit();
   };
   document.addEventListener('keydown', onKey);
-  const onShow = () => document.visibilityState === 'visible' && l.blitzEnd && !over && tick();
+  const onShow = () => {
+    if (document.visibilityState !== 'visible' || over) return;
+    stayAwake();
+    if (l.blitzEnd) tick();
+  };
   document.addEventListener('visibilitychange', onShow);
   // Handy gedreht oder Safari blendet seine Leisten ein
   const onResize = () => !over && l.phase === 'ask' && fit();
@@ -352,6 +358,7 @@ export function lessonView() {
     },
     stop() {
       alive = false;
+      letSleep();
       clearInterval(clock);
       quitting.abort();
       document.removeEventListener('keydown', onKey);
