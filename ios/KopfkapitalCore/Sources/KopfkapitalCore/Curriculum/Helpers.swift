@@ -2,7 +2,64 @@ import Foundation
 
 // Lösungswege, die mehrere Einheiten gemeinsam nutzen (Port von helpers.js).
 
-func F(_ x: Double, _ u: String = "") -> String { withUnit(x, u) }
+/// Zahl mit Einheit; Fremdwährungen wie Euro: ganze Beträge ohne, sonst mit zwei Nachkommastellen.
+func F(_ x: Double, _ u: String = "") -> String {
+    let code = u.utf8.count == 3 && u.utf8.allSatisfy { (65 ... 90).contains($0) }
+    return code && !isInt(clean(x)) ? "\(fmt(x, 2)) \(u)" : withUnit(x, u)
+}
+
+/// Zahl und Einheit bleiben in einer Zeile: „3 Jahre“, „12 %“, „50 ct“, „p. a.“ mit geschütztem Leerzeichen.
+/// Leerzeichen zwischen einer Ziffer und %, €, ct oder einem Großbuchstaben; dazu „p. a.“.
+func nb(_ s: String) -> String {
+    let u = Array(s.utf8)
+    var out: [UInt8] = []
+    out.reserveCapacity(u.count + 8)
+    let letter = { (i: Int) -> Bool in i < u.count && ((97 ... 122).contains(u[i]) || u[i] == 0xC3) }
+    for (i, c) in u.enumerated() {
+        guard c == 32, i > 0, i + 1 < u.count else {
+            out.append(c)
+            continue
+        }
+        let n = u[i + 1]
+        let digit = (48 ... 57).contains(u[i - 1])
+        let euro = n == 0xE2 && i + 2 < u.count && u[i + 2] == 0x82
+        let umlaut = n == 0xC3 && i + 2 < u.count && [0x84, 0x96, 0x9C].contains(u[i + 2])
+        let ct = n == 99 && i + 2 < u.count && u[i + 2] == 116 && !letter(i + 3)
+        let pa = i > 1 && u[i - 2] == 112 && u[i - 1] == 46 && n == 97 && i + 2 < u.count && u[i + 2] == 46
+        if (digit && (n == 37 || (65 ... 90).contains(n) || euro || umlaut || ct)) || pa {
+            out += [0xC2, 0xA0]
+        } else {
+            out.append(c)
+        }
+    }
+    return String(decoding: out, as: UTF8.self)
+}
+
+extension CardBlock {
+    /// Baustein mit geschützten Leerzeichen zwischen Zahl und Einheit.
+    var nonBreaking: CardBlock {
+        switch self {
+        case let .p(t): return .p(nb(t))
+        case let .f(t): return .f(nb(t))
+        case let .ex(t, steps): return .ex(nb(t), steps.map(nb))
+        case let .tip(t): return .tip(nb(t))
+        case let .table(rows): return .table(rows.map { $0.map(nb) })
+        }
+    }
+}
+
+extension Raw {
+    /// Rohaufgabe mit geschützten Leerzeichen zwischen Zahl und Einheit.
+    var nonBreaking: Raw {
+        var r = self
+        r.q = nb(q)
+        r.story = story.map(nb)
+        r.label = label.map(nb)
+        r.steps = steps.map(nb)
+        r.options = options?.map(nb)
+        return r
+    }
+}
 
 /// Zerlegt eine ganze Zahl in Stellenwerte: 345 → [300, 40, 5]
 func places(_ n: Double) -> [Double] {
@@ -17,11 +74,18 @@ func places(_ n: Double) -> [Double] {
     return out
 }
 
+/// Runde Zahl knapp darüber: 38 → 40, 198 → 200; sonst 0.
+private func roundUp(_ b: Double) -> Double {
+    if b % 100 >= 95 { return b + 100 - (b % 100) }
+    return b < 100 && b % 10 >= 7 ? b + 10 - (b % 10) : 0
+}
+
+/// Zerlegen – oder mit der runden Zahl rechnen, wenn das den Übergang erspart.
 func addSteps(_ a: Double, _ b: Double) -> [String] {
-    let b0 = b % 10
-    if b < 100, b0 >= 7 {
-        let k = 10 - b0
-        let up = b + k
+    let up = roundUp(b)
+    let m: Double = up % 100 != 0 ? 10 : 100
+    if up != 0, (a % m) + (b % m) >= m {
+        let k = up - b
         return ["\(fmt(b)) = \(fmt(up)) − \(js(k))", "\(fmt(a)) + \(fmt(up)) = \(fmt(a + up))", "\(fmt(a + up)) − \(js(k)) = \(fmt(a + b))"]
     }
     var S: [String] = []
@@ -34,10 +98,10 @@ func addSteps(_ a: Double, _ b: Double) -> [String] {
 }
 
 func subSteps(_ a: Double, _ b: Double) -> [String] {
-    let b0 = b % 10
-    if b < 100, b0 >= 7 {
-        let k = 10 - b0
-        let up = b + k
+    let up = roundUp(b)
+    let m: Double = up % 100 != 0 ? 10 : 100
+    if up != 0, a % m < b % m {
+        let k = up - b
         return ["\(fmt(b)) = \(fmt(up)) − \(js(k))", "\(fmt(a)) − \(fmt(up)) = \(fmt(a - up))", "\(fmt(a - up)) + \(js(k)) = \(fmt(a - b))"]
     }
     var S: [String] = []
@@ -139,9 +203,27 @@ func divSteps(_ x: Double, _ d: Double, _ u: String = "") -> [String] {
     }
     if d == 10 || d == 100 || d == 1000 {
         let n = jsRound(log10(d))
+        if isInt(x), isInt(r) { return [": \(fmt(d)) → \(["eine Null", "zwei Nullen", "drei Nullen"][Int(n) - 1]) streichen", "\(F(x, u)) : \(fmt(d)) = \(F(r, u))"] }
         return [": \(fmt(d)) → Komma \(js(n)) Stelle\(n > 1 ? "n" : "") nach links", "\(F(x, u)) : \(fmt(d)) = \(F(r, u))"]
     }
     if d == 2 { return halfSteps(x, u) }
+    if d < 10, isInt(x), x != 0 {
+        // Kleines Einmaleins mit Nullen: 2.400 : 8 über 24 : 8
+        var y = x
+        var z = 1.0
+        while y % 10 == 0 {
+            y /= 10
+            z *= 10
+        }
+        if y % d != 0, z > 1 {
+            y *= 10
+            z /= 10
+        }
+        if y % d == 0, y / d <= 10 {
+            if z == 1 { return ["\(F(x, u)) : \(fmt(d)) = \(F(r, u))", "Probe: \(fmt(d)) · \(F(r, u)) = \(F(x, u))"] }
+            return ["\(fmt(y)) : \(fmt(d)) = \(fmt(y / d))", "also \(F(x, u)) : \(fmt(d)) = \(F(r, u))"]
+        }
+    }
     if d == 4 { return ["Durch 4 = zweimal halbieren", "\(F(x, u)) : 2 = \(F(x / 2, u))", "\(F(x / 2, u)) : 2 = \(F(r, u))"] }
     if d == 8 {
         return ["Durch 8 = dreimal halbieren", "\(F(x, u)) : 2 = \(F(x / 2, u))", "\(F(x / 2, u)) : 2 = \(F(x / 4, u))", "\(F(x / 4, u)) : 2 = \(F(r, u))"]
@@ -193,6 +275,7 @@ func mulSteps(_ f: Double, _ n: Double, _ u: String = "") -> [String] {
         return ["\(fmt(f)) · \(F(n, u)) = \(F(R, u))"]
     }
     if ip == 0 {
+        if fp == 0.75 { return ["\(fmt(f)) · \(F(n, u)) = drei Viertel von \(F(n, u))", "\(F(n, u)) : 4 = \(F(n / 4, u))", "3 · \(F(n / 4, u)) = \(F(R, u))"] }
         if let name = NAMED[fp] { return ["\(fmt(f)) · \(F(n, u)) = \(name) von \(F(n, u))", "= \(F(R, u))"] }
         return ["\(fmt(f)) = \(fmt(fp * 100)) %"] + pctSteps(clean(fp * 100), n, u)
     }

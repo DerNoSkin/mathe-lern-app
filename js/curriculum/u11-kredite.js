@@ -1,4 +1,4 @@
-import { ri, pick, chance, fmt, eur, pc, clean } from '../util.js';
+import { ri, pick, chance, fmt, eur, pc, clean, hasMaxDec } from '../util.js';
 import { pctSteps, divSteps } from './helpers.js';
 
 const pa = (p) => `${pc(p)} p.\u00a0a.`;
@@ -46,7 +46,9 @@ const rate = {
     }
     if (k === 'cost') {
       const n = pick([12, 24, 36, 48]);
-      const K = pick([6000, 12000, 9000, 18000, 24000]);
+      let K = pick([6000, 12000, 9000, 18000, 24000]);
+      // 6.000, 12.000 und 24.000 € ergeben bei 36 Raten keine glatte Grundrate; das 1,5-Fache schon
+      if (!hasMaxDec(K / n, 2)) K = (K * 3) / 2;
       const base = K / n;
       const add = pick([10, 20, 25, 30, 50]);
       const r = base + add;

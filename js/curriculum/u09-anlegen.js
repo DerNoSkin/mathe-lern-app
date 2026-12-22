@@ -181,12 +181,14 @@ const akt = {
           steps: [`${eur(d)} von ${eur(price)} = ${fmt(d / price)}`, `= ${pc(rd)}`],
           wrong: [clean(rd * 2), clean(rd / 2), clean(price / d) && hasMaxDec(price / d, 1) ? clean(price / d) : rd + 1],
         };
+      // 1 % ungerundet zeigen: „3 € : 8 = 0,375 €“, damit „100 % = 37,50 €“ dazu passt
+      const onePct = hasMaxDec(d / rd, 2) ? eur(d / rd) : `${fmt(d / rd)} €`;
       return {
         story: `Eine Aktie zahlt ${eur(d)} Dividende. Das entspricht einer Dividendenrendite von ${pc(rd)}.`,
         q: 'Wie hoch ist der Aktienkurs?',
         a: price,
         unit: '€',
-        steps: [`${pc(rd)} = ${eur(d)}`, `1 % = ${eur(d)} : ${fmt(rd)} = ${eur(d / rd)}`, `100 % = ${eur(price)}`],
+        steps: [`${pc(rd)} = ${eur(d)}`, `1 % = ${eur(d)} : ${fmt(rd)} = ${onePct}`, `100 % = ${eur(price)}`],
         wrong: [clean(price * 2), clean(price / 2), clean(d * rd)],
       };
     }

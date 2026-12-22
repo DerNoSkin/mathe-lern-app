@@ -32,10 +32,7 @@ enum U11 {
             if k == "cost" {
                 let n = pick([12.0, 24, 36, 48])
                 var K = pick([6000.0, 12000, 9000, 18000, 24000])
-                // Abweichung von der Web-Version (dort ein Rechenfehler): 6.000, 12.000 und 24.000 € ergeben bei
-                // 36 Raten keine glatte Grundrate (333,33… €); die angezeigte, gerundete Rate passte dann nicht zur
-                // Lösung. ×1,5 macht den Betrag durch 36 teilbar – ohne weiteren Zufallszug, damit alle folgenden
-                // Aufgaben gleich bleiben.
+                // 6.000, 12.000 und 24.000 € ergeben bei 36 Raten keine glatte Grundrate; das 1,5-Fache schon
                 if !hasMaxDec(K / n, 2) { K = K * 3 / 2 }
                 let base = K / n
                 let add = pick([10.0, 20, 25, 30, 50])

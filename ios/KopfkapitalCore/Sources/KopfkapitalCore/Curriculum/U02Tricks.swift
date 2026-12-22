@@ -59,8 +59,9 @@ enum U02 {
             .f("· 5 = · 10 : 2"),
             .f("· 50 = · 100 : 2"),
             .f("· 25 = · 100 : 4"),
-            .ex("36 · 25", ["36 · 100 = 3.600", "3.600 : 4 = 900"]),
-            .tip("Durch 4 teilen = zweimal halbieren: 3.600 → 1.800 → 900. Und · 125 = · 1.000 : 8."),
+            .f("· 125 = · 1.000 : 8"),
+            .ex("14 · 25", ["14 · 100 = 1.400", "1.400 : 2 = 700", "700 : 2 = 350"]),
+            .tip("Lässt sich die Zahl glatt teilen, teile zuerst: 36 · 25 → 36 : 4 = 9 → 900. Und 48 · 125 → 48 : 8 = 6 → 6.000."),
         ],
         gen: { lv in
             func by(_ n: Double, _ m: Double) -> Raw {
@@ -68,9 +69,11 @@ enum U02 {
                 let steps: [String]
                 if m == 5 { steps = ["\(fmt(n)) · 10 = \(fmt(n * 10))", "\(fmt(n * 10)) : 2 = \(fmt(r))"] }
                 else if m == 50 { steps = ["\(fmt(n)) · 100 = \(fmt(n * 100))", "\(fmt(n * 100)) : 2 = \(fmt(r))"] }
+                else if m == 25, n % 4 == 0 { steps = ["\(fmt(n)) : 4 = \(fmt(n / 4))", "\(fmt(n / 4)) · 100 = \(fmt(r))"] }
+                else if m == 125, n % 8 == 0 { steps = ["\(fmt(n)) : 8 = \(fmt(n / 8))", "\(fmt(n / 8)) · 1.000 = \(fmt(r))"] }
                 else if m == 25 { steps = ["\(fmt(n)) · 100 = \(fmt(n * 100))", "\(fmt(n * 100)) : 2 = \(fmt(n * 50))", "\(fmt(n * 50)) : 2 = \(fmt(r))"] }
                 else { steps = ["\(fmt(n)) · 1.000 = \(fmt(n * 1000))", ": 8 = dreimal halbieren", "\(fmt(n * 1000)) → \(fmt(n * 500)) → \(fmt(n * 250)) → \(fmt(r))"] }
-                return Raw(q: "\(fmt(n)) · \(js(m))", a: r, expr: true, steps: steps, wrong: [r * 2, r / 2, r + n, r * 10])
+                return Raw(q: "\(fmt(n)) · \(js(m))", a: r, expr: true, steps: steps, wrong: [r * 2, r % 2 != 0 ? r - n : r / 2, r + n, r * 10])
             }
             if lv == 1 {
                 if chance(0.65) { return by(2 * ri(6, 49), 5) }
@@ -100,6 +103,7 @@ enum U02 {
             .f("· 11 = · 10 + einmal die Zahl"),
             .f("· 99 = · 100 − einmal die Zahl"),
             .ex("34 · 9", ["34 · 10 = 340", "340 − 34 = 306"]),
+            .tip("Genauso bei 19, 21, 49, 51, 98 und 101: mit der runden Zahl rechnen, dann ausgleichen. 34 · 19 = 680 − 34 = 646. Und 34 · 98 = 3.400 − 2 · 34 = 3.332."),
             .tip("Zweistellig mal 11: Ziffern auseinanderziehen, die Summe in die Mitte. 43 · 11 → 4 | 7 | 3 = 473. Ist die Summe zweistellig, wandert die 1 nach links: 78 · 11 → 8 | 5 | 8 = 858."),
         ],
         gen: { lv in
@@ -206,7 +210,7 @@ enum U02 {
                     R = clean(A.1 * rate.1)
                     u = rate.2
                     expr = "\(eur(A.0)) in \(rate.3) (Kurs \(fmt(rate.0, 2)))"
-                    steps = ["\(eur(A.0)) ≈ \(eur(A.1)) und \(fmt(rate.0, 2)) ≈ \(fmt(rate.1, 1))", "\(fmt(A.1)) · \(fmt(rate.1, 1)) = \(fmt(R)) \(u)", "Genau: \(fmt(exact)) \(u)"]
+                    steps = ["\(eur(A.0)) ≈ \(eur(A.1)) und \(fmt(rate.0, 2)) ≈ \(fmt(rate.1, 1))", "\(fmt(A.1)) · \(fmt(rate.1, 1)) = \(F(R, u))", "Genau: \(F(exact, u))"]
                 }
             }
             // Plausibilitätscheck (Stimmt das?)

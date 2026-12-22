@@ -128,8 +128,8 @@ enum U09 {
                 return Raw(q: "Wie hoch ist die Dividendenrendite?", story: "Eine Aktie notiert bei \(eur(price)) und zahlt \(eur(d)) Dividende.", a: rd, unit: "%",
                            steps: ["\(eur(d)) von \(eur(price)) = \(fmt(d / price))", "= \(pc(rd))"], wrong: [clean(rd * 2), clean(rd / 2), w2])
             }
-            // Abweichung von der Web-Version (dort auf Cent gerundet: „3 € : 8 = 0,38 €“, dann „100 % = 37,50 €“)
-            let onePct = hasMaxDec(d / rd, 2) ? eur(d / rd) : fmt(d / rd) + NB + "€"
+            // 1 % ungerundet zeigen: „3 € : 8 = 0,375 €“, damit „100 % = 37,50 €“ dazu passt
+            let onePct = hasMaxDec(d / rd, 2) ? eur(d / rd) : "\(fmt(d / rd)) €"
             return Raw(q: "Wie hoch ist der Aktienkurs?", story: "Eine Aktie zahlt \(eur(d)) Dividende. Das entspricht einer Dividendenrendite von \(pc(rd)).", a: price, unit: "€",
                        steps: ["\(pc(rd)) = \(eur(d))", "1 % = \(eur(d)) : \(fmt(rd)) = \(onePct)", "100 % = \(eur(price))"],
                        wrong: [clean(price * 2), clean(price / 2), clean(d * rd)])

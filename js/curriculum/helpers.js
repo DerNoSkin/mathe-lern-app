@@ -1,7 +1,11 @@
 // Lösungswege, die mehrere Einheiten gemeinsam nutzen.
 import { clean, fmt, withUnit, reduce, hasMaxDec } from '../util.js';
 
-export const F = (x, u = '') => withUnit(x, u);
+/** Zahl mit Einheit; Fremdwährungen wie Euro: ganze Beträge ohne, sonst mit zwei Nachkommastellen. */
+export const F = (x, u = '') => (/^[A-Z]{3}$/.test(u) && !Number.isInteger(clean(x)) ? `${fmt(x, 2)} ${u}` : withUnit(x, u));
+
+/** Zahl und Einheit bleiben in einer Zeile: „3 Jahre“, „12 %“, „50 ct“, „p. a.“ mit geschütztem Leerzeichen. */
+export const nb = (s) => s.replace(/(\d) (?=[%€A-ZÄÖÜ]|ct(?![a-zäöüß]))/g, '$1\u00a0').replace(/p\. a\./g, 'p.\u00a0a.');
 
 /** Zerlegt eine ganze Zahl in Stellenwerte: 345 → [300, 40, 5] */
 export function places(n) {
@@ -15,11 +19,18 @@ export function places(n) {
   return out;
 }
 
+/** Runde Zahl knapp darüber: 38 → 40, 198 → 200; sonst 0. */
+function roundUp(b) {
+  if (b % 100 >= 95) return b + 100 - (b % 100);
+  return b < 100 && b % 10 >= 7 ? b + 10 - (b % 10) : 0;
+}
+
+/** Zerlegen – oder mit der runden Zahl rechnen, wenn das den Übergang erspart. */
 export function addSteps(a, b) {
-  const b0 = b % 10;
-  if (b < 100 && b0 >= 7) {
-    const k = 10 - b0;
-    const up = b + k;
+  const up = roundUp(b);
+  const m = up % 100 ? 10 : 100;
+  if (up && (a % m) + (b % m) >= m) {
+    const k = up - b;
     return [`${fmt(b)} = ${fmt(up)} − ${k}`, `${fmt(a)} + ${fmt(up)} = ${fmt(a + up)}`, `${fmt(a + up)} − ${k} = ${fmt(a + b)}`];
   }
   const S = [];
@@ -32,10 +43,10 @@ export function addSteps(a, b) {
 }
 
 export function subSteps(a, b) {
-  const b0 = b % 10;
-  if (b < 100 && b0 >= 7) {
-    const k = 10 - b0;
-    const up = b + k;
+  const up = roundUp(b);
+  const m = up % 100 ? 10 : 100;
+  if (up && a % m < b % m) {
+    const k = up - b;
     return [`${fmt(b)} = ${fmt(up)} − ${k}`, `${fmt(a)} − ${fmt(up)} = ${fmt(a - up)}`, `${fmt(a - up)} + ${k} = ${fmt(a - b)}`];
   }
   const S = [];
@@ -134,9 +145,27 @@ export function divSteps(x, d, u = '') {
   }
   if (d === 10 || d === 100 || d === 1000) {
     const n = Math.round(Math.log10(d));
+    if (Number.isInteger(x) && Number.isInteger(r)) return [`: ${fmt(d)} → ${['eine Null', 'zwei Nullen', 'drei Nullen'][n - 1]} streichen`, `${F(x, u)} : ${fmt(d)} = ${F(r, u)}`];
     return [`: ${fmt(d)} → Komma ${n} Stelle${n > 1 ? 'n' : ''} nach links`, `${F(x, u)} : ${fmt(d)} = ${F(r, u)}`];
   }
   if (d === 2) return halfSteps(x, u);
+  if (d < 10 && x && Number.isInteger(x)) {
+    // Kleines Einmaleins mit Nullen: 2.400 : 8 über 24 : 8
+    let y = x;
+    let z = 1;
+    while (y % 10 === 0) {
+      y /= 10;
+      z *= 10;
+    }
+    if (y % d && z > 1) {
+      y *= 10;
+      z /= 10;
+    }
+    if (y % d === 0 && y / d <= 10) {
+      if (z === 1) return [`${F(x, u)} : ${fmt(d)} = ${F(r, u)}`, `Probe: ${fmt(d)} · ${F(r, u)} = ${F(x, u)}`];
+      return [`${fmt(y)} : ${fmt(d)} = ${fmt(y / d)}`, `also ${F(x, u)} : ${fmt(d)} = ${F(r, u)}`];
+    }
+  }
   if (d === 4) return [`Durch 4 = zweimal halbieren`, `${F(x, u)} : 2 = ${F(x / 2, u)}`, `${F(x / 2, u)} : 2 = ${F(r, u)}`];
   if (d === 8)
     return [`Durch 8 = dreimal halbieren`, `${F(x, u)} : 2 = ${F(x / 2, u)}`, `${F(x / 2, u)} : 2 = ${F(x / 4, u)}`, `${F(x / 4, u)} : 2 = ${F(r, u)}`];
@@ -187,6 +216,7 @@ export function mulSteps(f, n, u = '') {
     return [`${fmt(f)} · ${F(n, u)} = ${F(R, u)}`];
   }
   if (ip === 0) {
+    if (fp === 0.75) return [`${fmt(f)} · ${F(n, u)} = drei Viertel von ${F(n, u)}`, `${F(n, u)} : 4 = ${F(n / 4, u)}`, `3 · ${F(n / 4, u)} = ${F(R, u)}`];
     if (NAMED[fp]) return [`${fmt(f)} · ${F(n, u)} = ${NAMED[fp]} von ${F(n, u)}`, `= ${F(R, u)}`];
     return [`${fmt(f)} = ${fmt(fp * 100)} %`, ...pctSteps(clean(fp * 100), n, u)];
   }

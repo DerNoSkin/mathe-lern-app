@@ -69,7 +69,7 @@ enum U03 {
                 repeat { price = clean(ri(jsRound(paid / 5), paid - 1) + ri(1, 99) / 100) } while cents(price) % 10 == 0
             }
             let r = clean(paid - price)
-            var base = Raw(q: "", a: r, unit: "€", steps: changeSteps(price, paid), wrong: [clean(r + 1), clean(r - 1), clean(r + 0.1), clean(r + 10)].filter { $0 > 0 })
+            var base = Raw(q: "", a: r, unit: "€", steps: changeSteps(price, paid), wrong: [clean(r + 1), clean(r - 1), clean(r + (lv == 1 ? 0.5 : 0.1)), clean(r + 10)].filter { $0 > 0 })
             if chance(0.5) {
                 base.q = "\(eur(paid)) − \(eur(price))"
                 base.expr = true
@@ -77,7 +77,7 @@ enum U03 {
             }
             base.story = pick([
                 "Ein Kunde bezahlt \(eur(price)) mit einem \(js(paid))-€-Schein.",
-                "Am Schalter kostet eine Leistung \(eur(price)). Die Kundin gibt \(eur(paid)).",
+                price <= 30 ? "Am Schalter fallen \(eur(price)) Gebühren an. Die Kundin gibt \(eur(paid))." : "Eine Kundin zahlt am Schalter \(eur(price)) bar und gibt \(eur(paid)).",
                 "Eine Rechnung über \(eur(price)) wird mit \(eur(paid)) bar bezahlt.",
             ])
             base.q = "Wie viel Rückgeld gibt es?"
@@ -85,12 +85,21 @@ enum U03 {
         }
     )
 
+    /// 0,3 · 80 wie auf der Karte: ohne Komma rechnen, dann das Komma setzen.
+    static func commaSteps(_ f: Double, _ n: Double) -> [String] {
+        if f == 0.15 { return ["0,1 · \(fmt(n)) = \(fmt(n / 10))", "0,05 · \(fmt(n)) = die Hälfte davon = \(fmt(n / 20))", "\(fmt(n / 10)) + \(fmt(n / 20)) = \(fmt(f * n))"] }
+        if ![0.2, 0.3, 0.8, 0.06].contains(f) { return mulSteps(f, n) }
+        let m: Double = f == 0.06 ? 100 : 10
+        let k = jsRound(f * m)
+        return ["\(js(k)) · \(fmt(n)) = \(fmt(k * n))", "\(m == 10 ? "Eine Nachkommastelle" : "Zwei Nachkommastellen") → \(fmt(f * n))"]
+    }
+
     static let dmul = Skill(
         id: "dmul", title: "Kommazahlen malnehmen", sym: "0,5", desc: "Faktoren mit Komma",
         card: [
             .p("Rechne zuerst ohne Komma und setze es danach: Das Ergebnis hat so viele Nachkommastellen wie beide Faktoren zusammen."),
             .ex("0,3 · 40", ["3 · 40 = 120", "Eine Nachkommastelle → 12"]),
-            .table([["· 0,5", "halbieren"], ["· 0,25", "vierteln"], ["· 0,1", "durch 10"], ["· 1,5", "plus die Hälfte"], ["· 0,75", "drei Viertel"]]),
+            .table([["· 0,5", "halbieren"], ["· 0,25", "vierteln"], ["· 0,1", "durch 10"], ["· 0,2", "mal 2, durch 10"], ["· 1,5", "plus die Hälfte"], ["· 0,75", "drei Viertel"]]),
             .tip("Zerlege Faktoren über 1: 1,2 · 35 = 35 + 0,2 · 35 = 35 + 7 = 42."),
         ],
         gen: { lv in
@@ -128,7 +137,7 @@ enum U03 {
             }
             let r = clean(f * n)
             let alt = clean(abs(r - 1))
-            return Raw(q: "\(fmt(f)) · \(fmt(n))", a: r, expr: true, steps: mulSteps(f, n),
+            return Raw(q: "\(fmt(f)) · \(fmt(n))", a: r, expr: true, steps: commaSteps(f, n),
                        wrong: [clean(r * 10), clean(r / 10), clean(r + n), alt != 0 ? alt : clean(r + 1)])
         }
     )
@@ -152,7 +161,7 @@ enum U03 {
                 else if d == 3 { r = ri(2, 99) + pick([0.5, 0, 0.25]) }
                 else { r = ri(5, 199) + pick([0.2, 0.4, 0.6, 0.8]) }
             } else {
-                d = pick([12.0, 6, 8, 3, 24])
+                d = pick([12.0, 6, 8, 9, 24])
                 r = pick([25.0, 50, 75, 100, 125, 150, 175, 200, 225, 250, 300, 350, 375, 400, 450, 500, 600, 750])
             }
             r = clean(r)
@@ -168,7 +177,7 @@ enum U03 {
                 : d == 24
                 ? "Ein Kredit über \(eur(x)) wird in 24 gleichen Raten getilgt (ohne Zinsen)."
                 : pick(["Eine Rechnung über \(eur(x)) wird auf \(js(d)) Personen aufgeteilt.", "\(eur(x)) werden gleichmäßig auf \(js(d)) Konten verteilt."])
-            base.q = d == 12 || d == 24 ? "Wie hoch ist eine Rate?" : "Wie viel ist ein Anteil?"
+            base.q = d == 12 || d == 24 ? "Wie hoch ist eine Rate?" : "Wie hoch ist ein Anteil?"
             return base
         }
     )
