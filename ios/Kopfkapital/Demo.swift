@@ -1,5 +1,5 @@
-import Foundation
 import KopfkapitalCore
+import SwiftUI
 
 // Vorführmodus für automatische Bildschirmfotos (Startargument „-kkDemo <Szene>“).
 // Nutzt einen erfundenen Lernstand im Speicher und schreibt nichts auf das Gerät.
