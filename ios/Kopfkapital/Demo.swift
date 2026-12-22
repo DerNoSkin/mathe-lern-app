@@ -81,6 +81,7 @@ enum Demo {
         s.comboBest = 18
         s.perfect = 6
         s.blitzBest = 14
+        s.mistakes = ["add:1": 2, "div:1": 2]
         _ = s.newAchievements(today: today)
         s.settings.goal = 20
         return s
