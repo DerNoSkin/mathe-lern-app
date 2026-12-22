@@ -4,7 +4,19 @@ import Foundation
 // Combo, Blitzrunde, Abschluss mit XP, Serie, Tagesziel und Erfolgen.
 
 public enum LessonKind: String, Codable {
-    case skill, review, practice, train, blitz, jump, mistakes
+    case skill, review, practice, train, blitz, jump, mistakes, exam
+}
+
+/// Note nach dem 100-Punkte-Schlüssel der IHK
+public struct ExamGrade: Equatable {
+    public let n: Int
+    public let text: String
+    public var passed: Bool { n <= 4 }
+
+    public init(points: Int) {
+        n = ([92, 81, 67, 50, 30].firstIndex { points >= $0 } ?? 5) + 1
+        text = ["sehr gut", "gut", "befriedigend", "ausreichend", "mangelhaft", "ungenügend"][n - 1]
+    }
 }
 
 public struct LessonSession {
@@ -14,7 +26,8 @@ public struct LessonSession {
         public var slot: Int
     }
 
-    public enum Phase { case ask, feedback }
+    /// `over`: nur Probeprüfung, alles beantwortet
+    public enum Phase { case ask, feedback, over }
 
     public enum Pick: Equatable {
         case index(Int)
@@ -32,6 +45,14 @@ public struct LessonSession {
         public let retry: Bool
     }
 
+    /// Eine falsch gelöste Aufgabe zum Nachlesen am Ende
+    public struct Missed: Identifiable {
+        public let id = UUID()
+        public let q: Question
+        /// Die gegebene Antwort, wie sie auf dem Bildschirm stand
+        public let given: String
+    }
+
     public static let praise = ["Richtig!", "Stark!", "Genau!", "Sauber gerechnet!", "Perfekt!", "Klasse!", "Treffer!"]
     public static let blitzSeconds: TimeInterval = 60
     /// Längste gezählte Antwortzeit: Wer zwischendurch die App verlässt, verfälscht die Statistik nicht.
@@ -40,6 +61,9 @@ public struct LessonSession {
     public static let dwellCapMs = 30_000
     /// Ab so vielen Aufgaben gibt es volle XP und den Bonus für fehlerfreie Lektionen (nur das Fehler-Training kann kürzer sein)
     public static let fullLength = 5
+    /// Probeprüfung: Aufgaben, und ab so vielen begonnenen Themen gibt es sie
+    public static let examLength = 20
+    public static let examTopics = 4
 
     public let kind: LessonKind
     public let skill: String?
@@ -58,6 +82,7 @@ public struct LessonSession {
     public private(set) var combo = 0
     public private(set) var best = 0
     public private(set) var log: [Answer] = []
+    public private(set) var missed: [Missed] = []
     public private(set) var phase: Phase = .ask
     public var input = ""
     public private(set) var pick: Pick?
@@ -127,6 +152,14 @@ public struct LessonSession {
         return qs.isEmpty ? nil : LessonSession(kind: .mistakes, questions: qs, now: now)
     }
 
+    /// Probeprüfung über alle begonnenen Themen auf der Stufe, die geschafft ist (nil: noch zu wenig gelernt)
+    public static func exam(state: AppState, now: Date = Date()) -> LessonSession? {
+        let ids = state.startedSkills
+        guard ids.count >= examTopics else { return nil }
+        let pool = ids.map { Engine.PoolItem(id: $0, lv: min(Curriculum.levels, state.skillLv($0)), w: 1) }
+        return LessonSession(kind: .exam, questions: Engine.examLesson(pool, examLength), now: now)
+    }
+
     public static func blitz(state: AppState, today: String = Day.str(), seconds: TimeInterval = blitzSeconds, now: Date = Date()) -> LessonSession? {
         let pool = trainPool(state, cap: 2, today: today)
         guard !pool.isEmpty else { return nil }
@@ -186,6 +219,8 @@ public struct LessonSession {
         case feedback(ok: Bool)
         /// Blitzrunde: sofort nächste Aufgabe, kurzer Hinweis
         case blitz(ok: Bool, flash: String)
+        /// Probeprüfung: sofort nächste Aufgabe, ohne zu verraten, ob es richtig war (`end`: es war die letzte)
+        case exam(ok: Bool, end: Bool)
     }
 
     /// Millisekunden zwischen zwei Zeitpunkten, begrenzt auf 0…cap
@@ -212,6 +247,8 @@ public struct LessonSession {
         activeMs += ms
         log.append(Answer(skill: q.skill, lv: q.level, ok: good, ms: ms, retry: isRetry))
         answeredAt = now
+        if !good { missed.append(Missed(q: q, given: givenText)) }
+        if kind == .exam { return examAnswer(good, now) }
         if kind == .blitz {
             // Blitzrunde: Die nächste Aufgabe erscheint sofort
             askedAt = now
@@ -241,6 +278,31 @@ public struct LessonSession {
             }
         }
         return .feedback(ok: good)
+    }
+
+    private var givenText: String {
+        let q = question
+        switch (q.type, pick) {
+        case let (.tf, .bool(v)?): return v ? "Stimmt" : "Stimmt nicht"
+        case let (_, .index(v)?): return q.options.flatMap { $0.indices.contains(v) ? $0[v] : nil } ?? ""
+        default: return fmtTyping(input) + (q.unit.isEmpty ? "" : "\u{00A0}\(q.unit)")
+        }
+    }
+
+    /// Wie in der echten Prüfung: weiter ohne Rückmeldung
+    private mutating func examAnswer(_ good: Bool, _ now: Date) -> SubmitOutcome {
+        if good { right += 1 } else { wrong += 1 }
+        done += 1
+        let end = i + 1 >= items.count
+        if end {
+            phase = .over
+        } else {
+            i += 1
+            input = ""
+            pick = nil
+            askedAt = now
+        }
+        return .exam(ok: good, end: end)
     }
 
     private mutating func blitzAnswer(_ q: Question, _ good: Bool) -> SubmitOutcome {
@@ -313,6 +375,8 @@ public struct LessonSession {
         public let score: Int
         public let record: Bool
         public let blitzBest: Int
+        /// Bestes Ergebnis der Probeprüfung in Punkten
+        public let examBest: Int
         /// Erste Lektion des Tages → Serien-Bildschirm
         public let streakStarted: Bool
         /// Tagesziel gerade erreicht
@@ -320,6 +384,7 @@ public struct LessonSession {
         /// So viele offene Fehler sind mit dieser Lektion erledigt (Fehler-Training, Tagestraining, Tresor)
         public let fixed: Int
         public let achievements: [Achievement]
+        public let missed: [Missed]
 
         public var accuracy: Int { answered > 0 ? Int(jsRound(100 * Double(right) / Double(answered))) : 0 }
     }
@@ -332,7 +397,7 @@ public struct LessonSession {
         var fixed = 0
         // Erst erledigen, dann neue zählen: Was in dieser Lektion falsch war, bleibt offen. In Lektionen zu einem einzigen
         // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
-        if kind == .mistakes || kind == .train || kind == .review {
+        if kind == .mistakes || kind == .train || kind == .review || kind == .exam {
             for a in first where a.ok && S.fixMistake(MistakeKind(skill: a.skill, lv: a.lv)) { fixed += 1 }
         }
         // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
@@ -372,6 +437,11 @@ public struct LessonSession {
             xp = min(20, score)
             record = score > S.blitzBest
             S.blitzBest = max(S.blitzBest, score)
+        case .exam:
+            let points = answered > 0 ? Int(jsRound(100 * Double(rightN) / Double(answered))) : 0
+            xp = ExamGrade(points: points).passed ? 20 : 10
+            record = points > S.examBest
+            S.examBest = max(S.examBest, points)
         case .jump:
             if !failed, let target {
                 S.completeUnitsBefore(target, today: today)
@@ -392,7 +462,8 @@ public struct LessonSession {
         let ach = S.newAchievements(today: today)
         S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
         return Result(kind: kind, xp: xp, perfect: perfect, right: rightN, answered: answered, ms: ms, lv: lv, skill: skill, unit: unit,
-                      target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest,
-                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: fixed, achievements: ach)
+                      target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest, examBest: S.examBest,
+                      streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: fixed, achievements: ach,
+                      missed: missed)
     }
 }

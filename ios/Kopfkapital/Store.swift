@@ -239,6 +239,10 @@ final class Store: ObservableObject {
         if let s = LessonSession.blitz(state: state, seconds: Demo.blitzSeconds) { open(s) }
     }
 
+    func startExam() {
+        if let s = LessonSession.exam(state: state) { open(s) }
+    }
+
     func startMistakes() {
         if let s = LessonSession.mistakes(state: state) { open(s) }
     }

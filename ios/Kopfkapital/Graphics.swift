@@ -451,6 +451,7 @@ func sf(_ name: String) -> String {
     case "star": return "star.fill"
     case "trophy": return "trophy.fill"
     case "crown": return "crown.fill"
+    case "grad": return "graduationcap.fill"
     case "flag": return "flag.fill"
     case "flame": return "flame.fill"
     case "target": return "target"

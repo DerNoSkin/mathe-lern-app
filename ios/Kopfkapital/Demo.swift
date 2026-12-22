@@ -148,6 +148,14 @@ enum Demo {
                     store.nextFlow()
                 }
             }
+        case "exam", "grade", "missed":
+            // Probeprüfung: mittendrin (noch zwei Aufgaben) oder fertig mit drei Fehlern
+            if var l = LessonSession.exam(state: store.state) {
+                for k in 0 ..< (scene == "exam" ? 18 : 20) { answer(&l, right: k % 7 != 3, submit: true) }
+                store.lesson = l
+                store.screen = .lesson
+                if scene != "exam" { store.finishLesson() }
+            }
         case "blitz":
             if var l = LessonSession.blitz(state: store.state) {
                 for _ in 0 ..< 5 { answer(&l, right: true, submit: true) }

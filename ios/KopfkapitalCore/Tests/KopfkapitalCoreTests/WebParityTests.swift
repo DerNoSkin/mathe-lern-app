@@ -15,7 +15,9 @@ private struct Progress: Decodable {
     }
     let runs: [Run]
     let syncs: [Sync]
+    struct Streak: Decodable { let pattern: String; let out: String }
     let plans: [Plan]
+    let streaks: [Streak]
 
     static func load() throws -> Progress {
         let url = Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures")!
@@ -36,6 +38,7 @@ final class WebParityTests: XCTestCase {
         case "train": made = .daily(state: s, today: step.day, now: now)
         case "mistakes": made = .mistakes(state: s, now: now)
         case "blitz": made = .blitz(state: s, today: step.day, now: now)
+        case "exam": made = .exam(state: s, now: now)
         case "practice": made = s.startedSkills.first.map { .practice($0, state: s, now: now) }
         default: break
         }
@@ -57,7 +60,12 @@ final class WebParityTests: XCTestCase {
             case .tf: l.choose(.bool(ok ? q.correctBool! : !q.correctBool!))
             }
             t += Double(1500 + (k * 977 + step.seed) % 9000) / 1000
-            if case .blitz? = l.submit(now: t) {
+            let out = l.submit(now: t)
+            if case let .exam(_, end)? = out {
+                if end { break }
+                continue
+            }
+            if case .blitz? = out {
                 if l.timeLeft(t) <= 0 { break }
                 continue
             }
@@ -67,10 +75,16 @@ final class WebParityTests: XCTestCase {
         let r = l.finish(into: &s, now: t, today: step.day)
         Rand.setSeed(nil)
         return "\(r.kind.rawValue) \(r.xp) \(r.perfect ? 1 : 0) \(r.right)/\(r.answered) \(r.ms) \(r.failed ? 1 : 0) \(r.score) "
-            + "\(r.streakStarted ? 1 : 0) \(r.goalReached ? 1 : 0) \(r.fixed) \(r.accuracy) \(r.achievements.map(\.id).joined(separator: ","))"
+            + "\(r.streakStarted ? 1 : 0) \(r.goalReached ? 1 : 0) \(r.fixed) \(r.accuracy) \(r.examBest) "
+            + "\(r.missed.map { $0.given.replacingOccurrences(of: " ", with: "_") }.joined(separator: "|")) \(r.achievements.map(\.id).joined(separator: ","))"
     }
 
     private func f(_ x: Double?) -> String { x.map { String(format: "%.4f", $0) } ?? "-" }
+
+    private func shield(_ s: AppState, _ today: String) -> String {
+        let i = s.streakInfo(today)
+        return "shield \(i.run) \(i.have) \(i.next) \(i.earned ? 1 : 0) \(s.bestStreak) \(i.saved.joined(separator: ","))"
+    }
 
     private func per(_ p: PeriodStats) -> String {
         "\(p.xp) \(p.lessons) \(p.answers) \(p.correct) \(p.ms) \(p.rt) \(p.rn) \(p.path) \(p.activeDays) \(p.days) \(f(p.accuracy)) \(f(p.avgAnswerMs))"
@@ -100,7 +114,8 @@ final class WebParityTests: XCTestCase {
         out.append("records \(r.bestStreak) \(rec(r.bestXP)) \(rec(r.mostAnswers)) \(rec(r.longestTime)) \(rec(r.fastestDay)) \(r.comboBest) \(r.blitzBest) \(r.perfect) \(r.totalMs) \(r.totalAnswers) \(r.activeDays)")
         out.append("parts " + s.dayParts.map { "\($0.lessons)" }.joined(separator: " "))
         out.append("calendar " + s.activityCalendar(weeks: 16, today: today).flatMap { $0 }.map { "\($0.id) \($0.xp) \($0.level) \($0.future ? 1 : 0)" }.joined(separator: " ; "))
-        out.append("basics \(s.totalXP) \(s.lessonsDone) \(f(s.accuracy)) \(s.streak(today)) \(s.bestStreak) \(s.currentNode) \(s.currentUnit) \(s.openMistakes)")
+        out.append("basics \(s.totalXP) \(s.lessonsDone) \(f(s.accuracy)) \(s.streak(today)) \(s.bestStreak) \(s.currentNode) \(s.currentUnit) \(s.openMistakes) \(s.examBest)")
+        out.append(shield(s, today))
         return out
     }
 
@@ -113,6 +128,14 @@ final class WebParityTests: XCTestCase {
             s.updatedAt = 0
             XCTAssertEqual(s, run.state, "Stand \(k)")
             for (a, b) in zip(report(s, run.today), run.report) { XCTAssertEqual(a, b, "Stand \(k)") }
+        }
+    }
+
+    func testSameStreaks() throws {
+        for x in try Progress.load().streaks {
+            var s = AppState(today: "2026-03-02")
+            for (i, c) in x.pattern.enumerated() where c == "x" { s.addDay(xp: 10, n: 1, today: Day.add("2026-03-02", i)) }
+            XCTAssertEqual(shield(s, Day.add("2026-03-02", x.pattern.count - 1)), x.out, x.pattern)
         }
     }
 

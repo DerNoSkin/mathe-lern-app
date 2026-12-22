@@ -2,7 +2,8 @@ import KopfkapitalCore
 import SwiftUI
 import UIKit
 
-// Eine Lektion: Aufgabe, Ziffernblock oder Antwortknöpfe, Rückmeldung mit Lösungsweg. Auch Blitzrunde und Einstufungstest.
+// Eine Lektion: Aufgabe, Ziffernblock oder Antwortknöpfe, Rückmeldung mit Lösungsweg. Auch Blitzrunde, Einstufungstest und
+// Probeprüfung.
 // Leistung: Der Lektionszustand liegt in `store.lessonModel`; nur die Lektion beobachtet ihn. Ein Tastendruck zeichnet
 // also nicht Lernpfad, Profil & Co. unter dem Vollbild neu. Die Restzeit der Blitzrunde tickt nur im Zeitbalken.
 
@@ -76,11 +77,12 @@ private struct LessonStage: View {
         .background(K.bg.ignoresSafeArea())
         .overlay(alignment: .bottomLeading) { solutionHint(q) }
         .overlay(alignment: .top) { flashView }
-        .alert("Lektion beenden?", isPresented: $showQuit) {
-            Button("Beenden", role: .destructive) { store.quitLesson() }
-            Button("Weiterlernen", role: .cancel) {}
+        .alert(l.kind == .exam ? "Probeprüfung abbrechen?" : "Lektion beenden?", isPresented: $showQuit) {
+            Button(l.kind == .exam ? "Abbrechen" : "Beenden", role: .destructive) { store.quitLesson() }
+            Button(l.kind == .exam ? "Weiterrechnen" : "Weiterlernen", role: .cancel) {}
         } message: {
-            Text("Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.")
+            Text(l.kind == .exam ? "Wenn du jetzt aufhörst, wird sie nicht gewertet."
+                : "Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.")
         }
         .onAppear {
             armClock(l)
@@ -119,7 +121,14 @@ private struct LessonStage: View {
                     .accessibilityElement()
                     .accessibilityLabel("Fortschritt")
                     .accessibilityValue("\(Int((l.progress * 100).rounded())) Prozent")
-                if l.combo >= 3 {
+                if l.kind == .exam {
+                    let n = min(l.done + 1, l.slots)
+                    Text("\(n) / \(l.slots)")
+                        .font(rounded(16).monospacedDigit())
+                        .foregroundColor(K.ink2)
+                        .fixedSize()
+                        .accessibilityLabel("Aufgabe \(n) von \(l.slots)")
+                } else if l.combo >= 3 {
                     ComboBadge(combo: l.combo)
                         .transition(comboTransition)
                 }
@@ -142,7 +151,7 @@ private struct LessonStage: View {
         VStack(spacing: 8) {
             if input { Keypad(onKey: { key($0) }).equatable().accessibilityHidden(silent) }
             if input || !blitz {
-                CheckButton(blitz: blitz, ready: l.canSubmit, onTap: { submit() }).equatable().accessibilityHidden(silent)
+                CheckButton(title: blitz ? "OK" : l.kind == .exam ? "Weiter" : "Prüfen", ready: l.canSubmit, onTap: { submit() }).equatable().accessibilityHidden(silent)
             }
         }
         .padding(.horizontal, 16)
@@ -269,6 +278,11 @@ private struct LessonStage: View {
             SoundPlayer.shared.play(ok ? .ok : .bad)
             if ok { Haptics.tap() } else { Haptics.error() }
             showFlash(text, good: ok)
+        case let .exam(_, end):
+            // Klingt und fühlt sich bei jeder Antwort gleich an: Ob es richtig war, sagt erst die Note
+            SoundPlayer.shared.play(.tap)
+            Haptics.tap()
+            if end { store.finishLesson() } else { focusQuestion() }
         }
     }
 
@@ -300,8 +314,14 @@ private struct LessonStage: View {
         settling = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             settling = false
-            if UIAccessibility.isVoiceOverRunning { spoken = model.session?.current.id }
         }
+        focusQuestion()
+    }
+
+    /// VoiceOver springt nach dem Fragewechsel zur neuen Aufgabe
+    private func focusQuestion() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { spoken = model.session?.current.id }
     }
 
     // MARK: Ende der Blitzrunde
@@ -953,14 +973,14 @@ private struct Keypad: View, Equatable {
 
 /// „Prüfen“ bzw. „OK“ in der Blitzrunde. Equatable ohne die Aktion (wie `Keypad`).
 private struct CheckButton: View, Equatable {
-    let blitz: Bool
+    let title: String
     let ready: Bool
     let onTap: () -> Void
 
-    nonisolated static func == (a: CheckButton, b: CheckButton) -> Bool { a.blitz == b.blitz && a.ready == b.ready }
+    nonisolated static func == (a: CheckButton, b: CheckButton) -> Bool { a.title == b.title && a.ready == b.ready }
 
     var body: some View {
-        Button(blitz ? "OK" : "Prüfen", action: { onTap() })
+        Button(title, action: { onTap() })
             .buttonStyle(ChunkyButtonStyle(color: K.ok, edge: K.ok2))
             .disabled(!ready)
             .accessibilityHint(ready ? "" : "Erst eine Antwort eingeben")
@@ -1110,19 +1130,28 @@ private struct LessonSteps: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(steps.indices, id: \.self) { i in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(i + 1).").font(rounded(15)).foregroundColor(K.ink3)
-                        Text(steps[i]).font(.system(size: 16)).foregroundColor(K.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            StepList(steps: steps)
         }
         .frame(maxHeight: 180)
         .fixedSize(horizontal: false, vertical: true)
         .softBounce()
+    }
+}
+
+/// Nummerierte Schritte eines Lösungswegs
+struct StepList: View {
+    let steps: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(steps.indices, id: \.self) { i in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(i + 1).").font(rounded(15)).foregroundColor(K.ink3)
+                    Text(steps[i]).font(.system(size: 16)).foregroundColor(K.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

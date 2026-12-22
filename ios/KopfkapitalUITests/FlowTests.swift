@@ -92,7 +92,7 @@ final class FlowTests: XCTestCase {
             let right = String(s.dropFirst(7))
             if wrong {
                 let other = app.buttons.allElementsBoundByIndex.first { b in
-                    b.frame.minY > 150 && !["Prüfen", "Lektion beenden", right].contains(b.label) && !b.label.isEmpty
+                    b.frame.minY > 150 && !["Prüfen", "Weiter", "Lektion beenden", right].contains(b.label) && !b.label.isEmpty
                 }
                 tap(other ?? app.buttons[right].firstMatch, "falsche Antwort")
             } else {
@@ -213,6 +213,35 @@ final class FlowTests: XCTestCase {
         wait(app.staticTexts["Zeit um!"], "Ergebnis nach Ablauf der Zeit", timeout: 30)
         tap(app.buttons["Weiter"], "Weiter (Ergebnis)")
         wait(button(containing: "Tagestraining"), "zurück im Training")
+    }
+
+    /// Probeprüfung: keine Rückmeldung unterwegs, am Ende Note und alle Fehler mit Lösungsweg.
+    func testExam() {
+        launch("train")
+        tap(button(containing: "Probeprüfung"), "Kachel „Probeprüfung“")
+        wait(app.staticTexts["Aufgabe 1 von 20"], "Zähler 1 von 20")
+        answer(wrong: true, check: false)
+        tap(app.buttons["Weiter"], "Weiter (Probeprüfung)")
+        wait(app.staticTexts["Aufgabe 2 von 20"], "gleich die nächste Aufgabe")
+        XCTAssertFalse(app.buttons["Verstanden"].exists, "Rückmeldung in der Probeprüfung")
+        tap(app.buttons["Lektion beenden"], "Beenden")
+        tap(app.alerts.buttons["Abbrechen"], "Abbrechen im Dialog")
+        wait(button(containing: "Tagestraining"), "zurück im Training")
+
+        // Kurz vor Schluss, bisher drei Fehler: einer kommt dazu
+        launch("exam")
+        answer(check: false)
+        tap(app.buttons["Weiter"], "Weiter (Aufgabe 19)")
+        wait(app.staticTexts["Aufgabe 20 von 20"], "letzte Aufgabe")
+        answer(wrong: true, check: false)
+        tap(app.buttons["Weiter"], "Weiter (Aufgabe 20)")
+        wait(app.staticTexts["Note 3: befriedigend!"], "Note")
+        tap(app.buttons["4 Fehler ansehen"], "Fehler ansehen")
+        wait(element(beginningWith: "Deine Antwort:"), "eigene Antwort im Blatt")
+        wait(element(beginningWith: "Richtig:"), "richtige Antwort im Blatt")
+        tap(app.buttons["Fertig"], "Fertig")
+        tap(app.buttons["Weiter"].firstMatch, "Weiter (Ergebnis)")
+        XCTAssertFalse(app.staticTexts["Note 3: befriedigend!"].waitForExistence(timeout: 1), "Ergebnis geht nicht weg")
     }
 
     /// Fehler-Training: vier offene Fehler richtig lösen, danach ist die Kachel weg.

@@ -46,9 +46,12 @@ private struct ResultFrame<Content: View>: View {
     var gold = false
     /// So lange nach dem Erscheinen wirkt der Knopf noch nicht (siehe `next`)
     var pause: TimeInterval = 0.3
+    /// Falsch gelöste Aufgaben zum Nachlesen
+    var missed: [LessonSession.Missed] = []
     let onNext: () -> Void
     @ViewBuilder var content: Content
     @State private var tapped = false
+    @State private var reading = false
     /// Seit wann der Bildschirm da ist (Laufzeit des iPhones, unabhängig von der Uhrzeit)
     @State private var since = ProcessInfo.processInfo.systemUptime
 
@@ -61,13 +64,23 @@ private struct ResultFrame<Content: View>: View {
                     .padding(.top, 40)
                     .padding(.bottom, 16)
             }
+            if !missed.isEmpty {
+                Button { reading = true } label: {
+                    Label("\(missed.count) Fehler ansehen", systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(GhostButtonStyle())
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            }
             Button(button, action: { next() })
                 .buttonStyle(gold ? ChunkyButtonStyle(color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00")) : ChunkyButtonStyle())
                 .padding(.horizontal, 16)
                 .padding(.bottom, 8)
         }
         .background(K.bg.ignoresSafeArea())
+        .sheet(isPresented: $reading) { MissedSheet(list: missed) }
         .onAppear {
+            if Demo.scene == "missed" { reading = true }
             // VoiceOver: neuer Bildschirm im selben Vollbild
             UIAccessibility.post(notification: .screenChanged, argument: nil)
         }
@@ -80,6 +93,63 @@ private struct ResultFrame<Content: View>: View {
         guard !tapped, Demo.still || ProcessInfo.processInfo.systemUptime - since > pause else { return }
         tapped = true
         onNext()
+    }
+}
+
+/// Alle falsch gelösten Aufgaben mit Lösungsweg – in der Blitzrunde und der Probeprüfung sieht man sie sonst nie
+private struct MissedSheet: View {
+    let list: [LessonSession.Missed]
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(list) { MissedCard(m: $0) }
+                }
+                .padding(16)
+            }
+            .background(K.sheet.ignoresSafeArea())
+            .navigationTitle("\(list.count) Fehler zum Nachlesen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct MissedCard: View {
+    let m: LessonSession.Missed
+
+    var body: some View {
+        let q = m.q
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(Curriculum.skill(q.skill).title) · \(q.label)").font(rounded(13, .semibold)).foregroundColor(K.ink3)
+            if !q.story.isEmpty { Text(q.story).font(.system(size: 16)).foregroundColor(K.ink2) }
+            Text(q.prompt).font(rounded(20)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+            if let claim = q.claim { Text(claim).font(rounded(17)).foregroundColor(K.ink) }
+            line("xmark", "Deine Antwort:", m.given, K.badInk)
+            line("checkmark", "Richtig:", q.answerText, K.okInk)
+            if !q.steps.isEmpty {
+                Divider().padding(.vertical, 2)
+                StepList(steps: q.steps)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
+    }
+
+    private func line(_ icon: String, _ label: String, _ value: String, _ color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: icon).font(.system(size: 13, weight: .heavy)).accessibilityHidden(true)
+            Text("\(label) \(Text(value).font(rounded(16, .heavy)))").font(.system(size: 16))
+        }
+        .foregroundColor(color)
     }
 }
 
@@ -99,9 +169,9 @@ struct ResultScreen: View {
         let phase: CGFloat = go ? 1 : 0
         let talerScale: CGFloat = on ? 1 : 0.6
         let badgeScale: CGFloat = on ? 1 : 0.6
-        // Die Blitzrunde endet mitten im Tippen, und „Weiter“ liegt genau dort, wo eben noch „OK“ war: etwas länger warten,
+        // Blitzrunde und Probeprüfung enden mitten im Tippen, und „Weiter“ liegt genau dort, wo eben noch getippt wurde: länger warten,
         // sonst ist das Ergebnis weg, bevor man es gesehen hat
-        ResultFrame(pause: r.kind == .blitz ? 1 : 0.3, onNext: { store.nextFlow() }) {
+        ResultFrame(pause: r.kind == .blitz || r.kind == .exam ? 1 : 0.3, missed: r.missed, onNext: { store.nextFlow() }) {
             // Auftritt: Taler wächst herein und macht einen Freudensprung, darunter folgen Text und Kacheln
             Taler(mood: t.mood, size: 150)
                 .modifier(ResultHop(amount: hop, animatableData: phase))
@@ -139,9 +209,10 @@ struct ResultScreen: View {
                         count(Double(r.xp), .plus, 0)
                     }
                 }
-                if r.kind == .blitz {
-                    ResultTile(label: "Punkte", spoken: "\(r.score)", index: 1, go: go) {
-                        count(Double(r.score), .plain, 1)
+                if r.kind == .blitz || r.kind == .exam {
+                    let points = r.kind == .exam ? r.accuracy : r.score
+                    ResultTile(label: "Punkte", spoken: "\(points)", index: 1, go: go) {
+                        count(Double(points), .plain, 1)
                     }
                 } else {
                     ResultTile(label: "Treffer", spoken: "\(r.accuracy) Prozent", index: 1, go: go) {
@@ -160,7 +231,7 @@ struct ResultScreen: View {
             if r.perfect && !reduceMotion && !Demo.still { ResultConfetti() }
         }
         .onAppear {
-            let failed = r.kind == .jump && r.failed
+            let failed = (r.kind == .jump && r.failed) || (r.kind == .exam && !ExamGrade(points: r.accuracy).passed)
             SoundPlayer.shared.play(failed ? .tap : .done)
             if failed { Haptics.bump() } else { Haptics.success() }
             go = true
@@ -199,6 +270,14 @@ struct ResultScreen: View {
         case .blitz:
             let p = plural(r.score, "Punkt", "Punkte")
             return ("Zeit um!", r.record ? "Neuer Rekord: \(p)!" : "\(p) – dein Rekord liegt bei \(r.blitzBest).", r.score > 0 ? .cheer : .happy)
+        case .exam:
+            let g = ExamGrade(points: r.accuracy)
+            guard g.passed else {
+                return ("Note \(g.n): \(g.text)",
+                        "\(r.accuracy) von 100 Punkten nach dem IHK\u{2011}Schlüssel. Ab 50 ist bestanden – schau dir deine Fehler an und versuch es noch einmal.", .think)
+            }
+            let best = r.record ? "Das ist dein bestes Ergebnis!" : "Dein bestes Ergebnis: \(r.examBest) Punkte."
+            return ("Note \(g.n): \(g.text)!", "\(r.accuracy) von 100 Punkten nach dem IHK\u{2011}Schlüssel – bestanden. \(best)", .cheer)
         case .jump:
             if r.failed {
                 return ("Knapp daneben",
@@ -400,7 +479,8 @@ struct StreakScreen: View {
     var body: some View {
         let s = store.state
         let t = s.lessonDay
-        let st = s.streak(t)
+        let info = s.streakInfo(t)
+        let st = info.run
         let wd = (Day.weekday(t) + 6) % 7 // Montag = 0
         let days = (0 ..< 7).map { Day.add(t, $0 - wd) }
         let on = lit || reduceMotion
@@ -440,16 +520,19 @@ struct StreakScreen: View {
                 .foregroundColor(K.ink)
                 .accessibilityAddTraits(.isHeader)
                 .entrance(lit, index: 1)
-            Text(st == 1 ? "Lerne morgen wieder, damit deine Serie wächst." : "Stark! Komm morgen wieder, um deine Serie zu verlängern.")
+            Text(message(info, t))
                 .font(.system(size: 17))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .entrance(lit, index: 2)
             // Woche: Die früheren Tage stehen schon da, nur der heutige kommt dazu (zusammen mit der neuen Zahl)
             HStack(spacing: 6) {
                 ForEach(days.indices, id: \.self) { i in
                     let d = days[i]
                     let learned = (s.days[d]?.xp ?? 0) > 0
+                    // Verpasst, aber vom Serienschutz überbrückt
+                    let safe = !learned && info.saved.contains(d)
                     let filled = learned && (on || d != t)
                     let check: CGFloat = filled ? 1 : 0.4
                     let dot: CGFloat = learned && !filled ? 0.85 : 1
@@ -458,7 +541,10 @@ struct StreakScreen: View {
                             .font(rounded(13, d == t ? .heavy : .semibold))
                             .foregroundColor(d == t ? K.flame : K.ink3)
                         ZStack {
-                            Circle().fill(filled ? K.flame : K.bg3)
+                            Circle().fill(filled ? K.flame : safe ? K.pri : K.bg3)
+                            if safe {
+                                Image(systemName: "shield.fill").font(.system(size: 15, weight: .bold)).foregroundColor(.white)
+                            }
                             Image(systemName: "checkmark")
                                 .font(.system(size: 14, weight: .heavy))
                                 .foregroundColor(.white)
@@ -471,7 +557,7 @@ struct StreakScreen: View {
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(Day.weekdays[Day.weekday(d)]): \(learned ? "gelernt" : "nicht gelernt")")
+                    .accessibilityLabel("\(Day.weekdays[Day.weekday(d)]): \(learned ? "gelernt" : safe ? "Serienschutz" : "nicht gelernt")")
                 }
             }
             .padding(14)
@@ -484,6 +570,12 @@ struct StreakScreen: View {
             Haptics.success()
             lit = true
         }
+    }
+
+    private func message(_ i: StreakInfo, _ today: String) -> String {
+        if i.earned { return "Du hast dir einen Serienschutz verdient: Verpasst du einmal einen Tag, bleibt deine Serie trotzdem bestehen." }
+        if i.saved.contains(Day.add(today, -1)) { return "Schön, dass du wieder da bist! Dein Serienschutz hat deine Serie gerettet." }
+        return i.run == 1 ? "Lerne morgen wieder, damit deine Serie wächst." : "Stark! Komm morgen wieder, um deine Serie zu verlängern."
     }
 }
 

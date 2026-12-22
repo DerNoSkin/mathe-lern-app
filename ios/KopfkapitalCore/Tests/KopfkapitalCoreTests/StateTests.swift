@@ -27,6 +27,40 @@ final class StateTests: XCTestCase {
         XCTAssertEqual(s.bestStreak, 1)
     }
 
+    func testShieldBridgesMissedDay() {
+        var s = AppState()
+        for k in 2 ... 8 { s.addDay(xp: 10, n: 1, today: Day.add(T, -k)) }
+        // Gestern verpasst: Der am siebten Tag verdiente Schutz ist eingesetzt, die Serie steht
+        XCTAssertEqual(s.streakInfo(T), StreakInfo(run: 7, have: 0, next: 7, saved: [Day.add(T, -1)], earned: false))
+        s.addDay(xp: 10, n: 1, today: T)
+        XCTAssertEqual(s.streak(T), 8)
+        // Zwei Tage hintereinander verpasst: Ein Schutz reicht nicht
+        XCTAssertEqual(s.streak(Day.add(T, 2)), 0)
+    }
+
+    func testExamGradeAndMissedList() throws {
+        XCTAssertEqual([100, 92, 91, 81, 80, 67, 66, 50, 49, 30, 29, 0].map { ExamGrade(points: $0).n }, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6])
+        XCTAssertEqual([50, 49].map { ExamGrade(points: $0).passed }, [true, false])
+        var s = AppState()
+        for id in ["add", "sub", "mul"] { s.setSkillLevel(id, 1) }
+        XCTAssertNil(LessonSession.exam(state: s))
+        s.setSkillLevel("div", 2)
+        var l = try XCTUnwrap(LessonSession.exam(state: s))
+        l.key("9"); l.key("9"); l.key("9"); l.key("9"); l.key("9")
+        XCTAssertEqual(l.submit(), .exam(ok: false, end: false))
+        XCTAssertEqual(l.missed.first?.given, "99.999")
+        XCTAssertEqual(l.phase, .ask)
+        XCTAssertEqual(l.i, 1)
+    }
+
+    func testExamBestIsKept() throws {
+        var a = AppState()
+        XCTAssertFalse(String(decoding: a.json(), as: UTF8.self).contains("examBest"))
+        a.examBest = 85
+        XCTAssertEqual(AppState.from(json: a.json())?.examBest, 85)
+        XCTAssertEqual(AppState.merge(a, AppState()).examBest, 85)
+    }
+
     func testAddDayAndTodayXP() {
         var s = AppState()
         s.addDay(xp: 10, n: 1, c: 7, t: 8, ms: 1000, today: T)

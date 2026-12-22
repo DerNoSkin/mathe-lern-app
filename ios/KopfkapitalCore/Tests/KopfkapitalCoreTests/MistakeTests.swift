@@ -191,7 +191,8 @@ final class MistakeTests: XCTestCase {
 
     /// `encode(to:)` ist von Hand geschrieben: Ein neues Feld darf dort nicht vergessen werden.
     func testEveryFieldIsWritten() throws {
-        let s = state(["add:1": 1])
+        var s = state(["add:1": 1])
+        s.examBest = 70
         let written = try XCTUnwrap(JSONSerialization.jsonObject(with: s.json()) as? [String: Any])
         XCTAssertEqual(Set(written.keys), Set(Mirror(reflecting: s).children.compactMap(\.label)))
     }

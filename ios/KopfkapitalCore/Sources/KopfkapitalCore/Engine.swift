@@ -249,4 +249,11 @@ public enum Engine {
         let order = shuffle(ids)
         return uniqueList(min(count, max(6, ids.count))) { i in makeQuestion(order[i % order.count], 2, forceInput: true) }
     }
+
+    /// Probeprüfung: der Reihe nach aus allen Themen, bunt gemischt und immer mit selbst gerechneter Antwort.
+    public static func examLesson(_ pool: [PoolItem], _ count: Int = 20) -> [Question] {
+        guard !pool.isEmpty else { return [] }
+        let order = shuffle(pool)
+        return uniqueList(count) { i in makeQuestion(order[i % order.count].id, order[i % order.count].lv, forceInput: true) }
+    }
 }

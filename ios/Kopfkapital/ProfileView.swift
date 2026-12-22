@@ -14,6 +14,7 @@ private struct ProfileData {
     let today: String
     let streak: Int
     let best: Int
+    let shield: StreakInfo
     let total: Int
     let todayXP: Int
     let lessons: Int
@@ -28,7 +29,8 @@ private struct ProfileData {
 
     init(_ s: AppState, today: String) {
         self.today = today
-        streak = s.streak(today)
+        shield = s.streakInfo(today)
+        streak = shield.run
         best = s.bestStreak
         total = s.totalXP
         todayXP = s.todayXP(today)
@@ -151,6 +153,9 @@ struct ProfileView: View {
                      lessons: d.lessons, perfect: d.perfect, accuracy: d.accuracy)
             .equatable()
             .entrance(appeared, index: 1)
+        ProfileShield(info: d.shield)
+            .equatable()
+            .entrance(appeared, index: 2)
         ProfileWeekChart(today: d.today, xps: d.week, goal: store.state.settings.goal)
             .equatable()
             .padding(.top, 4)
@@ -486,6 +491,39 @@ private struct ProfileStats: View, Equatable {
                 Image(systemName: "target").foregroundColor(K.pri)
             }
         }
+    }
+}
+
+/// Vorrat an Serienschutz: ein verpasster Tag beendet die Serie dann nicht
+private struct ProfileShield: View, Equatable {
+    let info: StreakInfo
+
+    var body: some View {
+        let next = info.next > 0 ? "Noch \(plural(info.next, "Lerntag", "Lerntage")) in Folge bis zum nächsten." : "Dein Vorrat ist voll."
+        HStack(spacing: 14) {
+            Image(systemName: "shield.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(K.pri))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Serienschutz").font(rounded(17)).foregroundColor(K.ink)
+                Text("\(next) Verpasst du einen Tag, bleibt deine Serie damit bestehen.")
+                    .font(.system(size: 14))
+                    .foregroundColor(K.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("\(info.have)\(Text("/\(StreakInfo.maxShields)").font(rounded(15)).foregroundColor(K.ink3))")
+                .font(rounded(24, .heavy))
+                .foregroundColor(K.ink)
+                .fixedSize()
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(K.line, lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Serienschutz: \(info.have) von \(StreakInfo.maxShields) vorhanden. \(next)")
     }
 }
 

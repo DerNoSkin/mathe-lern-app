@@ -42,6 +42,9 @@ final class PlaythroughTests: XCTestCase {
             case let .blitz(ok, _):
                 XCTAssertEqual(ok, right, "falsch bewertet: \(q)", file: file, line: line)
                 if l.timeLeft(t) <= 0 { return t }
+            case let .exam(ok, end):
+                XCTAssertEqual(ok, right, "falsch bewertet: \(q)", file: file, line: line)
+                if end { return t }
             }
         }
         XCTFail("Lektion endet nicht", file: file, line: line)
@@ -110,7 +113,7 @@ final class PlaythroughTests: XCTestCase {
         s.onboarded = true
         s.settings.reminder = true
         s.settings.reminderHour = 21
-        var path = 0, taps = 0, fixed = 0
+        var path = 0, taps = 0, fixed = 0, exams = 0
         var unlocked: [String] = []
 
         while s.currentNode < Curriculum.nodes.count {
@@ -149,6 +152,21 @@ final class PlaythroughTests: XCTestCase {
                 try check(s, path: path, now: end, today: day)
                 now = end.addingTimeInterval(60)
             }
+            // Ab und zu eine Probeprüfung
+            if path % 6 == 0, var l = LessonSession.exam(state: s, now: now) {
+                XCTAssertEqual(l.slots, 20)
+                let end = play(&l, from: now, errorRate: errorRate)
+                XCTAssertEqual(l.phase, .over)
+                XCTAssertNil(l.submit(now: end))
+                let r = l.finish(into: &s, now: end, today: day)
+                exams += 1
+                XCTAssertEqual(r.answered, 20)
+                XCTAssertEqual(r.missed.count, 20 - r.right)
+                XCTAssertGreaterThanOrEqual(s.examBest, r.accuracy)
+                unlocked += r.achievements.map(\.id)
+                try check(s, path: path, now: end, today: day)
+                now = end.addingTimeInterval(60)
+            }
             // Jeden zweiten Tag die offenen Fehler angehen
             let open = s.openMistakes
             if path % 4 != 0, var l = LessonSession.mistakes(state: s, now: now) {
@@ -168,6 +186,7 @@ final class PlaythroughTests: XCTestCase {
         }
         XCTAssertEqual(fixed > 0, errorRate > 0 && errorRate < 1)
 
+        XCTAssertGreaterThan(exams, 5)
         XCTAssertEqual(path, 134)
         XCTAssertEqual(s.pathStats.fraction, 1)
         XCTAssertEqual(s.pathStats.unitsDone, Curriculum.units.count)

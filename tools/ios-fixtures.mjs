@@ -3,9 +3,9 @@
 // Aufruf: node tools/ios-fixtures.mjs [ausgabe.json]
 //         RAW=24 Q=16 node tools/ios-fixtures.mjs /tmp/gross.json   (mehr Seeds)
 import { writeFileSync } from 'node:fs';
-import { setSeed, addDays } from '../js/util.js';
+import { setSeed, addDays, rand } from '../js/util.js';
 import { SKILLS, UNITS, LEVELS, NODES } from '../js/curriculum/index.js';
-import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson } from '../js/engine.js';
+import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson, examLesson } from '../js/engine.js';
 import * as St from '../js/state.js';
 import * as L from '../js/lesson.js';
 import * as Sta from '../js/stats.js';
@@ -57,6 +57,11 @@ for (let u = 0; u < UNITS.length; u++) {
   setSeed(7000);
   lessons.push({ kind: 'mixed', pool, seed: 7000, qs: mixedLesson(pool, 10).map(strip) });
 }
+{
+  const pool = ids.slice(0, 23).map((id, i) => ({ id, lv: (i % 3) + 1, w: 1 }));
+  setSeed(7500);
+  lessons.push({ kind: 'exam', pool, seed: 7500, qs: examLesson(pool).map(strip) });
+}
 for (const [from, target] of [[0, 2], [0, 4], [3, 7]]) {
   if (target > UNITS.length) continue;
   setSeed(8000 + target);
@@ -82,6 +87,10 @@ const FULL = !process.argv[2];
 if (FULL || process.env.STATE) {
   const START = '2026-03-02';
   const f = (x) => (x === null || x === undefined ? '-' : Number(x).toFixed(4));
+  const shield = (s, today) => {
+    const i = St.streakInfo(s, today);
+    return `shield ${i.run} ${i.have} ${i.next} ${i.earned ? 1 : 0} ${i.best} ${i.saved.join(',')}`;
+  };
   const per = (p) => [p.xp, p.lessons, p.answers, p.correct, p.ms, p.rt, p.rn, p.path, p.activeDays, p.days, f(p.accuracy), f(p.avgMs)].join(' ');
 
   /** Alle Kennzahlen als Textzeilen, damit sie sich leicht vergleichen lassen */
@@ -107,11 +116,12 @@ if (FULL || process.env.STATE) {
     out.push(`records ${r.bestStreak} ${rec(r.bestXP)} ${rec(r.mostAnswers)} ${rec(r.longestTime)} ${rec(r.fastestDay)} ${r.comboBest} ${r.blitzBest} ${r.perfect} ${r.totalMs} ${r.totalAnswers} ${r.activeDays}`);
     out.push('parts ' + Sta.dayParts(s).map((x) => x.lessons).join(' '));
     out.push('calendar ' + Sta.calendar(s, 16, today).flat().map((d) => `${d.id} ${d.xp} ${d.level} ${d.future ? 1 : 0}`).join(' ; '));
-    out.push(`basics ${St.totalXP(s)} ${St.lessonsDone(s)} ${f(St.accuracy(s))} ${St.streak(s, today)} ${St.bestStreak(s)} ${St.currentNode(s)} ${St.currentUnit(s)} ${St.openMistakes(s)}`);
+    out.push(`basics ${St.totalXP(s)} ${St.lessonsDone(s)} ${f(St.accuracy(s))} ${St.streak(s, today)} ${St.bestStreak(s)} ${St.currentNode(s)} ${St.currentUnit(s)} ${St.openMistakes(s)} ${s.examBest}`);
+    out.push(shield(s, today));
     return out;
   };
 
-  const KINDS = ['skill', 'skill', 'skill', 'train', 'skill', 'mistakes', 'blitz', 'practice'];
+  const KINDS = ['skill', 'skill', 'skill', 'train', 'skill', 'mistakes', 'blitz', 'practice', 'exam'];
   /** Eine Lektion nach Drehbuch spielen: seed legt Aufgaben, Fehler und Zeiten fest */
   const play = (s, step) => {
     const now = new Date(+step.day.slice(0, 4), +step.day.slice(5, 7) - 1, +step.day.slice(8), step.hour).getTime();
@@ -123,6 +133,7 @@ if (FULL || process.env.STATE) {
     else if (step.kind === 'train') l = L.dailyLesson(s, opts);
     else if (step.kind === 'mistakes') l = L.mistakesLesson(s, opts);
     else if (step.kind === 'blitz') l = L.blitzLesson(s, opts);
+    else if (step.kind === 'exam') l = L.examLesson(s, opts);
     else if (step.kind === 'practice' && St.startedSkills(s).length) l = L.practiceLesson(St.startedSkills(s)[0], s, opts);
     if (!l) l = node.type === 'skill' ? L.skillLesson(node.skill, s, opts) : L.reviewLesson(node.unit, opts);
     let t = now;
@@ -133,6 +144,10 @@ if (FULL || process.env.STATE) {
       else l.choose(ok ? q.correct : q.type === 'tf' ? !q.correct : (q.correct + 1) % q.options.length);
       t += 1500 + ((k * 977 + step.seed) % 9000);
       const r = l.submit(t);
+      if (r.exam) {
+        if (r.end) break;
+        continue;
+      }
       if (r.flash !== undefined) {
         if (l.timeLeft(t) <= 0) break;
         continue;
@@ -142,7 +157,7 @@ if (FULL || process.env.STATE) {
     }
     const r = l.finish(s, t, step.day);
     setSeed(null);
-    return `${r.kind} ${r.xp} ${r.perfect ? 1 : 0} ${r.right}/${r.answered} ${r.ms} ${r.failed ? 1 : 0} ${r.score} ${r.streakStarted ? 1 : 0} ${r.goalReached ? 1 : 0} ${r.fixed} ${r.accuracy} ${r.achievements.map((a) => a.id).join(',')}`;
+    return `${r.kind} ${r.xp} ${r.perfect ? 1 : 0} ${r.right}/${r.answered} ${r.ms} ${r.failed ? 1 : 0} ${r.score} ${r.streakStarted ? 1 : 0} ${r.goalReached ? 1 : 0} ${r.fixed} ${r.accuracy} ${r.examBest} ${r.missed.map((m) => m.given.replaceAll(' ', '_')).join('|')} ${r.achievements.map((a) => a.id).join(',')}`;
   };
   const plan = (n, seed, day0, gap, miss) => {
     const steps = [];
@@ -203,6 +218,16 @@ if (FULL || process.env.STATE) {
     one(p.state, p.file, p.rec);
   }
   const file = new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/progress.json', import.meta.url);
-  writeFileSync(file, JSON.stringify({ runs, syncs, plans }));
+  // Serienschutz: zufällige Muster aus Lerntagen (x) und Lücken (.), das letzte Zeichen ist heute
+  const streaks = [];
+  setSeed(4711);
+  for (let k = 0; k < 250; k++) {
+    const pattern = Array.from({ length: 1 + Math.floor(rand() * 45) }, () => (rand() < 0.8 + (k % 5) * 0.04 ? 'x' : '.')).join('');
+    const s = St.defaultState(START);
+    [...pattern].forEach((c, i) => c === 'x' && St.addDay(s, { xp: 10, n: 1 }, addDays(START, i)));
+    streaks.push({ pattern, out: shield(s, addDays(START, pattern.length - 1)) });
+  }
+  setSeed(null);
+  writeFileSync(file, JSON.stringify({ runs, syncs, plans, streaks }));
   console.log(`${runs.length} Lernstände, ${syncs.length + plans.length} Abgleiche → ${file.pathname}`);
 }

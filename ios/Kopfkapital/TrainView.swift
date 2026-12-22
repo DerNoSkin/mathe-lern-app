@@ -18,6 +18,8 @@ private struct TrainData {
     }
 
     let blitzBest: Int
+    /// Bestes Ergebnis der Probeprüfung (nil: noch zu wenige Themen begonnen)
+    let examBest: Int?
     let openMistakes: Int
     let weak: [Row]
     /// Einheiten mit mindestens einer begonnenen Fertigkeit
@@ -30,6 +32,7 @@ private struct TrainData {
         // Dieselben Themen wie unter „Schwächen“ in der Statistik (nach den letzten Antworten)
         weak = s.weaknesses(3).map { row($0.id) }
         let started = Set(s.startedSkills)
+        examBest = started.count >= LessonSession.examTopics ? s.examBest : nil
         sections = Curriculum.units.indices.compactMap { i -> Section? in
             let ids = Curriculum.units[i].skills.map(\.id).filter { started.contains($0) }
             return ids.isEmpty ? nil : Section(id: i, rows: ids.map(row))
@@ -106,12 +109,17 @@ private struct TrainPage: View, Equatable {
         TrainCard(icon: "bolt.fill", title: "Blitzrunde", text: "60 Sekunden – so viele Aufgaben wie möglich.",
                   tag: d.blitzBest > 0 ? "Rekord \(d.blitzBest)" : "Neu", color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00")) { start { store.startBlitz() } }
             .entrance(appeared, index: 1)
+        if let best = d.examBest {
+            TrainCard(icon: "graduationcap.fill", title: "Probeprüfung", text: "20 Aufgaben aus allem, was du gelernt hast. Die Note kommt am Ende.",
+                      tag: best > 0 ? "Rekord \(best)" : "Neu", color: K.unit(1), edge: K.unitEdge(1)) { start { store.startExam() } }
+                .entrance(appeared, index: 2)
+        }
         // Offene Fehler ändern sich nur im Vollbild: Beim Zurückkehren ist die Kachel schon da oder schon weg,
         // ohne dass sichtbar etwas verrutscht. Violett wie Einheit 4 (weiße Schrift 7:1, im Abzeichen 4,6:1).
         if d.openMistakes > 0 {
             TrainCard(icon: "arrow.counterclockwise", title: "Fehler wiederholen", text: "Neue Aufgaben genau von der Art, die zuletzt falsch war.",
                       tag: "\(d.openMistakes) offen", color: K.unit(3), edge: K.unitEdge(3)) { start { store.startMistakes() } }
-                .entrance(appeared, index: 2)
+                .entrance(appeared, index: 3)
         }
         if !d.weak.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
@@ -122,7 +130,7 @@ private struct TrainPage: View, Equatable {
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(K.badSoft))
-            .entrance(appeared, index: 3)
+            .entrance(appeared, index: 4)
         }
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(text: "Gezielt üben", trailing: "zuletzt richtig")
@@ -135,7 +143,7 @@ private struct TrainPage: View, Equatable {
                 rows(u.rows)
             }
         }
-        .entrance(appeared, index: 4)
+        .entrance(appeared, index: 5)
     }
 
     private func rows(_ list: [TrainData.Row]) -> some View {

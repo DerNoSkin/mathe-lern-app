@@ -258,6 +258,8 @@ public struct AppState: Codable, Equatable {
     public var days: [String: DayStat] = [:]
     public var perfect = 0
     public var blitzBest = 0
+    /// Beste Probeprüfung in Punkten (0–100)
+    public var examBest = 0
     public var ach: [String: String] = [:]
     /// Zeitpunkt des letzten Zurücksetzens (ältere Stände anderer Geräte zählen dann nicht mehr)
     public var resetAt = 0
@@ -272,7 +274,7 @@ public struct AppState: Codable, Equatable {
     public init(today: String = Day.str()) { createdAt = today }
 
     enum CodingKeys: String, CodingKey {
-        case v, createdAt, updatedAt, onboarded, settings, skills, reviews, days, perfect, blitzBest, ach, resetAt, hours, comboBest, mistakes
+        case v, createdAt, updatedAt, onboarded, settings, skills, reviews, days, perfect, blitzBest, ach, resetAt, hours, comboBest, mistakes, examBest
     }
 
     /// Fehlende Felder werden ergänzt (ältere oder fremde Stände bleiben ladbar).
@@ -290,6 +292,7 @@ public struct AppState: Codable, Equatable {
         createdAt = Day.number(created) != nil ? created : days.filter { DayStat.active($0.value) }.keys.min() ?? Day.str()
         perfect = max(0, int(k, .perfect))
         blitzBest = max(0, int(k, .blitzBest))
+        examBest = min(100, max(0, int(k, .examBest)))
         ach = entries(k, .ach, String.self)
         resetAt = int(k, .resetAt)
         let h = (((try? k.decodeIfPresent([Double].self, forKey: .hours)) ?? nil) ?? []).prefix(24)
@@ -303,7 +306,7 @@ public struct AppState: Codable, Equatable {
         }
     }
 
-    /// Offene Fehler nur schreiben, wenn es welche gibt: Sicherungscodes bleiben sonst kurz und wie bisher.
+    /// Prüfungsergebnis und offene Fehler nur schreiben, wenn es welche gibt: Sicherungscodes bleiben sonst kurz und wie bisher.
     public func encode(to e: Encoder) throws {
         var k = e.container(keyedBy: CodingKeys.self)
         try k.encode(v, forKey: .v)
@@ -320,6 +323,7 @@ public struct AppState: Codable, Equatable {
         try k.encode(resetAt, forKey: .resetAt)
         try k.encode(hours, forKey: .hours)
         try k.encode(comboBest, forKey: .comboBest)
+        if examBest > 0 { try k.encode(examBest, forKey: .examBest) }
         if !mistakes.isEmpty { try k.encode(mistakes, forKey: .mistakes) }
     }
 
@@ -353,6 +357,7 @@ public struct AppState: Codable, Equatable {
         out.resetAt = max(a.resetAt, b.resetAt)
         out.perfect = max(a.perfect, b.perfect)
         out.blitzBest = max(a.blitzBest, b.blitzBest)
+        out.examBest = max(a.examBest, b.examBest)
         out.comboBest = max(a.comboBest, b.comboBest)
         out.hours = (0 ..< 24).map { h in max(a.hours.indices.contains(h) ? a.hours[h] : 0, b.hours.indices.contains(h) ? b.hours[h] : 0) }
         for id in Set(a.skills.keys).union(b.skills.keys) {
@@ -469,28 +474,23 @@ public struct AppState: Codable, Equatable {
         return t > 0 ? Double(c) / Double(t) : 0
     }
 
-    /// Aktuelle Serie (Tage in Folge mit Lernaktivität). Heute noch offen zählt nicht als Bruch.
-    public func streak(_ today: String = Day.str()) -> Int {
-        var d = today
-        if !((days[d]?.xp ?? 0) > 0) { d = Day.add(d, -1) }
-        var n = 0
-        while (days[d]?.xp ?? 0) > 0 {
-            n += 1
-            d = Day.add(d, -1)
-        }
-        return n
-    }
+    /// Aktuelle Serie. Heute noch offen zählt nicht als Bruch.
+    public func streak(_ today: String = Day.str()) -> Int { streakInfo(today).run }
 
-    public var bestStreak: Int {
-        let list = days.keys.filter { (days[$0]?.xp ?? 0) > 0 }.sorted()
-        var best = 0, run = 0
-        var prev: String?
-        for d in list {
-            run = prev != nil && Day.add(prev!, 1) == d ? run + 1 : 1
-            best = max(best, run)
-            prev = d
-        }
-        return best
+    public var bestStreak: Int { StreakWalk(streakDays).best }
+
+    /// Lerntage als aufsteigende Tagesnummern
+    private var streakDays: [Int] { days.compactMap { $0.value.xp > 0 ? Day.number($0.key) : nil }.sorted() }
+
+    /// Serie mit Serienschutz: Ein verpasster Tag verbraucht einen Schutz, statt die Serie zu beenden. Alles ergibt sich aus
+    /// den Lerntagen selbst – es gibt nichts zu speichern, und beim Abgleich kommen beide Apps auf dasselbe.
+    public func streakInfo(_ today: String = Day.str()) -> StreakInfo {
+        let list = streakDays
+        guard let num = Day.number(today) else { return StreakInfo(run: 0, have: 0, next: StreakInfo.daysPerShield, saved: [], earned: false) }
+        // Tage nach heute (Uhr verstellt) zählen nur für den Rekord
+        let w = StreakWalk(list.filter { $0 <= num }, end: num)
+        return StreakInfo(run: w.run, have: w.have, next: w.have >= StreakInfo.maxShields ? 0 : StreakInfo.daysPerShield - w.step,
+                          saved: w.saved.map(Day.string), earned: w.earned)
     }
 
     public func skillLv(_ id: String) -> Int { skills[id]?.lv ?? 0 }
@@ -634,7 +634,7 @@ public struct Achievement: Identifiable {
     public let id: String
     public let title: String
     public let desc: String
-    /// Symbol-Name wie in der Web-Version (flag, flame, star, coin, bolt, trophy, crown)
+    /// Symbol-Name wie in der Web-Version (flag, flame, star, coin, bolt, grad, trophy, crown)
     public let icon: String
     public let test: (AppState) -> Bool
 
@@ -647,10 +647,71 @@ public struct Achievement: Identifiable {
         Achievement(id: "xp500", title: "Fleißig", desc: "500 XP gesammelt", icon: "coin") { $0.totalXP >= 500 },
         Achievement(id: "xp2000", title: "Ehrgeizig", desc: "2.000 XP gesammelt", icon: "coin") { $0.totalXP >= 2000 },
         Achievement(id: "blitz15", title: "Blitzmerker", desc: "15 Punkte in einer Blitzrunde", icon: "bolt") { $0.blitzBest >= 15 },
+        Achievement(id: "exam1", title: "Prüfungsreif", desc: "Note 1 in der Probeprüfung", icon: "grad") { $0.examBest >= 92 },
         Achievement(id: "u1", title: "Solides Fundament", desc: "Grundlagen abgeschlossen", icon: "trophy") { $0.unitDone(0) },
         Achievement(id: "u6", title: "Prozent-Profi", desc: "Prozentrechnung gemeistert", icon: "trophy") { $0.unitDone(5) },
         Achievement(id: "u8", title: "Zinsfuchs", desc: "Zinsrechnung gemeistert", icon: "trophy") { $0.unitDone(7) },
         Achievement(id: "u10", title: "Devisenkenner", desc: "Devisen gemeistert", icon: "trophy") { $0.unitDone(9) },
         Achievement(id: "all", title: "Kopfkapitalist", desc: "Alle Einheiten abgeschlossen", icon: "crown") { $0.currentNode >= Curriculum.nodes.count },
     ]
+}
+
+/// Stand der Lernserie an einem Tag
+public struct StreakInfo: Equatable {
+    /// So viele Lerntage in Folge bringen einen Serienschutz, und so viele lassen sich höchstens ansparen
+    public static let daysPerShield = 7
+    public static let maxShields = 2
+
+    /// Lerntage der laufenden Serie
+    public let run: Int
+    /// Serienschutz übrig
+    public let have: Int
+    /// Lerntage bis zum nächsten Serienschutz (0: Vorrat voll)
+    public let next: Int
+    /// Verpasste Tage, die ein Serienschutz überbrückt hat
+    public let saved: [String]
+    /// Heute einen Serienschutz verdient
+    public let earned: Bool
+}
+
+/// Geht die Lerntage (aufsteigende Tagesnummern) durch; `end`: Tag, bis zu dem verpasste Tage zählen
+private struct StreakWalk {
+    var run = 0, have = 0, step = 0, best = 0
+    var saved: [Int] = []
+    var earned = false
+
+    init(_ list: [Int], end: Int? = nil) {
+        var prev: Int?
+        for d in list {
+            bridge(prev, d)
+            run += 1
+            earned = false
+            if have < StreakInfo.maxShields {
+                step += 1
+                if step == StreakInfo.daysPerShield {
+                    earned = true
+                    have += 1
+                    step = 0
+                }
+            }
+            best = max(best, run)
+            prev = d
+        }
+        if let end, prev != end {
+            bridge(prev, end)
+            earned = false
+        }
+    }
+
+    /// Verpasste Tage bis d überbrücken – reicht der Schutz nicht, endet die Serie
+    private mutating func bridge(_ prev: Int?, _ d: Int) {
+        guard let prev else { return }
+        let gap = d - prev - 1
+        if gap > have {
+            (run, have, step, saved) = (0, 0, 0, [])
+        } else if gap > 0 {
+            saved += (prev + 1 ..< d)
+            have -= gap
+        }
+    }
 }
