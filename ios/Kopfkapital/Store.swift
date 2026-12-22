@@ -1,6 +1,5 @@
 import KopfkapitalCore
 import SwiftUI
-import UserNotifications
 
 /// Was gerade im Vollbild läuft (Lernkarte, Lektion, Ergebnis, Einstieg).
 enum Screen: Equatable {
@@ -93,19 +92,18 @@ final class Store: ObservableObject {
                 return
             }
             state = start.state
-            // Datei da, aber nicht zu gebrauchen (beschädigt oder aus einer neueren Version): nicht beim nächsten
-            // Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
+            // Datei da, aber nicht zu gebrauchen (beschädigt, aus einer neueren Version oder leer neben einer guten Kopie):
+            // nicht beim nächsten Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
             if start.source != .file, (try? url.checkResourceIsReachable()) == true {
                 let aside = url.deletingLastPathComponent()
                     .appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
                 try? FileManager.default.moveItem(at: url, to: aside)
             }
-            if start.source == .copy {
-                save()
-                // Kurz warten, bis die App zu sehen ist
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.welcomeBack() }
-            } else {
-                saved = state
+            let copied = start.source == .copy
+            if copied { save() } else { saved = state }
+            // Kurz warten, bis die App zu sehen ist
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.askForReminder(then: copied ? "Willkommen zurück – dein Fortschritt ist wieder da" : nil)
             }
         }
         applySettings()
@@ -141,21 +139,19 @@ final class Store: ObservableObject {
         vault.finish()
     }
 
-    /// Nach dem Neuaufspielen aus der Sicherheitskopie gestartet. Die Erlaubnis für Mitteilungen ist mit der App
-    /// gelöscht worden: Wer sich erinnern ließ, wird noch einmal gefragt, bevor der Hinweis kommt.
-    private func welcomeBack() {
-        let text = "Willkommen zurück – dein Fortschritt ist wieder da"
-        guard state.settings.reminder else { return showToast(text) }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
-            DispatchQueue.main.async {
-                if ok {
-                    self.applySettings()
-                } else {
-                    self.state.settings.reminder = false
-                    self.commit()
-                }
-                self.showToast(text)
+    /// Nach dem Neuaufspielen oder mit einem Sicherungscode ist die Erinnerung eingeschaltet, iOS hat hier aber noch nie nach
+    /// der Erlaubnis gefragt – ohne Nachfrage käme sie nie. Der Hinweis folgt danach, sonst läge er hinter der Frage.
+    private func askForReminder(then hint: String? = nil) {
+        guard state.settings.reminder else {
+            if let hint { showToast(hint) }
+            return
+        }
+        Reminder.askIfNeverAsked { ok in
+            if !ok {
+                self.state.settings.reminder = false
+                self.commit()
             }
+            if let hint { self.showToast(hint) }
         }
     }
 
@@ -325,6 +321,7 @@ final class Store: ObservableObject {
         state = AppState.merge(state, imp)
         state.onboarded = true
         commit()
+        askForReminder()
         if screen == .onboarding { screen = nil }
         scrollToCurrent = UUID()
     }

@@ -19,17 +19,25 @@ public enum VaultPlan {
 
     public enum Source { case file, copy, new, waiting }
 
-    /// Womit die App startet: Eine lesbare Datei zählt immer. Nur ohne sie wird nach der Kopie gefragt.
+    /// Womit die App startet: Eine lesbare Datei mit Fortschritt zählt immer, ebenso eine bewusst zurückgesetzte.
+    /// Sonst wird nach der Kopie gefragt. Eine leere Datei darf sie nicht verdecken: War die Kopie beim ersten Start nach dem
+    /// Neuaufspielen nicht lesbar, würde die erste Lektion sie sonst überschreiben.
     /// Ist etwas gesperrt, wird gewartet statt neu begonnen. `final`: letzter Versuch nach dem Entsperren – die App bleibt nie hängen.
     public static func launch(file: Stored<Data>, copy: () -> Stored<AppState>, final: Bool) -> (state: AppState, source: Source) {
-        if case let .found(data) = file, let s = AppState.from(json: data) { return (s, .file) }
+        var empty: AppState?
+        if case let .found(data) = file, let s = AppState.from(json: data) {
+            if s.hasProgress || s.resetAt > 0 { return (s, .file) }
+            empty = s
+        }
         if case .locked = file, !final { return (AppState(), .waiting) }
         switch copy() {
         case var .found(s) where s.hasProgress:
             s.onboarded = true
             return (s, .copy)
         case .locked where !final: return (AppState(), .waiting)
-        default: return (AppState(), .new)
+        default:
+            if let empty { return (empty, .file) }
+            return (AppState(), .new)
         }
     }
 }

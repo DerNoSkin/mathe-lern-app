@@ -49,9 +49,35 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(start.source, .file)
         XCTAssertEqual(start.state, AppState.from(json: sample))
         XCTAssertFalse(asked, "Kopie ohne Not gelesen")
-        // Auch ein leerer Stand: Er kann bewusst zurückgesetzt sein
+        // Auch ein leerer Stand, wenn er bewusst zurückgesetzt ist
         let copy = try XCTUnwrap(AppState.from(json: sample))
-        XCTAssertEqual(VaultPlan.launch(file: .found(AppState().json()), copy: { .found(copy) }, final: false).source, .file)
+        var reset = AppState()
+        reset.resetAt = 1000
+        XCTAssertEqual(VaultPlan.launch(file: .found(reset.json()), copy: { .found(copy) }, final: false).source, .file)
+    }
+
+    /// War die Kopie nach dem Neuaufspielen beim ersten Start nicht lesbar, liegt danach eine leere Datei da.
+    /// Sie darf die Kopie nicht für immer verdecken: Die erste Lektion würde sie sonst überschreiben.
+    func testEmptyFileDoesNotHideTheCopy() throws {
+        let copy = try XCTUnwrap(AppState.from(json: sample))
+        var fresh = AppState()
+        fresh.onboarded = true
+        fresh.settings.goal = 50
+        fresh.skills["add"] = SkillProgress(seen: true)
+        for file in [fresh.json(), AppState().json(), Data("{}".utf8)] {
+            for final in [false, true] {
+                let start = VaultPlan.launch(file: .found(file), copy: { .found(copy) }, final: final)
+                XCTAssertEqual(start.source, .copy)
+                XCTAssertEqual(start.state, copy)
+            }
+            // Gesperrte Kopie: erst warten, nach dem Entsperren mit der Datei weiter
+            XCTAssertEqual(VaultPlan.launch(file: .found(file), copy: { .locked }, final: false).source, .waiting)
+            XCTAssertEqual(VaultPlan.launch(file: .found(file), copy: { .locked }, final: true).source, .file)
+            // Keine Kopie: Ein neuer Nutzer behält Tagesziel und gelesene Karten
+            let own = VaultPlan.launch(file: .found(file), copy: { .missing }, final: false)
+            XCTAssertEqual(own.source, .file)
+            XCTAssertEqual(own.state, AppState.from(json: file))
+        }
     }
 
     private let broken: [VaultPlan.Stored<Data>] = [.found(Data()), .found(Data("{\"v\":1,".utf8)), .found(Data(#"{"v":2}"#.utf8))]
