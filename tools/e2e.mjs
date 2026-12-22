@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, klein, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, pruefung, klein, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -210,6 +210,38 @@ const runs = {
       await tab(page, id);
       t.ok(!(await wide(page)), `${id}: passt auch auf 320 Pixel`);
     }
+  },
+
+  async pruefung(t) {
+    const page = await t.open(HOME + '?test');
+    await seed(page);
+    await tab(page, 'train');
+    await page.tap('[data-a="exam"]');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await page.waitForTimeout(400);
+    let told = 0;
+    for (let k = 0; k < 20; k++) {
+      const id = await page.evaluate(() => kk.store.lesson.question.id);
+      await answer(page, k !== 4 && k !== 9);
+      await page.tap('.check');
+      told += await page.locator('.panel, .flash').count();
+      await page.waitForFunction((x) => kk.store.lesson.question.id !== x || kk.store.screen.name === 'results', id);
+    }
+    await page.waitForFunction(() => kk.store.screen?.name === 'results');
+    t.ok(!told, 'während der Probeprüfung verrät nichts, ob es richtig war');
+    t.ok((await page.textContent('.result h1')) === 'Note 2: gut!' && (await page.textContent('.result')).includes('90 von 100'), '18 von 20 richtig: Note 2, 90 Punkte');
+    await page.waitForTimeout(500);
+    await page.tap('.look');
+    t.ok((await page.locator('dialog .miss').count()) === 2 && (await page.locator('dialog .miss ol').count()) === 2, 'beide Fehler stehen mit Lösungsweg zum Nachlesen da');
+    await page.waitForTimeout(400);
+    await page.tap('dialog [data-a="close"]');
+    await page.waitForTimeout(900);
+    await results(page);
+    await page.waitForFunction(() => !kk.store.screen);
+    await page.waitForFunction(() => document.querySelector('[data-a="exam"] em').textContent === 'Rekord 90').catch(() => {});
+    t.ok((await state(page)).examBest === 90 && (await page.textContent('[data-a="exam"] em')) === 'Rekord 90', 'bestes Ergebnis gespeichert');
+    await tab(page, 'profile');
+    t.ok((await page.textContent('.shield')).includes('Dein Vorrat ist voll'), 'Profil zeigt den Serienschutz');
   },
 
   async klein(t) {

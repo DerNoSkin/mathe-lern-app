@@ -148,3 +148,61 @@ test('Texte: Einzahl, Dauer, Sekunden, Prozent', () => {
   assert.equal(wholePercent(0.001), 1);
   for (const id of Object.keys(SKILLS)) assert.ok(L.practiceLesson(id, St.defaultState()).items.length === 8, id);
 });
+
+const solve = (l, ok) => {
+  const q = l.question;
+  if (q.type === 'input') for (const c of ok ? String(q.answer).replace('.', ',') : '9999999') l.key(c);
+  else l.choose(ok ? q.correct : q.type === 'tf' ? !q.correct : (q.correct + 1) % q.options.length);
+};
+
+test('Probeprüfung: erst ab vier Themen, ohne Rückmeldung, mit Note und Fehlerliste', () => {
+  const s = St.defaultState('2026-12-01');
+  for (const id of ['add', 'sub', 'mul']) St.setSkillLevel(s, id, 1);
+  assert.equal(L.examLesson(s), null);
+  St.setSkillLevel(s, 'div', 3);
+  let t = 1e12;
+  const l = L.examLesson(s, { now: t });
+  assert.equal(l.slots, L.EXAM_LENGTH);
+  // Alle Themen gleich oft, auf der geschafften Stufe
+  for (const id of ['add', 'sub', 'mul', 'div']) assert.equal(l.items.filter((x) => x.q.skill === id).length, 5, id);
+  assert.ok(l.items.every((x) => x.q.level === (x.q.skill === 'div' ? 3 : 1)));
+  St.addMistake(s, 'div', 3);
+  for (let k = 0; k < 20; k++) {
+    solve(l, k !== 3 && k !== 7);
+    const r = l.submit((t += 4000));
+    assert.deepEqual([r.exam, r.end, r.flash], [true, k === 19, undefined]);
+  }
+  assert.equal(l.phase, 'over');
+  assert.equal(l.submit(t), null);
+  assert.equal(l.next(t), false);
+  assert.equal(l.progress, 1);
+  const r = l.finish(s, t, '2026-12-01');
+  assert.deepEqual([r.accuracy, r.xp, r.perfect, r.record, r.examBest, r.ms, s.examBest], [90, 20, false, true, 90, 80000, 90]);
+  assert.equal(r.missed.length, 2);
+  assert.match(r.missed[0].given, /^9\.999\.999/);
+  assert.equal(St.openMistakes(s), 2);
+  assert.deepEqual(L.grade(r.accuracy), { n: 2, text: 'gut', passed: true });
+});
+
+test('Noten nach dem IHK-Schlüssel', () => {
+  const n = (p) => L.grade(p).n;
+  assert.deepEqual([100, 92, 91, 81, 80, 67, 66, 50, 49, 30, 29, 0].map(n), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
+  assert.deepEqual([L.grade(50).passed, L.grade(49).passed], [true, false]);
+});
+
+test('Fehlerliste: auch in der Blitzrunde, mit der gegebenen Antwort', () => {
+  const s = St.defaultState();
+  St.setSkillLevel(s, 'add', 2);
+  const l = L.blitzLesson(s);
+  solve(l, false);
+  l.submit();
+  solve(l, true);
+  l.submit();
+  assert.equal(l.missed.length, 1);
+  assert.ok(l.missed[0].q.steps.length);
+  const p = L.practiceLesson('frac', s);
+  while (p.question.type === 'input') p.i++;
+  solve(p, false);
+  const { given } = (p.submit(), p.missed[0]);
+  assert.ok(['Stimmt', 'Stimmt nicht', ...(p.question.options ?? [])].includes(given));
+});

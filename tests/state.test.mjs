@@ -179,3 +179,47 @@ test('Kalenderrechnung stimmt mit Date überein (Schaltjahre, Jahreswechsel)', (
   assert.equal(monday('2026-12-27'), '2026-12-21');
   assert.equal(dayCount('2026-12-21', '2026-12-27'), 7);
 });
+
+/** Lernstand aus einem Muster: x = gelernt, . = verpasst; das letzte Zeichen ist heute */
+const streakOf = (pattern) => {
+  const s = St.defaultState();
+  [...pattern].forEach((c, i) => c === 'x' && St.addDay(s, { xp: 10, n: 1 }, addDays(T, i - pattern.length + 1)));
+  return St.streakInfo(s, T);
+};
+const short = (p) => {
+  const { run, have, next, saved, earned, best } = streakOf(p);
+  return `${run} ${have} ${next} ${saved.length} ${earned ? 1 : 0} ${best}`;
+};
+
+test('Serienschutz: verdienen, einsetzen, aufbrauchen', () => {
+  assert.equal(short('.'), '0 0 7 0 0 0');
+  assert.equal(short('xxxxxx.'), '6 0 1 0 0 6'); // heute noch offen
+  assert.equal(short('xxxxxxx'), '7 1 7 0 1 7'); // siebter Tag: Schutz verdient
+  assert.equal(short('xxxxxxx.'), '7 1 7 0 0 7');
+  assert.equal(short('xxxxxxx..'), '7 0 7 1 0 7'); // gestern verpasst, Schutz eingesetzt
+  assert.equal(short('xxxxxxx.x'), '8 0 6 1 0 8');
+  assert.equal(short('xxxxxxx...'), '0 0 7 0 0 7'); // zwei Tage verpasst, nur ein Schutz
+  assert.equal(short('xxxxxxx..x'), '1 0 6 0 0 7');
+  assert.equal(short('xxxxxx.x'), '1 0 6 0 0 6'); // ohne Schutz bricht sie wie bisher
+  assert.equal(short('x'.repeat(14)), '14 2 0 0 1 14'); // Vorrat voll
+  assert.equal(short('x'.repeat(21)), '21 2 0 0 0 21');
+  assert.equal(short('x'.repeat(21) + '..x'), '22 0 6 2 0 22');
+  assert.equal(short('x'.repeat(21) + '.x'), '22 1 6 1 0 22');
+  assert.deepEqual(streakOf('xxxxxxx.x').saved, [addDays(T, -1)]);
+});
+
+test('Serienschutz: Tage in der Zukunft zählen nur für den Rekord', () => {
+  const s = St.defaultState();
+  for (let k = -2; k <= 3; k++) St.addDay(s, { xp: 10, n: 1 }, addDays(T, k));
+  assert.deepEqual([St.streak(s, T), St.bestStreak(s)], [3, 6]);
+});
+
+test('Bestes Prüfungsergebnis: Sicherung und Zusammenführen', () => {
+  const a = St.defaultState();
+  const b = St.defaultState();
+  assert.ok(!('examBest' in St.compact(a)));
+  a.examBest = 85;
+  assert.equal(St.importCode(St.exportCode(a)).examBest, 85);
+  assert.equal(St.merge(a, b).examBest, 85);
+  assert.equal(St.normalize({ examBest: 700 }).examBest, 100);
+});

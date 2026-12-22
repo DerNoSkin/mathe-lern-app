@@ -58,7 +58,8 @@ export function profileView(page) {
   function render() {
     const S = store.S;
     const today = store.today;
-    const st = St.streak(S, today);
+    const info = St.streakInfo(S, today);
+    const st = info.run;
     const acc = St.accuracy(S);
     const got = St.ACHIEVEMENTS.filter((a) => S.ach[a.id]);
     const set = S.settings;
@@ -66,11 +67,14 @@ export function profileView(page) {
     const toggle = (name, title) => `<button class="switch" role="switch" data-set="${name}" aria-checked="${set[name]}" aria-label="${title}"></button>`;
     page.innerHTML = `<div class="phead e">${taler(st > 0 ? 'cheer' : 'happy', 88)}<div><h1>Dein Fortschritt</h1><p>Dabei seit ${longDate(S.createdAt)}</p></div></div>
       <div class="tiles e" style="--i:1">
-        ${tile('Lernserie', icon('flame'), plural(st, 'Tag', 'Tage'), { tint: '--flame', sub: `Rekord: ${plural(St.bestStreak(S), 'Tag', 'Tage')}` })}
+        ${tile('Lernserie', icon('flame'), plural(st, 'Tag', 'Tage'), { tint: '--flame', sub: `Rekord: ${plural(info.best, 'Tag', 'Tage')}` })}
         ${tile('Gesamt-XP', coin(), fmt(St.totalXP(S)), { sub: `heute ${fmt(St.todayXP(S, today))} XP` })}
         ${tile('Lektionen', icon('done'), fmt(St.lessonsDone(S)), { tint: '--ok', sub: `${fmt(S.perfect)} davon fehlerfrei` })}
         ${tile('Trefferquote', icon('target'), acc == null ? '–' : pct(acc), { sub: 'aller Antworten' })}
       </div>
+      <div class="card shield e" style="--i:2"><span class="o">${icon('shield')}</span><div><h3>Serienschutz</h3><p>${
+        info.next ? `Noch ${plural(info.next, 'Lerntag', 'Lerntage')} in Folge bis zum nächsten.` : 'Dein Vorrat ist voll.'
+      } Verpasst du einen Tag, bleibt deine Serie damit bestehen.</p></div><b role="img" aria-label="${info.have} von ${St.SHIELD_MAX} vorhanden">${info.have}<small>/${St.SHIELD_MAX}</small></b></div>
       <div class="card e" id="c-week" style="--i:2"><div class="wh"><h3>XP der letzten 7 Tage</h3><span></span></div><div class="chart grow" style="height:180px"></div>
         <div class="tab${tableOpen ? ' open' : ''}"><button class="foldhead" data-a="table" aria-expanded="${tableOpen}">Als Tabelle anzeigen${icon('right', 'right')}</button><div class="fold"${tableOpen ? '' : ' inert'}><ul class="rows"></ul></div></div></div>
       <button class="ghost e" style="--i:3" data-a="stats">${icon('bars')}Alle Statistiken ansehen</button>

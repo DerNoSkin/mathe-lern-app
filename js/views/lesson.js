@@ -1,4 +1,4 @@
-// Eine Lektion: Aufgabe, Ziffernblock oder Antwortknöpfe, Rückmeldung mit Lösungsweg. Auch Blitzrunde und Einstufungstest.
+// Eine Lektion: Aufgabe, Ziffernblock oder Antwortknöpfe, Rückmeldung mit Lösungsweg. Auch Blitzrunde, Probeprüfung und Einstufungstest.
 import { store, finishLesson, quitLesson } from '../store.js';
 import { BLITZ_MS } from '../lesson.js';
 import { $, $$, h, ask, play, after, setMeter, reduced, stayAwake, letSleep } from '../ui.js';
@@ -12,11 +12,12 @@ const isBig = (q) => q.expr || (!q.story && q.prompt.length <= 30);
 export function lessonView() {
   const l = store.lesson;
   const blitz = l.kind === 'blitz';
+  const exam = l.kind === 'exam';
   const el = h(`<div class="screen lesson${blitz ? ' blitz' : ''}">
     <div class="lhead"><button class="xbtn" aria-label="Lektion beenden">${icon('x')}</button>
       ${blitz
         ? `<div class="meter thick time" role="timer" aria-label="Restzeit"><i style="--w:100%"></i></div><div class="count score">${icon('bolt')}<span class="num" aria-label="Punkte">0</span></div>`
-        : '<div class="meter thick" role="progressbar" aria-label="Fortschritt" aria-valuenow="0"><i style="--w:0px"></i></div>'}
+        : '<div class="meter thick" role="progressbar" aria-label="Fortschritt" aria-valuenow="0"><i style="--w:0px"></i></div>' + (exam ? '<div class="count of"></div>' : '')}
     </div>
     <div class="stage"></div>
     <div class="dock"><div class="controls"></div></div>
@@ -75,6 +76,11 @@ export function lessonView() {
         });
       }
     }
+    if (exam) {
+      const c = $('.count', el);
+      c.textContent = `${l.i + 1} / ${l.slots}`;
+      c.setAttribute('aria-label', `Aufgabe ${l.i + 1} von ${l.slots}`);
+    }
     typed(null);
     dock();
     fit();
@@ -127,7 +133,7 @@ export function lessonView() {
       shape = want;
       controls.innerHTML =
         (input ? `<div class="keys">${KEYS.map((k) => `<button data-k="${k}" aria-label="${k === 'del' ? 'Löschen' : k === ',' ? 'Komma' : k}">${k === 'del' ? icon('del') : k}</button>`).join('')}</div>` : '') +
-        (input || !blitz ? `<button class="btn ok check" disabled>${blitz ? 'OK' : 'Prüfen'}</button>` : '');
+        (input || !blitz ? `<button class="btn ok check" disabled>${blitz ? 'OK' : exam ? 'Weiter' : 'Prüfen'}</button>` : '');
     }
     ready();
   }
@@ -166,6 +172,12 @@ export function lessonView() {
     const q = l.question;
     const r = l.submit();
     if (!r) return;
+    if (r.exam) {
+      sfx('tap');
+      haptic.tap();
+      progress();
+      return r.end ? end() : showQuestion();
+    }
     sfx(r.ok ? (!r.flash && l.combo >= 3 && l.combo % 3 === 0 ? 'combo' : 'ok') : 'bad');
     r.ok ? haptic.success() : haptic.error();
     if (r.flash) {
@@ -173,10 +185,14 @@ export function lessonView() {
       return showQuestion();
     }
     mark(q, r.ok);
-    setMeter(bar, l.progress);
-    bar.setAttribute('aria-valuenow', Math.round(l.progress * 100));
+    progress();
     combo();
     feedback(r.ok);
+  }
+
+  function progress() {
+    setMeter(bar, l.progress);
+    bar.setAttribute('aria-valuenow', Math.round(l.progress * 100));
   }
 
   function mark(q, ok) {
@@ -279,10 +295,10 @@ export function lessonView() {
     if (asking || over) return;
     asking = true;
     const yes = await ask({
-      title: 'Lektion beenden?',
-      text: 'Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.',
-      ok: 'Beenden',
-      cancel: 'Weiterlernen',
+      title: exam ? 'Probeprüfung abbrechen?' : 'Lektion beenden?',
+      text: exam ? 'Wenn du jetzt aufhörst, wird sie nicht gewertet.' : 'Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.',
+      ok: exam ? 'Abbrechen' : 'Beenden',
+      cancel: exam ? 'Weiterrechnen' : 'Weiterlernen',
       destructive: true,
       signal: quitting.signal,
     });

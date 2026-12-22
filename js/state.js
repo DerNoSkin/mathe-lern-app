@@ -2,7 +2,7 @@
 // Das JSON-Format ist dasselbe wie in der iPhone-App (ios/KopfkapitalCore/State.swift):
 // Sicherungscodes („KK1:…“) und der Abgleich passen in beide Richtungen.
 import { NODES, UNITS, LEVELS } from './curriculum/index.js';
-import { dayStr, addDays, validDay, shuffle } from './util.js';
+import { dayStr, addDays, dayNumber, validDay, shuffle } from './util.js';
 
 export const KEY = 'kopfkapital.v1';
 
@@ -31,6 +31,7 @@ export function defaultState(today = dayStr()) {
     days: {}, // Tag → newDay()
     perfect: 0,
     blitzBest: 0,
+    examBest: 0, // beste Probeprüfung in Punkten (0–100)
     ach: {}, // Erfolg → Datum
     resetAt: 0, // Zeitpunkt des letzten Zurücksetzens (ältere Stände anderer Geräte zählen dann nicht mehr)
     hours: Array(24).fill(0), // abgeschlossene Lektionen je Uhrzeit
@@ -132,6 +133,7 @@ export function normalize(s) {
     days,
     perfect: nat(s.perfect),
     blitzBest: nat(s.blitzBest),
+    examBest: Math.min(100, nat(s.examBest)),
     ach: mapObj(s.ach, someText),
     resetAt: int(s.resetAt),
     hours: [...hours, ...Array(24 - hours.length).fill(0)],
@@ -152,6 +154,7 @@ export function compact(s) {
     days: sorted(s.days, ({ xp, n, c, t, ms, rt, rn, p }) => ({ xp, n, c, t, ms, ...(rn > 0 && { rt, rn }), ...(p > 0 && { p }) })),
     perfect: s.perfect, blitzBest: s.blitzBest, ach: sorted(s.ach), resetAt: s.resetAt, hours: [...s.hours], comboBest: s.comboBest,
   };
+  if (s.examBest > 0) out.examBest = s.examBest;
   if (Object.keys(s.mistakes).length) out.mistakes = sorted(s.mistakes);
   return out;
 }
@@ -207,7 +210,7 @@ export function merge(a, b) {
   if (lessonsDone(out) === 0) out.mistakes = { ...(aNewer ? b : a).mistakes };
   out.onboarded = a.onboarded || b.onboarded;
   out.createdAt = a.createdAt < b.createdAt ? a.createdAt : b.createdAt;
-  for (const k of ['updatedAt', 'resetAt', 'perfect', 'blitzBest', 'comboBest']) out[k] = max(a[k], b[k]);
+  for (const k of ['updatedAt', 'resetAt', 'perfect', 'blitzBest', 'comboBest', 'examBest']) out[k] = max(a[k], b[k]);
   out.hours = a.hours.map((n, h) => max(n, b.hours[h]));
   for (const id of keys(a.skills, b.skills)) {
     const x = a.skills[id] || newSkill();
@@ -291,29 +294,61 @@ export function accuracy(s) {
   return t ? sumDays(s, 'c') / t : 0;
 }
 
-/** Aktuelle Serie (Tage in Folge mit Lernaktivität). Heute noch offen zählt nicht als Bruch. */
-export function streak(s, t = today()) {
-  let d = t;
-  if (!(s.days[d]?.xp > 0)) d = addDays(d, -1);
-  let n = 0;
-  while (s.days[d]?.xp > 0) {
-    n++;
-    d = addDays(d, -1);
-  }
-  return n;
-}
+/** So viele Lerntage in Folge bringen einen Serienschutz, und so viele lassen sich höchstens ansparen */
+export const SHIELD_DAYS = 7;
+export const SHIELD_MAX = 2;
 
-export function bestStreak(s) {
-  let best = 0;
-  let run = 0;
+/** Lerntage (aufsteigende Tagesnummern) durchgehen; end: Tag, bis zu dem verpasste Tage zählen */
+function walkStreak(list, end = null) {
+  const w = { run: 0, have: 0, step: 0, saved: [], earned: false, best: 0 };
   let prev = null;
-  for (const d of Object.keys(s.days).filter((x) => s.days[x].xp > 0).sort()) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
-    best = max(best, run);
+  /** Verpasste Tage bis d überbrücken – reicht der Schutz nicht, endet die Serie */
+  const bridge = (d) => {
+    const gap = prev === null ? 0 : d - prev - 1;
+    if (gap > w.have) Object.assign(w, { run: 0, have: 0, step: 0, saved: [] });
+    else if (gap > 0) {
+      for (let k = 1; k <= gap; k++) w.saved.push(prev + k);
+      w.have -= gap;
+    }
+  };
+  for (const d of list) {
+    bridge(d);
+    w.run++;
+    w.earned = w.have < SHIELD_MAX && ++w.step === SHIELD_DAYS;
+    if (w.earned) {
+      w.have++;
+      w.step = 0;
+    }
+    w.best = max(w.best, w.run);
     prev = d;
   }
-  return best;
+  if (end !== null && prev !== end) {
+    bridge(end);
+    w.earned = false;
+  }
+  return w;
 }
+
+/**
+ * Serie mit Serienschutz: Ein verpasster Tag verbraucht einen Schutz, statt die Serie zu beenden. Alles ergibt sich aus
+ * den Lerntagen selbst – es gibt nichts zu speichern, und beim Abgleich kommen beide Apps auf dasselbe.
+ * run: Lerntage der Serie · have: Schutz übrig · next: Lerntage bis zum nächsten (0: Vorrat voll) · saved: gerettete Tage ·
+ * earned: heute einen verdient · best: längste Serie überhaupt
+ */
+export function streakInfo(s, t = today()) {
+  const num = dayNumber(t);
+  const list = Object.keys(s.days).filter((d) => s.days[d].xp > 0).sort().map(dayNumber);
+  // Tage nach t (Uhr verstellt) zählen nur für den Rekord
+  const w = walkStreak(list.filter((d) => d <= num), num);
+  return {
+    run: w.run, have: w.have, next: w.have >= SHIELD_MAX ? 0 : SHIELD_DAYS - w.step, saved: w.saved.map((d) => addDays(t, d - num)),
+    earned: w.earned, best: walkStreak(list).best,
+  };
+}
+
+/** Aktuelle Serie. Heute noch offen zählt nicht als Bruch. */
+export const streak = (s, t = today()) => streakInfo(s, t).run;
+export const bestStreak = (s) => streakInfo(s).best;
 
 export const skillLv = (s, id) => s.skills[id]?.lv || 0;
 
@@ -434,6 +469,7 @@ export const ACHIEVEMENTS = [
   { id: 'xp500', title: 'Fleißig', desc: '500 XP gesammelt', icon: 'coin', test: (s) => totalXP(s) >= 500 },
   { id: 'xp2000', title: 'Ehrgeizig', desc: '2.000 XP gesammelt', icon: 'coin', test: (s) => totalXP(s) >= 2000 },
   { id: 'blitz15', title: 'Blitzmerker', desc: '15 Punkte in einer Blitzrunde', icon: 'bolt', test: (s) => s.blitzBest >= 15 },
+  { id: 'exam1', title: 'Prüfungsreif', desc: 'Note 1 in der Probeprüfung', icon: 'grad', test: (s) => s.examBest >= 92 },
   { id: 'u1', title: 'Solides Fundament', desc: 'Grundlagen abgeschlossen', icon: 'trophy', test: (s) => unitDone(s, 0) },
   { id: 'u6', title: 'Prozent-Profi', desc: 'Prozentrechnung gemeistert', icon: 'trophy', test: (s) => unitDone(s, 5) },
   { id: 'u8', title: 'Zinsfuchs', desc: 'Zinsrechnung gemeistert', icon: 'trophy', test: (s) => unitDone(s, 7) },

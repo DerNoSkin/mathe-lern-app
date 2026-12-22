@@ -198,4 +198,13 @@ export function jumpLesson(fromUnit, target, count = 12) {
   return uniqueList((i) => makeQuestion(order[i % order.length], 2, { forceInput: true }), Math.min(count, Math.max(6, ids.length)));
 }
 
+/** Probeprüfung: der Reihe nach aus allen Themen [{id, lv}], bunt gemischt und immer mit selbst gerechneter Antwort. */
+export function examLesson(pool, count = 20) {
+  const order = shuffle(pool);
+  return uniqueList((i) => {
+    const p = order[i % order.length];
+    return makeQuestion(p.id, p.lv, { forceInput: true });
+  }, count);
+}
+
 export { SKILLS, UNITS, LEVELS };

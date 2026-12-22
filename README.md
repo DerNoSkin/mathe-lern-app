@@ -23,8 +23,11 @@ Beide laufen unabhängig voneinander. Wer mag, gleicht den Lernstand automatisch
 - **Lösungswege**: Nach jeder Antwort lässt sich der Rechenweg aufklappen; bei Fehlern wird er automatisch gezeigt.
 - **Fehler werden wiederholt**: Eine falsch gelöste Aufgabe kommt am Ende der Lektion als neue, ähnliche Aufgabe zurück.
 - **Aufgabentypen**: Ergebnis eintippen (eigene Zifferntastatur mit Komma), Auswahl aus vier Antworten, „Stimmt das?“.
-- **Motivation**: XP, Tagesziel (10/20/30/50 XP), Lernserie über Tage, 13 Erfolge, Serie „richtig in Folge“.
+- **Motivation**: XP, Tagesziel (10/20/30/50 XP), Lernserie über Tage, 14 Erfolge, Serie „richtig in Folge“.
 - **Training**: Tagestraining (Schwächen kommen öfter dran), Blitzrunde (60 Sekunden), gezieltes Üben jeder Fertigkeit mit Trefferquote. Dafür zählen die letzten Antworten: Wer besser wird, sieht das sofort.
+- **Serienschutz**: Je 7 Lerntage in Folge bringen einen Schutz (höchstens 2). Ein verpasster Tag verbraucht ihn, statt die Serie zu beenden.
+- **Probeprüfung** (Training, ab 4 begonnenen Themen): 20 gemischte Aufgaben ohne Rückmeldung zwischendurch, am Ende Punkte und Note nach dem IHK-Schlüssel.
+- **Fehler ansehen**: Nach jeder Lektion lassen sich alle falsch gelösten Aufgaben mit Lösungsweg nachlesen, auch nach Blitzrunde und Probeprüfung.
 - **Fehler wiederholen** (Training): neue Aufgaben genau von der Art, die zuletzt falsch war. Was sitzt, verschwindet aus der Liste.
 - **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
 - **Wissen**: Spickzettel mit den wichtigsten Formeln und alle Lernkarten zum Nachschlagen.
@@ -164,7 +167,7 @@ Voraussetzung: Node.js 18 oder neuer.
 npm start          # startet http://localhost:8080
 npm test           # prüft Aufgaben, Fortschritt, Statistik, Abgleich und die Dateiliste für den Offline-Betrieb
 npm run e2e        # klickt die App im emulierten iPhone durch (braucht Playwright + Chromium)
-npm run e2e abgleich   # nur einen Ablauf: start, tabs, offline, abgleich, sicherung oder konto
+npm run e2e abgleich   # nur einen Ablauf: start, tabs, pruefung, klein, offline, abgleich, sicherung oder konto
 node tools/sw.mjs  # nach jeder Änderung an der Web-App: Versionsstempel und Dateiliste in sw.js erneuern
 ```
 

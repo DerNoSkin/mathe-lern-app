@@ -2,7 +2,8 @@
 import { UNITS, SKILLS, LEVELS } from '../curriculum/index.js';
 import { store, nextFlow } from '../store.js';
 import * as St from '../state.js';
-import { $, h, arc, countUp, reduced } from '../ui.js';
+import { grade } from '../lesson.js';
+import { $, h, arc, countUp, reduced, sheet } from '../ui.js';
 import { icon, named, coin, taler } from '../icons.js';
 import { sfx, haptic } from '../sound.js';
 import { esc, plural, mmss, monday, addDays, weekday, WEEKDAYS } from '../util.js';
@@ -25,6 +26,13 @@ export function headline(r, S) {
       const p = plural(r.score, 'Punkt', 'Punkte');
       return ['Zeit um!', r.record ? `Neuer Rekord: ${p}!` : `${p} – dein Rekord liegt bei ${r.blitzBest}.`, r.score > 0 ? 'cheer' : 'happy'];
     }
+    case 'exam': {
+      const g = grade(r.accuracy);
+      const best = r.record ? 'Das ist dein bestes Ergebnis!' : `Dein bestes Ergebnis: ${r.examBest} Punkte.`;
+      return g.passed
+        ? [`Note ${g.n}: ${g.text}!`, `${r.accuracy} von 100 Punkten nach dem IHK‑Schlüssel – bestanden. ${best}`, 'cheer']
+        : [`Note ${g.n}: ${g.text}`, `${r.accuracy} von 100 Punkten nach dem IHK‑Schlüssel. Ab 50 ist bestanden – schau dir deine Fehler an und versuch es noch einmal.`, 'think'];
+    }
     case 'jump':
       return r.failed
         ? ['Knapp daneben', 'Mehr als 2 Fehler – kein Problem. Arbeite dich Schritt für Schritt vor oder versuch den Test später noch einmal.', 'think']
@@ -39,8 +47,8 @@ export function headline(r, S) {
 }
 
 /** Rahmen: Inhalt oben, Knopf unten. Der Knopf zählt nur einmal und nicht sofort (Doppeltipp auf „Weiter“). */
-function frame(content, { button = 'Weiter', gold = false, wait = 300, start = () => {} } = {}) {
-  const el = h(`<div class="screen result first"><div class="scroll">${content}</div><div class="dockbtn"><button class="btn${gold ? ' gold' : ''}">${button}</button></div></div>`);
+function frame(content, { button = 'Weiter', gold = false, wait = 300, missed = [], start = () => {} } = {}) {
+  const el = h(`<div class="screen result first"><div class="scroll">${content}</div><div class="dockbtn">${missed.length ? `<button class="ghost look">${icon('undo')}${plural(missed.length, 'Fehler', 'Fehler')} ansehen</button>` : ''}<button class="btn${gold ? ' gold' : ''}">${button}</button></div></div>`);
   let from = Infinity;
   let used = false;
   $('.btn', el).addEventListener('click', () => {
@@ -48,6 +56,7 @@ function frame(content, { button = 'Weiter', gold = false, wait = 300, start = (
     used = true;
     nextFlow();
   });
+  $('.look', el)?.addEventListener('click', () => missedSheet(missed));
   return {
     el,
     start() {
@@ -59,9 +68,26 @@ function frame(content, { button = 'Weiter', gold = false, wait = 300, start = (
   };
 }
 
+/** Alle falsch gelösten Aufgaben mit Lösungsweg – in der Blitzrunde und der Probeprüfung sieht man sie sonst nie */
+function missedSheet(list) {
+  sheet(
+    `<div class="sheettitle"><h2>${plural(list.length, 'Fehler', 'Fehler')} zum Nachlesen</h2><button class="closex press" data-a="close" aria-label="Schließen">${icon('x')}</button></div>
+     ${list
+       .map(
+         ({ q, given }) => `<article class="miss"><small>${esc(SKILLS[q.skill].title)} · ${esc(q.label)}</small>
+      ${q.story ? `<p>${esc(q.story)}</p>` : ''}<h3>${esc(q.prompt)}</h3>${q.claim ? `<p>${esc(q.claim)}</p>` : ''}
+      <p class="no">${icon('x')}<span>Deine Antwort: <b>${esc(given)}</b></span></p>
+      <p class="ok">${icon('check')}<span>Richtig: <b>${esc(q.answerText)}</b></span></p>
+      ${q.steps?.length ? `<ol>${q.steps.map((s, i) => `<li><b>${i + 1}.</b><span>${esc(s)}</span></li>`).join('')}</ol>` : ''}</article>`,
+       )
+       .join('')}`,
+    { label: 'Fehler zum Nachlesen' },
+  );
+}
+
 function result(r) {
   const [title, sub, mood] = headline(r, store.S);
-  const second = r.kind === 'blitz' ? ['Punkte', r.score, (n) => `${Math.round(n)}`] : ['Treffer', r.accuracy, (n) => `${Math.round(n)}${NB}%`];
+  const second = r.kind === 'blitz' || r.kind === 'exam' ? ['Punkte', r.kind === 'exam' ? r.accuracy : r.score, (n) => `${Math.round(n)}`] : ['Treffer', r.accuracy, (n) => `${Math.round(n)}${NB}%`];
   const tiles = [
     ['XP', r.xp, (n) => `+${Math.round(n)}`, coin()],
     [...second, ''],
@@ -74,9 +100,10 @@ function result(r) {
      <div class="three">${tiles.map(([l, v, f, ic], i) => `<div class="e${i ? '' : ' g'}" style="--i:${i + 3}" role="img" aria-label="${l}: ${f(v)}"><small aria-hidden="true">${l}</small><b aria-hidden="true">${ic}<span>${f(v)}</span></b></div>`).join('')}</div>
      ${r.perfect ? '<canvas id="confetti" aria-hidden="true"></canvas>' : ''}`,
     {
-      wait: r.kind === 'blitz' ? 1000 : 300,
+      wait: r.kind === 'blitz' || r.kind === 'exam' ? 1000 : 300,
+      missed: r.missed,
       start(el) {
-        const fail = r.kind === 'jump' && r.failed;
+        const fail = (r.kind === 'jump' && r.failed) || (r.kind === 'exam' && !grade(r.accuracy).passed);
         sfx(fail ? 'tap' : 'done');
         if (!fail) haptic.success();
         el.querySelectorAll('.three b span').forEach((s, i) => countUp(tiles[i][1], (n) => (s.textContent = tiles[i][2](n)), { delay: 350 + 100 * i }));
@@ -124,18 +151,28 @@ function confetti(cv) {
 
 function streak(r) {
   const S = store.S;
-  const st = St.streak(S, r.today);
+  const info = St.streakInfo(S, r.today);
+  const st = info.run;
+  const kept = info.saved.includes(addDays(r.today, -1));
+  const text = info.earned
+    ? 'Du hast dir einen Serienschutz verdient: Verpasst du einmal einen Tag, bleibt deine Serie trotzdem bestehen.'
+    : kept
+      ? 'Schön, dass du wieder da bist! Dein Serienschutz hat deine Serie gerettet.'
+      : st === 1
+        ? 'Lerne morgen wieder, damit deine Serie wächst.'
+        : 'Stark! Komm morgen wieder, um deine Serie zu verlängern.';
   const mo = monday(r.today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(mo, i));
   const flame = icon('flame').replace('<svg', '<svg style="color:url(#fg)"');
   return frame(
     `<div class="fire"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb340"/><stop offset="1" stop-color="#ff7a1a"/></linearGradient></defs><g class="fl">${flame.replace(/^<svg[^>]*>|<\/svg>$/g, '').replace('currentColor', 'url(#fg)')}</g></svg><b class="num"><span>${st}</span></b></div>
      <h1 class="e" tabindex="-1">${st === 1 ? 'Serie gestartet!' : `${st} Tage in Folge!`}</h1>
-     <p class="e">${st === 1 ? 'Lerne morgen wieder, damit deine Serie wächst.' : 'Stark! Komm morgen wieder, um deine Serie zu verlängern.'}</p>
+     <p class="e">${text}</p>
      <ol class="week e" style="--i:3">${days
        .map((d) => {
          const on = !!S.days[d] && St.dayActive(S.days[d]);
-         return `<li class="${on ? 'on' : ''}${d === r.today ? ' td' : ''}" aria-label="${WEEKDAYS[weekday(d)]}: ${on ? 'gelernt' : 'nicht gelernt'}">${WEEKDAYS[weekday(d)]}<i>${on ? icon('check') : ''}</i></li>`;
+         const safe = !on && info.saved.includes(d);
+         return `<li class="${on ? 'on' : safe ? 'safe' : ''}${d === r.today ? ' td' : ''}" aria-label="${WEEKDAYS[weekday(d)]}: ${on ? 'gelernt' : safe ? 'Serienschutz' : 'nicht gelernt'}">${WEEKDAYS[weekday(d)]}<i>${on ? icon('check') : safe ? icon('shield') : ''}</i></li>`;
        })
        .join('')}</ol>`,
     {

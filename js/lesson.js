@@ -4,7 +4,7 @@
 import { UNITS, SKILLS, LEVELS } from './curriculum/index.js';
 import * as E from './engine.js';
 import * as St from './state.js';
-import { pick, dayStr, dayNumber } from './util.js';
+import { pick, dayStr, dayNumber, fmtTyping } from './util.js';
 
 export const PRAISE = ['Richtig!', 'Stark!', 'Genau!', 'Sauber gerechnet!', 'Perfekt!', 'Klasse!', 'Treffer!'];
 export const BLITZ_MS = 60000;
@@ -13,6 +13,15 @@ export const ANSWER_CAP = 60000;
 export const DWELL_CAP = 30000;
 /** Ab so vielen Aufgaben gibt es volle XP und den Bonus für fehlerfreie Lektionen */
 export const FULL_LENGTH = 5;
+/** Probeprüfung: Aufgaben, und ab so vielen begonnenen Themen gibt es sie */
+export const EXAM_LENGTH = 20;
+export const EXAM_TOPICS = 4;
+
+/** Note nach dem 100-Punkte-Schlüssel der IHK */
+export function grade(points) {
+  const n = [92, 81, 67, 50, 30, 0].findIndex((min) => points >= min) + 1;
+  return { n, text: ['sehr gut', 'gut', 'befriedigend', 'ausreichend', 'mangelhaft', 'ungenügend'][n - 1], passed: n <= 4 };
+}
 
 const span = (from, to, cap) => Math.round(Math.min(cap, Math.max(0, to - from)));
 
@@ -29,7 +38,8 @@ export class Lesson {
     this.combo = 0;
     this.best = 0;
     this.log = []; // { skill, lv, ok, ms, retry }
-    this.phase = 'ask'; // ask | feedback
+    this.missed = []; // { q, given } – zum Nachlesen am Ende
+    this.phase = 'ask'; // ask | feedback | over (nur Probeprüfung: alles beantwortet)
     this.input = '';
     this.pick = null;
     this.ok = null;
@@ -89,7 +99,17 @@ export class Lesson {
     if (this.phase === 'ask') this.pick = p;
   }
 
-  /** null: nichts zu prüfen · { ok }: Rückmeldung zeigen · { ok, flash }: Blitzrunde, die nächste Aufgabe steht schon da */
+  /** Die gegebene Antwort, wie sie auf dem Bildschirm stand */
+  get givenText() {
+    const q = this.question;
+    if (q.type === 'input') return fmtTyping(this.input) + (q.unit ? `\u00a0${q.unit}` : '');
+    return q.type === 'tf' ? (this.pick ? 'Stimmt' : 'Stimmt nicht') : q.options[this.pick];
+  }
+
+  /**
+   * null: nichts zu prüfen · { ok }: Rückmeldung zeigen · { ok, flash }: Blitzrunde, die nächste Aufgabe steht schon da ·
+   * { ok, exam: true, end }: Probeprüfung, die nächste Aufgabe steht schon da (end: es war die letzte)
+   */
   submit(now = Date.now()) {
     if (!this.canSubmit) return null;
     const q = this.question;
@@ -98,6 +118,8 @@ export class Lesson {
     this.activeMs += ms;
     this.log.push({ skill: q.skill, lv: q.level, ok, ms, retry: this.isRetry });
     this.answeredAt = now;
+    if (!ok) this.missed.push({ q, given: this.givenText });
+    if (this.kind === 'exam') return this.#exam(ok, now);
     if (this.kind === 'blitz') {
       this.askedAt = now;
       return this.#blitz(q, ok);
@@ -124,6 +146,21 @@ export class Lesson {
       } else this.done++;
     }
     return { ok };
+  }
+
+  /** Wie in der echten Prüfung: weiter ohne zu verraten, ob es richtig war */
+  #exam(ok, now) {
+    ok ? this.right++ : this.wrong++;
+    this.done++;
+    const end = this.i + 1 >= this.items.length;
+    if (end) this.phase = 'over';
+    else {
+      this.i++;
+      this.input = '';
+      this.pick = null;
+      this.askedAt = now;
+    }
+    return { ok, exam: true, end };
   }
 
   #blitz(q, ok) {
@@ -179,7 +216,7 @@ export class Lesson {
     let fixed = 0;
     // Erst erledigen, dann neue zählen: Was in dieser Lektion falsch war, bleibt offen. In Lektionen zu einem einzigen
     // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
-    if (['mistakes', 'train', 'review'].includes(this.kind)) {
+    if (['mistakes', 'train', 'review', 'exam'].includes(this.kind)) {
       for (const a of first) if (a.ok && St.fixMistake(S, a.skill, a.lv)) fixed++;
     }
     // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
@@ -210,6 +247,11 @@ export class Lesson {
       xp = Math.min(20, this.score);
       record = this.score > S.blitzBest;
       S.blitzBest = Math.max(S.blitzBest, this.score);
+    } else if (kind === 'exam') {
+      const points = Math.round((100 * right) / log.length);
+      xp = grade(points).passed ? 20 : 10;
+      record = points > S.examBest;
+      S.examBest = Math.max(S.examBest, points);
     } else if (kind === 'jump') {
       xp = this.failed ? 5 : 20;
       if (!this.failed) St.completeUnitsBefore(S, this.target, today);
@@ -226,7 +268,7 @@ export class Lesson {
     S.updatedAt = now;
     return {
       kind, xp, perfect, right, answered: log.length, ms, lv: this.lv, skill: this.skill, unit: this.unit, target: this.target,
-      failed: this.failed, score: this.score, record, blitzBest: S.blitzBest, slots,
+      failed: this.failed, score: this.score, record, blitzBest: S.blitzBest, examBest: S.examBest, slots, missed: this.missed,
       streakStarted: before === 0 && after > 0, goalReached: before < goal && after >= goal, fixed, achievements,
       accuracy: log.length ? Math.round((100 * right) / log.length) : 0, today,
     };
@@ -260,6 +302,13 @@ export function dailyLesson(s, opts = {}) {
 export function blitzLesson(s, opts = {}) {
   const pool = trainPool(s, 2, opts.today);
   return pool.length ? new Lesson('blitz', E.mixedLesson(pool, 30, { forceInput: true }), { ...opts, pool }) : null;
+}
+
+/** Probeprüfung über alle begonnenen Themen auf der Stufe, die geschafft ist (null: noch zu wenig gelernt) */
+export function examLesson(s, opts = {}) {
+  const ids = St.startedSkills(s);
+  if (ids.length < EXAM_TOPICS) return null;
+  return new Lesson('exam', E.examLesson(ids.map((id) => ({ id, lv: Math.min(LEVELS, St.skillLv(s, id)) })), EXAM_LENGTH), opts);
 }
 
 /** Fehler-Training: je offenem Fehler eine neue Aufgabe derselben Art, höchstens 10 (null: nichts offen) */

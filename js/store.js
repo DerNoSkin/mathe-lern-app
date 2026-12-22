@@ -137,6 +137,7 @@ export const startJump = (target, from = St.currentUnit(store.S)) => open(L.jump
 export const startDaily = () => open(L.dailyLesson(store.S));
 const blitzMs = TEST ? Number(new URLSearchParams(location.search).get('blitz')) || L.BLITZ_MS : L.BLITZ_MS;
 export const startBlitz = () => open(L.blitzLesson(store.S, { ms: blitzMs }));
+export const startExam = () => open(L.examLesson(store.S));
 export const startMistakes = () => open(L.mistakesLesson(store.S));
 
 /** Schnellstart über die Kurzbefehle am App-Symbol (?start=…) */
