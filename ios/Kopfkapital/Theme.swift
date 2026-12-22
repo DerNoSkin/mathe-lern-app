@@ -236,8 +236,7 @@ struct IdleBreath<Content: View>: View {
 /// (bei „Bewegung reduzieren“ ohne Nachschwingen).
 private enum ThemeMotion {
     static func press(_ down: Bool, _ reduceMotion: Bool) -> Animation {
-        if down { return Motion.press }
-        return reduceMotion ? .easeOut(duration: 0.12) : Motion.release
+        down ? Motion.press : Motion.pick(Motion.release, reduceMotion)
     }
 }
 
@@ -313,7 +312,7 @@ private struct ThemeGhostBody: View {
             .background(shape.fill(pressed ? K.bg3 : K.bg2))
             .overlay(shape.stroke(K.line, lineWidth: 2))
             .contentShape(Rectangle())
-            .scaleEffect(pressed ? 0.97 : 1)
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
             .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
     }
 }
@@ -332,7 +331,7 @@ private struct ThemePressBody: View {
     var body: some View {
         let pressed = configuration.isPressed
         configuration.label
-            .scaleEffect(pressed ? 0.97 : 1)
+            .scaleEffect(pressed && !reduceMotion ? 0.97 : 1)
             .opacity(pressed ? 0.85 : 1)
             .animation(ThemeMotion.press(pressed, reduceMotion), value: pressed)
     }
@@ -357,7 +356,7 @@ struct XPTag: View {
 
 /// Fortschrittsbalken wie bei Duolingo: weiche Feder beim Füllen, heller Glanzstreifen oben und ein kurzes
 /// Aufleuchten, wenn er wächst. Werte außerhalb 0…1 werden begrenzt.
-/// `animation` bestimmt die Bewegung bei Wertänderungen (z. B. `.linear(duration: 0.2)` für einen ablaufenden
+/// `animation` bestimmt die Bewegung bei Wertänderungen (z. B. `Motion.keyframes(0.2)` für einen ablaufenden
 /// Zeitbalken); `nil` schaltet sie ab. Bei „Bewegung reduzieren“ und mit `Transaction.disablesAnimations`
 /// springt der Balken direkt auf den neuen Wert.
 struct Meter: View {
@@ -373,7 +372,7 @@ struct Meter: View {
     @State private var glowRun = 0
 
     init(value: Double, color: Color = K.pri, height: CGFloat = 10,
-         animation: Animation? = Motion.smooth) {
+         animation: Animation? = Motion.grow) {
         self.value = value
         self.color = color
         self.height = height
@@ -415,10 +414,10 @@ struct Meter: View {
     private func flash() {
         let run = glowRun + 1
         glowRun = run
-        withAnimation(.easeOut(duration: 0.12)) { glow = true }
+        withAnimation(Motion.fade) { glow = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
             guard glowRun == run else { return }
-            withAnimation(.easeOut(duration: 0.45)) { glow = false }
+            withAnimation(Motion.smooth) { glow = false }
         }
     }
 }

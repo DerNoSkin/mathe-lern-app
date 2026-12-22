@@ -73,7 +73,10 @@ struct RootView: View {
                 .tag(Tab.profile)
         }
         .tint(K.pri)
-        .onChange(of: store.tab) { _ in Haptics.tap() }
+        // Nur beim Antippen: Beim Zurücksetzen wechselt der Tab von selbst (dann ist das Vollbild schon da)
+        .onChange(of: store.tab) { _ in if store.screen == nil { Haptics.tap() } }
+        // Beim ersten Start steigt die Begrüßung von unten auf – solange blitzt darunter nicht der Lernpfad durch
+        .overlay { if store.screen == .onboarding { K.bg.ignoresSafeArea() } }
         .fullScreenCover(isPresented: Binding(get: { store.screen != nil }, set: { if !$0 { store.screen = nil } })) {
             OverlayHost().environmentObject(store)
         }
@@ -164,7 +167,7 @@ struct TopBar: View {
                     Image(systemName: "flame.fill")
                         .foregroundColor(lit ? K.flame : K.lockInk)
                         .modifier(TopBarHop(count: CGFloat(hop)))
-                        .animation(.easeOut(duration: 0.55), value: hop)
+                        .animation(Motion.keyframes(0.5), value: hop)
                     Text("\(n.streak)")
                         .font(rounded(16, .heavy))
                         .foregroundColor(lit ? K.flame : K.ink2)
@@ -175,6 +178,8 @@ struct TopBar: View {
                 .padding(.horizontal, 10)
                 .frame(height: 34)
                 .background(Capsule().fill(lit ? K.flame.opacity(0.13) : K.bg2))
+                .frame(height: 44)
+                .contentShape(Rectangle())
             }
             .accessibilityLabel("Lernserie: \(live.streak) \(live.streak == 1 ? "Tag" : "Tage")")
             Button { store.tab = .profile } label: {
@@ -194,13 +199,16 @@ struct TopBar: View {
                 .padding(.horizontal, 10)
                 .frame(height: 34)
                 .background(Capsule().fill(K.bg2))
+                .frame(height: 44)
+                .contentShape(Rectangle())
             }
             .accessibilityLabel("Heute \(live.xp) von \(live.goal) XP")
         }
         .buttonStyle(PressableStyle())
         .animation(numbers, value: n)
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        // Die Knöpfe sind 44 Punkte hoch (gut zu treffen), sichtbar sind davon nur die mittleren 34
+        .padding(.vertical, 3)
         // Deckend: Inhalt scheint beim Scrollen nicht durch die Kopfzeile
         .background(K.bg.ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) { K.line.frame(height: 1) }
@@ -287,15 +295,12 @@ struct GoalRing: View {
             Circle().fill(K.gold).frame(width: size * 0.42, height: size * 0.42)
         }
         .frame(width: size, height: size)
-        .animation(fill, value: value)
+        .animation(Motion.pick(Motion.grow, reduceMotion), value: value)
         .accessibilityHidden(true)
-    }
-
-    private var fill: Animation {
-        reduceMotion ? .easeOut(duration: 0.3) : Motion.grow
     }
 }
 
+/// Kurzer Hinweis unten: gleitet herein, blendet ruhig aus und fängt keine Tipps ab.
 struct ToastView: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -303,33 +308,50 @@ struct ToastView: View {
     var inCover = false
 
     var body: some View {
-        if let t = store.toast {
-            HStack(spacing: 8) {
-                Image(systemName: t.warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                    .foregroundColor(t.warning ? K.gold : K.ok)
-                Text(t.text).font(rounded(15, .semibold)).foregroundColor(.white)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .background(Capsule().fill(Color(hex: "#0e1330").opacity(0.94)))
-            .padding(.bottom, 96)
-            .transition(toastTransition)
-            .accessibilityAddTraits(.updatesFrequently)
-            .onAppear {
-                if inCover == (store.screen != nil) { UIAccessibility.post(notification: .announcement, argument: t.text) }
+        ZStack(alignment: .bottom) {
+            if let t = store.toast {
+                label(t)
+                    // Ein neuer Text ist ein neuer Hinweis: Er kommt frisch herein und wird wieder angesagt
+                    .id(t.text)
+                    .transition(slide)
+                    .onAppear {
+                        if inCover == (store.screen != nil) { UIAccessibility.post(notification: .announcement, argument: t.text) }
+                    }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 96)
+        .animation(store.toast == nil ? Motion.fade : Motion.pick(Motion.snappy, reduceMotion), value: store.toast)
+        .allowsHitTesting(false)
     }
 
-    private var toastTransition: AnyTransition {
-        reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: .opacity)
+    private func label(_ t: Toast) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: t.warning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundColor(t.warning ? K.gold : K.ok)
+            Text(t.text).font(rounded(15, .semibold)).foregroundColor(.white)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(Capsule().fill(K.toast))
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private var slide: AnyTransition {
+        if reduceMotion { return AnyTransition.opacity }
+        return AnyTransition.asymmetric(insertion: AnyTransition.offset(x: 0, y: 40).combined(with: .opacity), removal: .opacity)
     }
 }
 
-/// Text mit **fett** (Lernkarten)
+/// Text mit **fett** (Lernkarten). Die Texte sind fest, jeder wird nur einmal gelesen und nicht bei jedem Neuaufbau.
 func rich(_ s: String) -> AttributedString {
-    (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    if let done = richTexts[s] { return done }
+    let text = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    richTexts[s] = text
+    return text
 }
+
+private var richTexts: [String: AttributedString] = [:]
 
 /// „1 Tag“ / „3 Tage“
 func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(fmt(Double(n))) \(n == 1 ? one : many)" }
