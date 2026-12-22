@@ -24,6 +24,9 @@ struct KnowView: View {
     @State private var open: Set<Int> = []
 
     var body: some View {
+        // In einem Durchgang über den Lernpfad: Einheiten, in denen noch etwas offen ist
+        let s = store.state
+        let unfinished = Set(Curriculum.nodes.filter { !s.nodeDone($0) }.map(\.unit))
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -36,7 +39,7 @@ struct KnowView: View {
                     KnowCheatSheet()
                     SectionTitle(text: "Lernkarten")
                     ForEach(Curriculum.units.indices, id: \.self) { i in
-                        KnowUnitCards(i: i, done: store.state.unitDone(i), isOpen: open.contains(i),
+                        KnowUnitCards(i: i, done: !unfinished.contains(i), isOpen: open.contains(i),
                                       onToggle: { toggle(i) },
                                       onCard: { id in store.showCard(id) })
                             .equatable()

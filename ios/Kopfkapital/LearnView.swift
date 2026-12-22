@@ -34,15 +34,13 @@ struct LearnView: View {
     }
 
     var body: some View {
-        let s = frozen ?? store.state
-        let cur = s.currentNode
-        let all = cur >= Curriculum.nodes.count
-        let curUnit = all ? Curriculum.units.count : Curriculum.nodes[cur].unit
-        let units = PathUnitInfo.all(s, pops: pops, wake: wake)
+        let path = plan.path(frozen ?? store.state, pops: pops, wake: wake)
+        let all = path.current >= Curriculum.nodes.count
+        let title = all ? "Alles geschafft" : Curriculum.units[Curriculum.nodes[path.current].unit].title
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
-                    ForEach(units, id: \.i) { u in
+                    ForEach(path.units, id: \.i) { u in
                         UnitSection(u: u,
                                     onNode: { k in sheet = .node(k) },
                                     onJump: { sheet = .jump(u.i) },
@@ -64,7 +62,7 @@ struct LearnView: View {
             }
             .background(K.bg)
             .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(title: all ? "Alles geschafft" : Curriculum.units[curUnit].title)
+                TopBar(title: title)
             }
             .onAppear { appear(proxy) }
             .onChange(of: store.screen) { scr in
@@ -176,6 +174,35 @@ private final class PathPlan {
     var appeared = false
     var generation = 0
     var scrolledTo: Int?
+    private var cache: PathContent?
+
+    /// Inhalt des Pfads. Der Store meldet auch Hinweise, Tab-Wechsel und Vollbilder – neu gerechnet wird
+    /// nur, wenn sich am Fortschritt etwas geändert hat.
+    func path(_ s: AppState, pops: [Int: Int], wake: Int) -> PathContent {
+        if let c = cache, c.pops == pops, c.wake == wake, c.skills == s.skills, c.reviews == s.reviews { return c }
+        let c = PathContent(s, pops: pops, wake: wake)
+        cache = c
+        return c
+    }
+}
+
+/// Alles, was der Pfad zeigt, zusammen mit den Daten, aus denen es berechnet wurde.
+private struct PathContent {
+    let skills: [String: SkillProgress]
+    let reviews: [String: String]
+    let pops: [Int: Int]
+    let wake: Int
+    let current: Int
+    let units: [PathUnitInfo]
+
+    init(_ s: AppState, pops: [Int: Int], wake: Int) {
+        skills = s.skills
+        reviews = s.reviews
+        self.pops = pops
+        self.wake = wake
+        current = s.currentNode
+        units = PathUnitInfo.all(s, current: current, pops: pops, wake: wake)
+    }
 }
 
 /// Ein Knoten, wie ihn der Pfad zeichnet – nur einfache Werte, damit SwiftUI unveränderte Knoten überspringt.
@@ -203,8 +230,7 @@ private struct PathUnitInfo: Equatable {
     let locked: Bool
     let nodes: [PathNodeInfo]
 
-    static func all(_ s: AppState, pops: [Int: Int], wake: Int) -> [PathUnitInfo] {
-        let cur = s.currentNode
+    static func all(_ s: AppState, current cur: Int, pops: [Int: Int], wake: Int) -> [PathUnitInfo] {
         let curUnit = cur >= Curriculum.nodes.count ? Curriculum.units.count : Curriculum.nodes[cur].unit
         var byUnit: [[PathNodeInfo]] = Array(repeating: [], count: Curriculum.units.count)
         for (k, n) in Curriculum.nodes.enumerated() {
