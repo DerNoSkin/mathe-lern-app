@@ -62,10 +62,9 @@ private struct LessonStage: View {
             // Ziffernblock und Knopf bleiben im Layout (nur ausgeblendet), damit beim Wechsel nichts springt;
             // die Rückmeldung schiebt sich darüber.
             ZStack(alignment: .bottom) {
-                controls(l)
+                controls(l, silent: fb || settling)
                     .opacity(fb ? 0 : 1)
                     .allowsHitTesting(!fb)
-                    .accessibilityHidden(fb || settling)
                 if fb {
                     FeedbackPanel(l: l, onNext: { next() })
                         .id(l.current.id)
@@ -129,14 +128,16 @@ private struct LessonStage: View {
 
     // MARK: Ziffernblock und Prüfen-Knopf
 
+    /// `silent`: für VoiceOver ausgeblendet. Das steht an den einzelnen Teilen und nicht außen herum: Unter iOS 26 meldet
+    /// „Prüfen“ sonst nach dem Einblenden die Fläche des ganzen Blocks, und VoiceOver tippt auf die „8“ statt auf den Knopf.
     @ViewBuilder
-    private func controls(_ l: LessonSession) -> some View {
+    private func controls(_ l: LessonSession, silent: Bool) -> some View {
         let blitz = l.kind == .blitz
         let input = l.question.type == .input
         VStack(spacing: 8) {
-            if input { Keypad(onKey: { key($0) }).equatable() }
+            if input { Keypad(onKey: { key($0) }).equatable().accessibilityHidden(silent) }
             if input || !blitz {
-                CheckButton(blitz: blitz, ready: l.canSubmit, onTap: { submit() }).equatable()
+                CheckButton(blitz: blitz, ready: l.canSubmit, onTap: { submit() }).equatable().accessibilityHidden(silent)
             }
         }
         .padding(.horizontal, 16)

@@ -83,9 +83,9 @@ final class SyncService: ObservableObject {
         }
     }
 
-    /// Die App geht in den Hintergrund: nicht mehr warten
+    /// Die App geht in den Hintergrund: nicht mehr warten. Reiht sich hinter `onSave` ein, falls dabei noch gespeichert wurde.
     func flush() {
-        if pending != nil { run() }
+        Task { if pending != nil { run() } }
     }
 
     /// nil: verbunden (oder ohne Netz vorgemerkt), sonst der Grund
