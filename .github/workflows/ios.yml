@@ -35,33 +35,24 @@ jobs:
       - name: Xcode und Simulatoren
         run: |
           python3 - <<'PY'
-          import json, os, re, subprocess, sys, time
+          import json, os, re, subprocess, sys
 
           def sim(*a):
               return subprocess.run(["xcrun", "simctl", *a], capture_output=True, text=True)
 
-          # Kurz nach dem Start des Rechners legt der Simulator-Dienst seine Geräte erst nach und nach an:
-          # warten, bis das iPhone für die Tests da ist und die Liste nicht mehr wächst (höchstens 2 Minuten)
-          rt, devs, before = None, [], -1
-          for _ in range(40):
-              r = sim("list", "-j")
-              info = json.loads(r.stdout) if r.returncode == 0 else {}
-              runtimes = [x for x in info.get("runtimes", []) if x.get("isAvailable") and ".SimRuntime.iOS-" in x["identifier"]]
-              if runtimes:
-                  rt = max(runtimes, key=lambda x: [int(n) for n in x["version"].split(".")])
-                  devs = [d for d in info["devices"].get(rt["identifier"], []) if d.get("isAvailable")]
-              if len(devs) == before and any(d["name"] == "iPhone 17" for d in devs):
-                  break
-              before = len(devs)
-              time.sleep(3)
-          if not rt:
-              sys.exit("::error title=Simulatoren::Keine iOS-Version gefunden: " + r.stderr.strip().replace("\n", " ")[:300])
+          info = json.loads(sim("list", "-j").stdout)
+          runtimes = [r for r in info["runtimes"] if r.get("isAvailable") and ".SimRuntime.iOS-" in r["identifier"]]
+          runtimes.sort(key=lambda r: [int(x) for x in r["version"].split(".")], reverse=True)
 
-          def pick(*names):
+          def pick(rt, *names):
+              devs = [d for d in info["devices"].get(rt["identifier"], []) if d.get("isAvailable")]
               for n in names:
                   for d in devs:
                       if re.fullmatch(n, d["name"]):
                           return d["udid"], d["name"]
+              return None
+
+          def create(rt, *names):
               # Nicht vorhanden: anlegen, falls diese iOS-Version das Gerät kennt
               for n in names:
                   for t in rt.get("supportedDeviceTypes") or info.get("devicetypes", []):
@@ -70,12 +61,18 @@ jobs:
                           if r.returncode == 0:
                               return r.stdout.strip(), t["name"]
                           print("Anlegen gescheitert:", t["name"], r.stderr.strip())
-              return "", "–"
+              return None
 
-          big = pick("iPhone 17", "iPhone 18", "iPhone 16", r"iPhone 1\d( Pro)?")
-          small = pick(r"iPhone SE \(3rd generation\)", "iPhone SE.*", "iPhone 13 mini", "iPhone 12 mini")
-          if not big[0]:
-              sys.exit(f"::error title=Simulatoren::Kein iPhone für iOS {rt['version']} gefunden (gemeldet: {', '.join(d['name'] for d in devs) or 'nichts'})")
+          # Dieselbe iOS-Version kann es doppelt geben, einmal davon nur mit einem Sondergerät (iPhone Duo):
+          # die neueste nehmen, die das iPhone für die Tests wirklich hat
+          BIG = ("iPhone 17", "iPhone 18", "iPhone 16", r"iPhone 1\d( Pro)?")
+          SMALL = (r"iPhone SE \(3rd generation\)", "iPhone SE.*", "iPhone 13 mini", "iPhone 12 mini")
+          found = [(rt, d) for rt in runtimes for d in [pick(rt, *BIG)] if d] or [(rt, d) for rt in runtimes[:3] for d in [create(rt, *BIG)] if d]
+          if not found:
+              have = "; ".join(f"iOS {r['version']}: " + ", ".join(d["name"] for d in info["devices"].get(r["identifier"], [])) for r in runtimes)
+              sys.exit(f"::error title=Simulatoren::Kein passendes iPhone gefunden ({have or 'keine iOS-Version'})")
+          rt, big = found[0]
+          small = pick(rt, *SMALL) or create(rt, *SMALL) or ("", "–")
           with open(os.environ["GITHUB_ENV"], "a") as f:
               f.write(f"SIM_BIG={big[0]}\nSIM_SMALL={small[0]}\n")
           xcode = subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True).stdout.replace("\n", " ").strip()
@@ -209,7 +206,7 @@ jobs:
 
       # App im Simulator in verschiedenen Szenen starten und fotografieren.
       - name: Bildschirmfotos aus dem Simulator
-        if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')) }}
+        if: ${{ !cancelled() && env.SIM_BIG != '' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')) }}
         working-directory: ios
         run: |
           set -e
