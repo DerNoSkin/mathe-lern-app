@@ -21,6 +21,7 @@ final class SyncService: ObservableObject {
     func attach(_ store: Store) {
         guard self.store == nil else { return }
         self.store = store
+        if Demo.scene == "sync-on" { (connected, at, status) = (true, Date(), .ok) }
         store.onSave = { [weak self] in
             Task { @MainActor in self?.soon() }
         }
@@ -199,6 +200,7 @@ struct SyncSection: View {
         VStack(alignment: .leading, spacing: 10) {
             if sync.connected { active } else { intro }
         }
+        .onAppear { if Demo.scene == "sync-setup" { setup = true } }
         .sheet(isPresented: $setup) { SyncSheet().environmentObject(store).environmentObject(sync) }
         .alert("Abgleich trennen?", isPresented: $confirmOff) {
             Button("Trennen", role: .destructive) { sync.disconnect() }

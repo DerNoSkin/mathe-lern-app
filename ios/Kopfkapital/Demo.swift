@@ -38,7 +38,13 @@ enum Demo {
     }
 
     /// Abschnitt des Profils, zu dem die Szene springt
-    static var profileAnchor: String? { scene == "expiry" ? "installation" : nil }
+    static var profileAnchor: String? {
+        switch scene {
+        case "expiry": return "installation"
+        case "sync", "sync-setup", "sync-on": return "sync"
+        default: return nil
+        }
+    }
 
     /// Lernstand: Einheit 1 fertig, Einheit 2 halb, eine Woche Lernserie, davor fünf Wochen mit Lücken
     /// (anfangs langsamer und unsicherer, zuletzt schneller und sicherer – für die Statistik)
@@ -96,7 +102,7 @@ enum Demo {
         case "know":
             store.tab = .know
             store.knowOpen = 6
-        case "profile", "expiry": store.tab = .profile
+        case "profile", "expiry", "sync", "sync-setup", "sync-on": store.tab = .profile
         case "stats", "stats-charts", "stats-progress", "stats-skills", "stats-more", "stats-records": store.tab = .stats
         case "card": store.showCard("zj")
         case "intro": store.startSkill(u1[2])

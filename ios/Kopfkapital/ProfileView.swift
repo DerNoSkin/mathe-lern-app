@@ -76,7 +76,7 @@ struct ProfileView: View {
                 SectionTitle(text: "Einstellungen")
                 settings
 
-                SectionTitle(text: "Abgleich mit der Web-App")
+                SectionTitle(text: "Abgleich mit der Web-App").id("sync")
                 SyncSection()
 
                 SectionTitle(text: "Sicherung")

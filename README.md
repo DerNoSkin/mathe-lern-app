@@ -2,10 +2,12 @@
 
 Eine Lern-App fürs iPhone im Stil von Duolingo: jeden Tag ein paar Minuten Kopfrechnen, Schritt für Schritt aufbauend – von den Grundrechenarten über Prozent- und Zinsrechnung bis zu Devisen und Krediten. Alle Aufgaben sind **Kopfrechenaufgaben** mit „glatten“ Zahlen, wie sie am Bankschalter und in der Prüfung vorkommen.
 
-Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
+Es gibt die App in zwei eigenständigen Fassungen mit denselben Lerninhalten und derselben Oberfläche:
 
 - **Native iPhone-App** (Swift/SwiftUI, Ordner [`ios/`](ios)) – wird mit Xcode auf das eigene iPhone gespielt, kostenlos mit einer normalen Apple-ID. Anleitung unten unter [iPhone-App installieren](#iphone-app-installieren).
-- **Web-App (PWA)** – läuft in Safari, lässt sich auf den Home-Bildschirm legen und funktioniert offline.
+- **Web-App (PWA)** – lässt sich aus Safari auf den Home-Bildschirm legen, braucht weder Mac noch Apple-ID, läuft nicht ab und funktioniert offline. Anleitung unter [Web-App aufs iPhone bringen](#web-app-aufs-iphone-bringen).
+
+Beide laufen unabhängig voneinander. Wer mag, gleicht den Lernstand automatisch ab: [Lernstand abgleichen](#lernstand-abgleichen).
 
 <p>
 <img src="ios/screenshots/path.jpg" width="190" alt="Lernpfad">
@@ -22,10 +24,12 @@ Es gibt die App in zwei Fassungen mit denselben Lerninhalten:
 - **Fehler werden wiederholt**: Eine falsch gelöste Aufgabe kommt am Ende der Lektion als neue, ähnliche Aufgabe zurück.
 - **Aufgabentypen**: Ergebnis eintippen (eigene Zifferntastatur mit Komma), Auswahl aus vier Antworten, „Stimmt das?“.
 - **Motivation**: XP, Tagesziel (10/20/30/50 XP), Lernserie über Tage, 13 Erfolge, Serie „richtig in Folge“.
-- **Training**: Tagestraining (Schwächen kommen öfter dran), Blitzrunde (60 Sekunden), gezieltes Üben jeder Fertigkeit mit Trefferquote. In der iPhone-App zählen dafür die letzten Antworten: Wer besser wird, sieht das sofort.
+- **Training**: Tagestraining (Schwächen kommen öfter dran), Blitzrunde (60 Sekunden), gezieltes Üben jeder Fertigkeit mit Trefferquote. Dafür zählen die letzten Antworten: Wer besser wird, sieht das sofort.
+- **Fehler wiederholen** (Training): neue Aufgaben genau von der Art, die zuletzt falsch war. Was sitzt, verschwindet aus der Liste.
+- **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
 - **Wissen**: Spickzettel mit den wichtigsten Formeln und alle Lernkarten zum Nachschlagen.
 - **Einstufungstest**: Wer Vorkenntnisse hat, springt direkt zu einer späteren Einheit (höchstens 2 Fehler).
-- **Fortschritt wird gespeichert** (auf dem Gerät, im Claude-Artefakt zusätzlich im Konto). Mit dem **Sicherungscode** lässt er sich auf ein anderes Gerät übertragen.
+- **Fortschritt wird gespeichert** auf dem Gerät. Mit dem **Abgleich** bleiben iPhone-App und Web-App auf demselben Stand, mit dem **Sicherungscode** lässt er sich von Hand übertragen.
 - Helles und dunkles Design (folgt der iPhone-Einstellung), Töne abschaltbar.
 
 ### Lerninhalte
@@ -81,19 +85,15 @@ Was die iPhone-App zusätzlich kann:
 
 - **Tägliche Erinnerung** als Mitteilung zur gewünschten Uhrzeit (Profil → Einstellungen), mit Hinweis auf die laufende Serie und auf den Ablauf der Installation.
 - **Vibration** bei richtigen und falschen Antworten (abschaltbar), Töne respektieren den Lautlos-Schalter.
-- **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
-- **Fehler wiederholen** (Training): neue Aufgaben genau von der Art, die zuletzt falsch war. Was sitzt, verschwindet aus der Liste.
 - **Sicherheitsnetz**: Eine Kopie des Fortschritts liegt im Schlüsselbund des iPhones. Nach dem Löschen und Neuinstallieren der App ist er damit normalerweise wieder da. Apple garantiert das nicht – für ein anderes Gerät und für ganz sicher gibt es den Sicherungscode.
 - **Schnellstart**: lange auf das App-Symbol drücken oder Siri fragen („Tagestraining in Kopfkapital“) – Weiterlernen, Tagestraining, Blitzrunde und Fehler wiederholen starten direkt. Geht auch über Spotlight, Kurzbefehle und die Aktionstaste.
 - **Sparsam mit dem Akku**: Animationen kommen nach kurzer Zeit zur Ruhe, gerechnet wird nur für den sichtbaren Bildschirm, die Tonausgabe ist im Hintergrund abgeschaltet, der Stromsparmodus wird beachtet, und im Dunkelmodus ist der Hintergrund echtes Schwarz.
-- **Diagramm** der XP der letzten 7 Tage im Profil (antippen zeigt den Wert eines Tages).
-- Der **Sicherungscode** ist mit der Web-Version kompatibel: Fortschritt aus der Web-Version lässt sich übernehmen (Profil → Sicherung → Sicherungscode einfügen) und umgekehrt.
 
 ### Aufbau der iPhone-App
 
 | Teil | Inhalt |
 | --- | --- |
-| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Erinnerungsplan, Sicherungscode. Läuft auch unter Linux. |
+| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Erinnerungsplan, Sicherungscode, Abgleich. Läuft auch unter Linux. |
 | `ios/Kopfkapital` | SwiftUI-Oberfläche: Lernpfad, Lektion, Ergebnis, Lernkarten, Training, Wissen, Statistik, Profil, Einstieg; Töne, Vibration, Erinnerungen. |
 | `ios/install-iphone.sh` | Baut die App und spielt sie auf ein per Kabel verbundenes iPhone (siehe oben). |
 | `ios/project.yml` | Projektbeschreibung für [XcodeGen](https://github.com/yonaskolb/XcodeGen); das erzeugte `Kopfkapital.xcodeproj` liegt bereits bei. |
@@ -120,18 +120,40 @@ Bei jedem Push baut GitHub Actions (`.github/workflows/ios.yml`) die App auf ein
 
 ## Web-App aufs iPhone bringen
 
-Die App muss einmal unter einer HTTPS-Adresse erreichbar sein. Danach:
+**Einmal veröffentlichen** (GitHub Pages, kostenlos):
+
+1. Bei einem kostenlosen GitHub-Konto muss das Repository öffentlich sein: *Settings → General → Danger Zone → Change visibility → Change to public*. Der Lernstand liegt nicht im Repository.
+2. *Settings → Pages* → Source **Deploy from a branch** → Branch `claude/eager-gauss-2s78ci`, Ordner **/ (root)** → **Save**.
+3. Nach ein bis zwei Minuten ist die App unter `https://dernoskin.github.io/mathe-lern-app/` erreichbar. Jeder weitere Push erscheint dort von selbst.
+
+Es gibt keinen Build-Schritt: Der Ordner wird so ausgeliefert, wie er ist. Jeder andere Anbieter mit HTTPS geht genauso.
+
+**Auf dem iPhone installieren:**
 
 1. Adresse in **Safari** öffnen.
-2. Auf **Teilen** tippen (Quadrat mit Pfeil) → **„Zum Home-Bildschirm“**.
-3. Kopfkapital startet jetzt wie eine App – im Vollbild und auch ohne Internet.
+2. **Teilen** (Quadrat mit Pfeil) → **„Zum Home-Bildschirm“** → **Hinzufügen**.
+3. Kopfkapital über das neue Symbol starten: im Vollbild, mit eigenem Speicher und auch ohne Internet.
 
-Möglichkeiten zum Veröffentlichen (alle kostenlos):
+Neue Fassungen lädt die App im Hintergrund und nutzt sie beim nächsten Start.
 
-- **GitHub Pages**: In den Repository-Einstellungen unter *Pages* den Branch auswählen. Bei privaten Repositorys geht das nur mit einem kostenpflichtigen GitHub-Tarif – sonst das Repository öffentlich machen oder einen der anderen Wege nutzen.
-- **Netlify Drop** oder **Cloudflare Pages**: den Projektordner hochladen – fertig.
+**Was Safari nicht kann:** Erinnerungen als Mitteilung zur festen Uhrzeit, Siri und das Menü am App-Symbol sowie das Sicherheitsnetz im Schlüsselbund gibt es nur in der iPhone-App. Ob Antworten vibrieren, hängt von der iOS-Version ab. Wird das Symbol vom Home-Bildschirm gelöscht, ist auch der dort gespeicherte Lernstand weg – mit eingerichtetem Abgleich kommt er wieder.
 
-Es gibt keinen Build-Schritt: Der Ordner wird genau so ausgeliefert, wie er ist.
+## Lernstand abgleichen
+
+Beide Apps können denselben Lernstand nutzen. Er liegt dann als Datei `kopfkapital.json` in einem **geheimen Gist** im eigenen GitHub-Konto; einen Server gibt es nicht.
+
+1. In einer der Apps: *Profil → Abgleich → Abgleich einrichten*. Der Knopf öffnet GitHub mit den richtigen Angaben (klassischer Schlüssel, nur das Recht „gist“).
+2. Schlüssel erstellen und in die App einfügen.
+3. Dort **„Schlüssel kopieren“** und denselben Schlüssel in der anderen App eintragen.
+
+Danach läuft es von selbst: beim Öffnen, nach jeder Änderung und beim Verlassen der App. Ohne Netz wird es nachgeholt.
+
+- Beim **ersten** Verbinden zweier Geräte, die beide schon einen Lernstand haben, gilt je Tag und Thema der höhere Wert. Danach wird zusammengezählt, was auf beiden Geräten dazukommt, auch wenn beide offline waren.
+- Gemeinsam sind Fortschritt und Tagesziel. Töne, Vibration und Erinnerung stellt jedes Gerät für sich ein. „Fortschritt zurücksetzen“ gilt für beide.
+- Der Schlüssel bleibt auf dem Gerät (iPhone-App: Schlüsselbund, Web-App: Browserspeicher) und steht weder in der Datei noch im Sicherungscode. Zurückziehen lässt er sich jederzeit unter *GitHub → Settings → Developer settings → Tokens (classic)*.
+- „Geheim“ heißt bei GitHub: nicht gelistet und nicht auffindbar, aber lesbar für alle, die den genauen Link haben. In der Datei steht nur der Lernfortschritt.
+
+Die Regeln stehen zweimal im Code, in `js/sync.js` und in `ios/KopfkapitalCore/…/Sync.swift`. Ein gemeinsamer Testsatz prüft, dass beide genau dasselbe tun.
 
 ## Lokal starten und testen
 
@@ -139,29 +161,32 @@ Voraussetzung: Node.js 18 oder neuer.
 
 ```bash
 npm start          # startet http://localhost:8080
-npm test           # prüft alle Aufgabengeneratoren und die Fortschrittslogik
+npm test           # prüft Aufgaben, Fortschritt, Statistik, Abgleich und die Dateiliste für den Offline-Betrieb
 npm run e2e        # klickt die App im emulierten iPhone durch (braucht Playwright + Chromium)
-                   # und prüft die Speicherung im Claude-Konto mit nachgebauter Laufzeit
+npm run e2e abgleich   # nur einen Ablauf: start, tabs, offline, abgleich, sicherung oder konto
+node tools/sw.mjs  # nach jeder Änderung an der Web-App: Versionsstempel und Dateiliste in sw.js erneuern
 ```
 
 `npm test` erzeugt für jede Fertigkeit und Stufe Hunderte Zufallsaufgaben und prüft unter anderem, dass das Ergebnis stimmt (unabhängig nachgerechnet), höchstens zwei Nachkommastellen hat, im Lösungsweg vorkommt und dass falsche Antworten abgelehnt werden. Mit `SAMPLES=2000 npm test` wird gründlicher geprüft.
 
-`SHOTS=ordner npm run e2e` speichert zusätzlich Screenshots aller Bildschirme.
-
-## Aufbau
+## Aufbau der Web-App
 
 ```
-index.html               App-Gerüst (iPhone-Metadaten, Manifest, Schrift)
+index.html               App-Gerüst (iPhone-Metadaten, Manifest)
 css/app.css              Gestaltung (hell & dunkel, Safe Areas fürs iPhone)
-css/font.css             Schrift aus fonts/ (eingebettet lädt index.html sie von Google Fonts)
-js/app.js                Oberfläche: Lernpfad, Lektion, Training, Wissen, Profil, Onboarding
-js/engine.js             Aufgaben-Engine: Aufgabentypen, Lektionen zusammenstellen, prüfen
-js/state.js              Fortschritt: Speichern, Zusammenführen, Serie, Erfolge, Sicherungscode
+js/app.js                Start, Tabs und Vollbild
+js/views/                Bildschirme: Lernpfad, Lektion, Ergebnis, Training, Wissen, Statistik, Profil, Einstieg, Abgleich
+js/store.js, ui.js       Zustand der App, Bausteine der Oberfläche
+js/state.js              Fortschritt: Zusammenführen, Serie, Erfolge, Sicherungscode
+js/engine.js, lesson.js  Aufgabentypen, Prüfung der Antworten, Lektionsablauf
+js/stats.js              Auswertungen für die Statistik
+js/sync.js               Abgleich mit der iPhone-App
+js/cloud.js              Speicherung im Claude-Konto (nur wenn die App als Claude-Artefakt läuft)
 js/curriculum/           Lerninhalte: eine Datei pro Einheit, helpers.js für Lösungswege
 js/icons.js, sound.js    Symbole, Maskottchen „Taler“, Töne
 sw.js, manifest.webmanifest, icons/   Offline-Betrieb und App-Symbol
 tests/                   Unit-Tests (node:test)
-tools/                   Entwicklungsserver, E2E-Tests (App, Konto-Speicher), Symbol-Generator
+tools/                   Entwicklungsserver, Klicktests, Versionsstempel, Vergleichsdaten für Swift, Symbol-Generator
 ```
 
 ### Eine neue Fertigkeit hinzufügen
@@ -182,7 +207,3 @@ Jede Fertigkeit ist ein Objekt mit Titel, Symbol, Lernkarte und einer Funktion `
 ```
 
 Die Fertigkeit in die passende Einheit unter `js/curriculum/` eintragen – Lernpfad, Training, Wissen und Tests übernehmen sie automatisch.
-
-## Lizenzen
-
-Schrift: [Space Grotesk](https://github.com/floriankarsten/space-grotesk), SIL Open Font License 1.1 (`fonts/OFL.txt`).
