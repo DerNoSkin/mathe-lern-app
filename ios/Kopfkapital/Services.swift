@@ -12,69 +12,99 @@ enum Sfx: String, CaseIterable {
 /// Kurze Klänge der App. Alle Klänge werden einmal im Hintergrund erzeugt und als vorbereitete Player behalten –
 /// je Klang ein kleiner Pool, damit schnell wiederholte Töne (z. B. beim Tippen) nicht abgeschnitten werden.
 /// Die Audiositzung ist „ambient“: Musik anderer Apps läuft weiter, und der Lautlos-Schalter wird respektiert.
-/// Nach Anrufen, Siri oder einem Neustart der Audiodienste wird die Sitzung von selbst wieder hergestellt.
+/// Im Hintergrund und bei ausgeschalteten Tönen ist sie freigegeben, damit die Tonausgabe des iPhones schlafen kann.
+/// Sitzung und Player gehören der eigenen Warteschlange: Einschalten dauert manchmal spürbar und hielte sonst
+/// die Oberfläche an.
 final class SoundPlayer {
     static let shared = SoundPlayer()
 
-    /// Töne an/aus (Einstellung). Beim Einschalten werden die Klänge im Hintergrund vorbereitet.
-    var enabled = true {
-        didSet { if enabled { prepare() } }
-    }
-
-    private var pools: [Sfx: [AVAudioPlayer]] = [:]
-    private var nextSlot: [Sfx: Int] = [:]
-    private var prepared = false          // Vorbereitung gestartet
-    private var generation = 0            // steigt, wenn die Audiodienste neu gestartet wurden
-    private var sessionReady = false
-    private let rearm = SfxRearm()
-    private let queue = DispatchQueue(label: "kopfkapital.sfx", qos: .userInitiated)
-    private var observers: [NSObjectProtocol] = []
-
-    init() {
-        let nc = NotificationCenter.default
-        // Nach einer Unterbrechung (Anruf, Wecker, Siri) die Sitzung wieder aktivieren, sonst bleiben Töne stumm
-        observers.append(nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            if raw == AVAudioSession.InterruptionType.ended.rawValue { self?.reactivate() }
-        })
-        // Audiodienste wurden neu gestartet: alle Player sind ungültig und werden neu angelegt
-        observers.append(nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.reset()
-        })
-        // Das Ende einer Unterbrechung wird nicht immer gemeldet (z. B. wenn die App im Hintergrund war)
-        observers.append(nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.reactivate()
-        })
-    }
-
-    /// Klänge vorbereiten. Geschieht von selbst beim Start (sobald `enabled` gesetzt wird) und beim Einschalten.
-    func prepare() {
-        guard enabled, !prepared else { return }
-        prepared = true
-        let gen = generation
-        let missing = Sfx.allCases.filter { pools[$0] == nil }
-        let rearm = self.rearm
-        queue.async {
-            SoundPlayer.activateSession()
-            let made = Dictionary(uniqueKeysWithValues: missing.map { ($0, SoundPlayer.makePool($0, rearm: rearm)) })
-            DispatchQueue.main.async {
-                guard self.generation == gen else { return }
-                self.sessionReady = true
-                for (s, pool) in made where self.pools[s] == nil { self.pools[s] = pool }
+    /// Töne an/aus (Einstellung; nur vom Hauptthread aus setzen)
+    var enabled = false {
+        didSet {
+            guard enabled != oldValue else { return }
+            let on = enabled
+            queue.async {
+                self.wanted = on
+                self.update()
             }
         }
     }
 
+    private let queue = DispatchQueue(label: "kopfkapital.sfx", qos: .userInitiated)
+    private var observers: [NSObjectProtocol] = []
+
+    // Alles Weitere wird nur auf `queue` benutzt
+    private var wanted = false
+    private var away = false
+    private var interrupted = false
+    /// Sitzung aktiv und Player vorbereitet
+    private var ready = false
+    private var pools: [Sfx: [AVAudioPlayer]] = [:]
+    private var nextSlot: [Sfx: Int] = [:]
+
+    private init() {
+        observe(UIApplication.didEnterBackgroundNotification) { me, _ in me.away = true }
+        // Schon beim Zurückkehren bereitstellen, damit der erste Ton nicht darauf warten muss
+        observe(UIApplication.willEnterForegroundNotification) { me, _ in me.away = false }
+        // Das Ende einer Unterbrechung wird nicht immer gemeldet (z. B. wenn die App im Hintergrund war)
+        observe(UIApplication.didBecomeActiveNotification) { me, _ in
+            me.away = false
+            me.interrupted = false
+        }
+        // Anruf, Wecker, Siri: iOS hat die Sitzung beendet. Danach neu einschalten, sonst bleiben Töne stumm
+        observe(AVAudioSession.interruptionNotification) { me, type in
+            me.ready = false
+            me.interrupted = type != AVAudioSession.InterruptionType.ended.rawValue
+        }
+        // Audiodienste wurden neu gestartet: alle Player sind ungültig und werden neu angelegt
+        observe(AVAudioSession.mediaServicesWereResetNotification) { me, _ in
+            me.pools = [:]
+            me.nextSlot = [:]
+            me.ready = false
+        }
+    }
+
+    /// Ereignis auf der Warteschlange vermerken, danach Sitzung und Player nachziehen.
+    /// Der zweite Wert ist die Art der Unterbrechung (sonst nil).
+    private func observe(_ name: Notification.Name, _ change: @escaping (SoundPlayer, UInt?) -> Void) {
+        let token = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
+            guard let self else { return }
+            let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            self.queue.async {
+                change(self, type)
+                self.update()
+            }
+        }
+        observers.append(token)
+    }
+
     func play(_ s: Sfx) {
         guard enabled else { return }
-        if !sessionReady {
-            SoundPlayer.activateSession()
-            sessionReady = true
+        let latest = DispatchTime.now() + 0.5
+        queue.async {
+            if !self.ready {
+                self.interrupted = false
+                self.update()
+            }
+            // Lieber kein Ton als einer, der hinterherhinkt
+            guard self.ready, DispatchTime.now() < latest, let p = self.nextPlayer(s) else { return }
+            p.currentTime = 0
+            if !p.play() {
+                // Sitzung unbemerkt verloren: neu einschalten und einmal neu versuchen
+                self.ready = false
+                self.update()
+                guard self.ready, p.play() else { return }
+            }
+            // iOS gibt die Vorbereitung nach dem Ausklingen frei; ohne neue Vorbereitung hakte der nächste Ton
+            self.queue.asyncAfter(deadline: .now() + p.duration + 0.1) {
+                if self.ready && !p.isPlaying { p.prepareToPlay() }
+            }
         }
-        // Läuft die Vorbereitung noch, diesen einen Klang sofort anlegen
-        if pools[s] == nil { pools[s] = SoundPlayer.makePool(s, rearm: rearm) }
-        guard let pool = pools[s], !pool.isEmpty else { return }
-        // Freien Player nehmen; sind alle belegt, reihum den ältesten neu starten
+    }
+
+    /// Freien Player nehmen; sind alle belegt, reihum den ältesten neu starten
+    private func nextPlayer(_ s: Sfx) -> AVAudioPlayer? {
+        guard let pool = pools[s], !pool.isEmpty else { return nil }
         let first = (nextSlot[s] ?? 0) % pool.count
         var pick = first
         for k in 0 ..< pool.count where !pool[(first + k) % pool.count].isPlaying {
@@ -82,39 +112,45 @@ final class SoundPlayer {
             break
         }
         nextSlot[s] = (pick + 1) % pool.count
-        let p = pool[pick]
-        p.currentTime = 0
-        if !p.play() {
-            // z. B. direkt nach einer Unterbrechung: Sitzung aktivieren und einmal neu versuchen
-            SoundPlayer.activateSession()
-            p.prepareToPlay()
-            p.play()
-        }
+        return pool[pick]
     }
 
-    /// Sitzung im Hintergrund wieder aktivieren (blockiert die Oberfläche nicht)
-    private func reactivate() {
-        guard enabled else { return }
-        queue.async { SoundPlayer.activateSession() }
+    /// Sitzung passend zum Zustand ein- oder ausschalten. Scheitert das Einschalten (z. B. während eines Anrufs),
+    /// versucht es das nächste Ereignis oder der nächste Ton wieder.
+    private func update() {
+        let on = wanted && !away && !interrupted
+        guard on != ready else { return }
+        if on { activate() } else { release() }
     }
 
-    private func reset() {
-        generation += 1
-        pools = [:]
-        nextSlot = [:]
-        prepared = false
-        sessionReady = false
-        prepare()
-    }
-
-    private static func activateSession() {
+    private func activate() {
         let session = AVAudioSession.sharedInstance()
-        // „ambient“: respektiert den Lautlos-Schalter und unterbricht keine Musik
-        try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-        try? session.setActive(true)
+        do {
+            // „ambient“: respektiert den Lautlos-Schalter und unterbricht keine Musik. Nur einschalten, wenn das geklappt
+            // hat – mit der Standardkategorie verstummte die Musik anderer Apps.
+            try session.setCategory(.ambient, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            return
+        }
+        for s in Sfx.allCases {
+            let pool = pools[s] ?? SoundPlayer.makePool(s)
+            pools[s] = pool
+            for p in pool { p.prepareToPlay() }
+        }
+        ready = true
     }
 
-    private static func makePool(_ s: Sfx, rearm: SfxRearm) -> [AVAudioPlayer] {
+    /// Player anhalten (sie bleiben im Speicher) und die Tonausgabe freigeben
+    private func release() {
+        ready = false
+        for pool in pools.values {
+            for p in pool { p.stop() }
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: [])
+    }
+
+    private static func makePool(_ s: Sfx) -> [AVAudioPlayer] {
         let data = wav(for: s)
         let count: Int
         switch s {
@@ -122,14 +158,7 @@ final class SoundPlayer {
         case .ok, .bad: count = 2
         default: count = 1
         }
-        var pool: [AVAudioPlayer] = []
-        for _ in 0 ..< count {
-            guard let p = try? AVAudioPlayer(data: data) else { continue }
-            p.delegate = rearm
-            p.prepareToPlay()
-            pool.append(p)
-        }
-        return pool
+        return (0 ..< count).compactMap { _ in try? AVAudioPlayer(data: data) }
     }
 
     // MARK: Klangerzeugung
@@ -238,13 +267,6 @@ final class SoundPlayer {
     }
 }
 
-/// Bereitet einen Player nach dem Abspielen wieder vor (iOS gibt die Vorbereitung am Ende frei, der nächste Ton hakte sonst).
-private final class SfxRearm: NSObject, AVAudioPlayerDelegate {
-    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        DispatchQueue.main.async { _ = player.prepareToPlay() }
-    }
-}
-
 /// Vibration über die Taptic Engine. Die Generatoren werden behalten statt bei jedem Aufruf neu erzeugt.
 enum Haptics {
     static var enabled = true
@@ -315,18 +337,37 @@ enum Haptics {
 }
 
 /// Trägt die geplanten Erinnerungen (siehe `ReminderPlan`) beim System ein. iOS behält je App höchstens 64 geplante
-/// Mitteilungen – 7 genügen, denn bei jedem Öffnen und Speichern wird neu geplant.
+/// Mitteilungen – 7 genügen, denn bei jedem Öffnen und Speichern wird neu geplant. Mit dem System gesprochen wird nur,
+/// wenn sich der Plan geändert hat. Alles läuft auf dem Hauptthread.
 enum Reminder {
     static let prefix = "kk.reminder."
     /// Alle Kennungen, auch die älterer Fassungen, damit nie etwas doppelt ansteht
     private static let ids: [String] = (0 ..< 16).map { Reminder.prefix + String($0) }
 
+    private static var plan: [ReminderPlan.Entry] = []
+    /// `plan` steht so beim System. Nach dem Start ist das unbekannt, deshalb wird dann einmal eingetragen.
+    private static var entered = false
+    /// Je Start höchstens einmal nach der Erlaubnis sehen
+    private static var checked = false
+
     static func reschedule(_ s: AppState, now: Date = Date()) {
+        let new = ReminderPlan.entries(s, now: now, expires: Installation.expires)
+        guard !entered || new != plan else { return }
+        plan = new
+        enter()
+        if !new.isEmpty && !checked {
+            checked = true
+            askIfNeverAsked()
+        }
+    }
+
+    private static func enter() {
+        entered = true
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ids)
         // Zugestellte Erinnerungen haben sich erledigt, sobald die App wieder benutzt wird
         center.removeDeliveredNotifications(withIdentifiers: ids)
-        for e in ReminderPlan.entries(s, now: now, expires: Installation.expires) {
+        for e in plan {
             let c = UNMutableNotificationContent()
             c.title = e.title
             c.body = e.body
@@ -334,7 +375,24 @@ enum Reminder {
             c.threadIdentifier = "kk.reminder"
             let when = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: e.when)
             let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)
-            center.add(UNNotificationRequest(identifier: prefix + String(e.offset), content: c, trigger: trigger))
+            center.add(UNNotificationRequest(identifier: prefix + String(e.offset), content: c, trigger: trigger)) { error in
+                // Abgelehnt (z. B. Mitteilungen in den Einstellungen ausgeschaltet): beim nächsten Mal wieder versuchen
+                guard error != nil else { return }
+                DispatchQueue.main.async { entered = false }
+            }
+        }
+    }
+
+    /// Mit einem Sicherungscode von einem anderen iPhone kommt die Erinnerung eingeschaltet an, hier wurde aber noch nie
+    /// nach der Erlaubnis gefragt – ohne Nachfrage käme sie nie.
+    private static func askIfNeverAsked() {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
+                guard ok else { return }
+                DispatchQueue.main.async { enter() }
+            }
         }
     }
 }
