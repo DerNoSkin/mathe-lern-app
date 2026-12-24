@@ -374,8 +374,11 @@ export function lessonView() {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !alive) return;
-    if (b === help) hint();
-    else if (b.classList.contains('xbtn')) quit();
+    if (b === help) {
+      hint();
+      // Mit der Maus geholt, dann getippt: Die Eingabetaste soll prüfen, nicht den nächsten Schritt zeigen
+      if (e.detail) help.blur();
+    } else if (b.classList.contains('xbtn')) quit();
     else if (b.dataset.k) {
       if (performance.now() - touched > 900) key(b.dataset.k);
     } else if (b.dataset.p !== undefined) choose(b.closest('.tf') ? b.dataset.p === 'true' : Number(b.dataset.p));
@@ -390,7 +393,7 @@ export function lessonView() {
     if (asking || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key === '.' ? ',' : e.key === 'Backspace' ? 'del' : e.key;
     if (k === 'Enter') {
-      if (e.target.closest?.('button:not(.next):not(.check)')) return;
+      if (e.target.closest?.('button:not(.next):not(.check):not([data-k])')) return;
       e.preventDefault();
       l.phase === 'feedback' ? next() : submit();
     } else if (KEYS.includes(k)) {

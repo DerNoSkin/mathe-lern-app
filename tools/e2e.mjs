@@ -263,9 +263,14 @@ const runs = {
     // Tipp: ein Schritt je Tipp, ein Doppeltipp zählt einmal, die Antwort bleibt möglich
     await startPractice('div');
     const steps = await page.evaluate(() => kk.store.lesson.question.steps);
-    await page.evaluate(() => { document.querySelector('.help').click(); document.querySelector('.help').click(); });
+    await page.dblclick('.help');
     t.ok((await page.locator('.tips li').count()) === 1 && !(await page.textContent('.tips')).includes(steps.at(-1)), 'Tipp zeigt den ersten Schritt, ohne das Ergebnis zu verraten');
-    await go(true);
+    await page.waitForTimeout(450);
+    await page.keyboard.type(await page.evaluate(() => { const q = kk.store.lesson.question; return q.type === 'input' ? String(q.answer).replace('.', ',') : q.type === 'tf' ? (q.correct ? '1' : '2') : String(q.correct + 1); }));
+    await page.evaluate(() => document.activeElement.closest('.opt')?.blur());
+    await page.keyboard.press('Enter');
+    t.ok((await page.evaluate(() => kk.store.lesson.phase)) === 'feedback', 'danach prüft die Eingabetaste, statt den nächsten Schritt zu zeigen');
+    await page.tap('.next');
     t.ok(!(await page.locator('.tips').count()), 'die nächste Aufgabe beginnt ohne Tipp');
     await go(false);
     await go(true);
