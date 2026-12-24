@@ -107,8 +107,8 @@ export function improvement(s, min = 40) {
   const earlyDays = list.slice(0, a + 1);
   const recentDays = list.slice(b);
   if (answers(earlyDays) < min || answers(recentDays) < min || a >= b) return null;
-  const pack = (ds) => sum(ds.map((d) => s.days[d]), dayCount(ds[0], ds.at(-1)));
-  return { early: pack(earlyDays), recent: pack(recentDays), earlyFrom: list[0], earlyTo: list[a], recentFrom: list[b], recentTo: list.at(-1) };
+  const pack = (ds) => sum(ds.map((d) => s.days[d]), dayCount(ds[0], ds[ds.length - 1]));
+  return { early: pack(earlyDays), recent: pack(recentDays), earlyFrom: list[0], earlyTo: list[a], recentFrom: list[b], recentTo: list[list.length - 1] };
 }
 
 /** Fertigkeiten mit genug Messungen für „Anfang gegen jetzt“, die größte Verbesserung zuerst */

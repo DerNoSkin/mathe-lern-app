@@ -244,7 +244,7 @@ export function statsView(page) {
       rows: [...dots].reverse().map((d) => [d.detail, d.text]),
     };
     if (dots.length < 2) {
-      const monthly = !points.at(-1).label.includes('.');
+      const monthly = !points[points.length - 1].label.includes('.');
       const where = range !== 'all' ? 'an mindestens zwei Tagen' : monthly ? 'in mindestens zwei Monaten' : 'in mindestens zwei Wochen';
       return { ...base, few: `Noch zu wenig Daten. Löse ${where} je 5 Aufgaben, dann siehst du hier deinen Verlauf.` };
     }

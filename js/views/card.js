@@ -5,17 +5,18 @@ import { $, h, unitAttr, xpTag } from '../ui.js';
 import { icon, badge } from '../icons.js';
 import { skillLv } from '../state.js';
 import { esc, rich } from '../util.js';
+import { spoken } from '../search.js';
 
 /** Formel an =, ≈ oder → teilen, falls sie nicht in eine Zeile passt */
 function formula(t) {
   const m = t.match(/^(.*?)\s*([=≈→])\s*(.*)$/);
-  return `<div class="formula"${m ? ` data-l="${esc(m[1])} ${m[2]}" data-r="${esc(m[3])}"` : ''}><span>${rich(t)}</span></div>`;
+  return `<div class="formula" role="img" aria-label="Formel: ${esc(spoken(t))}"${m ? ` data-l="${esc(m[1])} ${m[2]}" data-r="${esc(m[3])}"` : ''}><span>${rich(t)}</span></div>`;
 }
 
 const block = (b) => {
   if (b.p) return `<p>${rich(b.p)}</p>`;
   if (b.f) return formula(b.f);
-  if (b.ex) return `<div class="example"><small>BEISPIEL</small><h3>${rich(b.ex)}</h3><ol>${b.steps.map((s, i) => `<li><b>${i + 1}</b><span>${rich(s)}</span></li>`).join('')}</ol></div>`;
+  if (b.ex) return `<div class="example"><small>BEISPIEL</small><h2>${rich(b.ex)}</h2><ol>${b.steps.map((s, i) => `<li><b>${i + 1}</b><span>${rich(s)}</span></li>`).join('')}</ol></div>`;
   if (b.tip) return `<div class="tip">${icon('bulb')}<p>${rich(b.tip)}</p></div>`;
   if (b.table) return `<div class="table"><table>${b.table.map((r) => `<tr>${r.map((c) => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
   return '';

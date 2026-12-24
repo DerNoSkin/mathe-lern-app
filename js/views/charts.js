@@ -9,7 +9,7 @@ const r1 = (n) => Math.round(n * 10) / 10;
 /** Kleinster passender Endwert einer Achse */
 export function niceTop(v, steps) {
   const s = steps.find((x) => x >= v);
-  const last = steps.at(-1);
+  const last = steps[steps.length - 1];
   return s ?? Math.ceil(v / last) * last;
 }
 
@@ -109,7 +109,7 @@ export function selection(onChange) {
 export function chartCard(box, { title, make, height }) {
   let last = null;
   const sel = selection(() => draw());
-  box.innerHTML = `<div class="chead"><h3>${title}</h3><div><b></b><span></span></div></div><div class="chart grow" style="height:${height}px"></div>
+  box.innerHTML = `<div class="chead"><h2>${title}</h2><div><b></b><span></span></div></div><div class="chart grow" style="height:${height}px"></div>
     <div class="tab"><button class="foldhead" aria-expanded="false">Als Tabelle anzeigen${icon('right', 'right')}</button><div class="fold" inert><ul class="rows"></ul></div></div>`;
   const chart = $('.chart', box);
   function draw() {

@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, pruefung, eigenes, klein, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, klein, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -209,6 +209,61 @@ const runs = {
     for (const id of ['learn', 'train', 'know', 'stats', 'profile']) {
       await tab(page, id);
       t.ok(!(await wide(page)), `${id}: passt auch auf 320 Pixel`);
+    }
+  },
+
+  async wissen(t) {
+    const page = await t.open(HOME + '?test');
+    await seed(page);
+    await tab(page, 'know');
+    const field = page.locator('#p-know input');
+    const hits = page.locator('#p-know .hits [data-card]');
+    t.ok(parseFloat(await field.evaluate((e) => getComputedStyle(e).fontSize)) >= 16, 'Suchfeld: Schrift groß genug, Safari vergrößert die Seite nicht');
+    await field.tap();
+    await field.pressSequentially('umsatzsteuer');
+    t.ok((await hits.filter({ hasText: 'Rabatt' }).locator('mark').textContent()) === 'Umsatzsteuer', 'findet das Thema über ein Stichwort und zeigt die Fundstelle');
+    await field.fill('Quantenphysik');
+    t.ok((await hits.count()) === 0 && (await page.locator('.hits h2').isVisible()), 'nichts gefunden: Hinweis statt leerer Seite');
+    // Der Abgleich bringt einen neuen Stand: Suchtext und Tastatur bleiben
+    await field.fill('verdopp');
+    await page.evaluate(() => kk.sync.apply(kk.St.normalize(kk.St.compact(kk.store.S))));
+    t.ok((await field.inputValue()) === 'verdopp' && (await field.evaluate((e) => e === document.activeElement)), 'neuer Lernstand stört beim Tippen nicht');
+    await field.press('Enter');
+    t.ok(await field.evaluate((e) => e !== document.activeElement), '„Suchen“ schließt die Tastatur');
+    await hits.first().evaluate((b) => (b.click(), b.click()));
+    await page.waitForSelector('.lcard');
+    await page.waitForTimeout(400);
+    t.ok((await page.locator('.lcard').count()) === 1 && (await page.textContent('.lcard h1')) === 'Verdoppeln & Halbieren', 'Treffer öffnet die Lernkarte, auch beim Doppeltipp nur einmal');
+    await page.tap('.cardfoot [data-a="practice"]');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson' && kk.store.lesson.skill === 'dbl');
+    await page.waitForTimeout(700);
+    await page.tap('[aria-label="Lektion beenden"]');
+    await page.tap('dialog [data-v="1"]');
+    await page.waitForFunction(() => !kk.store.screen);
+    await page.waitForTimeout(500);
+    t.ok((await field.inputValue()) === 'verdopp' && (await hits.count()) > 0, 'nach dem Üben stehen die Treffer noch da');
+    await page.tap('.wipe');
+    t.ok((await field.inputValue()) === '' && (await page.locator('.browse').isVisible()), 'Suche gelöscht: wieder alle Lernkarten');
+    // Formelsammlung
+    await page.tap('[data-v="formulas"]');
+    const [shown, all] = await page.evaluate(async () => [document.querySelectorAll('.formulas b').length, (await import('/js/curriculum/index.js')).UNITS.flatMap((u) => u.skills.flatMap((s) => s.card.filter((b) => b.f))).length]);
+    t.ok(shown === all && !(await wide(page)), `Formelsammlung zeigt alle ${all} Formeln`);
+    await page.locator('.formulas [data-card="gw"]').tap();
+    await page.waitForSelector('.lcard');
+    t.ok((await page.textContent('.lcard h1')) === 'Grundwert' && !(await page.locator('.cardfoot [data-a="practice"]').count()), 'Formel führt zur Lernkarte; nicht begonnen: kein „Jetzt üben“');
+    await page.waitForTimeout(400);
+    await page.tap('.cardhead [data-a="close"]');
+    await page.waitForFunction(() => !kk.store.screen);
+    await page.waitForTimeout(300);
+    // Buch-Knopf im Lernpfad: schlägt die Einheit auf, auch wenn noch etwas gesucht wird
+    await field.fill('zins');
+    await tab(page, 'learn');
+    await page.locator('[data-guide="1"]').tap();
+    t.ok((await page.locator('.ku.open[data-u="1"]').isVisible()) && (await field.inputValue()) === '', 'Buch-Knopf im Lernpfad öffnet die Lernkarten der Einheit');
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const q of ['zins', '%', 'devisen']) {
+      await field.fill(q);
+      t.ok(!(await wide(page)), `„${q}“: passt auch auf 320 Pixel`);
     }
   },
 

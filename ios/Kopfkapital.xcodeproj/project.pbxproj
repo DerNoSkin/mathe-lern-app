@@ -25,6 +25,7 @@
 		B19FFAD1EA9FFDCDF3956D8B /* Vault.swift in Sources */ = {isa = PBXBuildFile; fileRef = B270C1796EF7B06E21C4C1E6 /* Vault.swift */; };
 		B419AC849BB347997F000396 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 123B006BCA2453F4E9733CF3 /* Store.swift */; };
 		BEEC0235119E71AE439DA7AD /* KopfkapitalApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1C2F7E54E5668729F43CD39 /* KopfkapitalApp.swift */; };
+		C7B47D2A91DF4FFE052B33AB /* CustomTrainingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F1620A5D9733DE1551E8AE2 /* CustomTrainingView.swift */; };
 		CA59CC4B418E5DF9BF464C4F /* KnowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC106B2C1211AC5523B620B5 /* KnowView.swift */; };
 		D79528D575FF2480DEFE33DA /* Graphics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1059CFF64827FF74AEC53A04 /* Graphics.swift */; };
 		EA06C9B114DC89FA8C99D90C /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD61C13ED815F0F8CEEFAF06 /* ProfileView.swift */; };
@@ -55,6 +56,7 @@
 		5B454E5E473C7DF1805F7C66 /* KopfkapitalUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = KopfkapitalUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5B48E854373DA19939CF45A0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5EEA648AA81185A9CA83033F /* TrainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrainView.swift; sourceTree = "<group>"; };
+		5F1620A5D9733DE1551E8AE2 /* CustomTrainingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomTrainingView.swift; sourceTree = "<group>"; };
 		6ACF69A887CE943AE239ACD8 /* ResultViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultViews.swift; sourceTree = "<group>"; };
 		6BF783257DA171D9477E6129 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		810907737A29961061055D9D /* CardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardView.swift; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 			children = (
 				6BF783257DA171D9477E6129 /* Assets.xcassets */,
 				810907737A29961061055D9D /* CardView.swift */,
+				5F1620A5D9733DE1551E8AE2 /* CustomTrainingView.swift */,
 				F2DFD48EF0BD198C657910C0 /* Demo.swift */,
 				1059CFF64827FF74AEC53A04 /* Graphics.swift */,
 				5B48E854373DA19939CF45A0 /* Info.plist */,
@@ -257,6 +260,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8CBBC7EB7E35136A9DAEBA0B /* CardView.swift in Sources */,
+				C7B47D2A91DF4FFE052B33AB /* CustomTrainingView.swift in Sources */,
 				8B0B63D53844A8685B8818AE /* Demo.swift in Sources */,
 				D79528D575FF2480DEFE33DA /* Graphics.swift in Sources */,
 				CA59CC4B418E5DF9BF464C4F /* KnowView.swift in Sources */,

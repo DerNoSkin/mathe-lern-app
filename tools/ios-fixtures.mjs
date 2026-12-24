@@ -11,6 +11,7 @@ import * as L from '../js/lesson.js';
 import * as C from '../js/custom.js';
 import * as Sta from '../js/stats.js';
 import { plan as plan2 } from '../js/sync.js';
+import { search, formulas, WORDS } from '../js/search.js';
 
 const OUT = process.argv[2] || new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/parity.json', import.meta.url);
 const RAW = Number(process.env.RAW || 8);
@@ -85,8 +86,17 @@ const meta = UNITS.map((u) => ({
   skills: u.skills.map((s) => ({ id: s.id, title: s.title, sym: s.sym ?? null, icon: s.icon ?? null, desc: s.desc, card: s.card })),
 }));
 
-writeFileSync(OUT, JSON.stringify({ raw, questions, lessons, meta }));
-console.log(`${raw.length} Rohaufgaben, ${questions.length} Aufgaben, ${lessons.length} Lektionen → ${OUT}`);
+// Suche: alle Titel und Stichwörter, dazu Wörter von den Karten und alles, was Menschen sonst so tippen
+const show = (pieces) => pieces.map(([t, hit]) => (hit ? `⟦${t}⟧` : t)).join('');
+const cardWords = [...new Set(JSON.stringify(meta).split(/[\s"\\*[\]{}]+/))].filter((w) => w.length > 1).filter((_, i) => i % 9 === 0);
+const TYPED = ['', '  ', 'x', '*', '·', '%', '−', '-', '(', '"', '„', '?', '...', 'ⁿ', '€', '#', 'a', 'ae', 'ss', 'zi', 'Zins', 'ZINSEN', 'zinsen ', '5', '72', '72er', '72er-Regel', '1200', '1.200', '36000', '1,19',
+  '19%', '19 %', '19\u00a0%', 'p.a.', 'waehrung', 'Wa\u0308hrung', 'gross', 'größe', 'Prozentsätze', 'prozentsaetze', 'Zinseszinseffekt', 'Kontokorrentzinsen', 'US-Dollar', 'a-b-c', 'Einheit 7', 'Wie berechne ich den Grundwert?',
+  'wie viel', 'Monatszinsen berechnen', 'fremdwährung in euro', 'Euro in Fremdwährung', 'brutto netto', 'Dividende Devisen', 'Kredit Raten', 'Quantenphysik', 'asdf', '😀 Zins 😀', '**', '<b>', "'Rabatt'!", 'zins'.repeat(30)];
+const found = [...new Set([...meta.flatMap((u) => [u.title, ...u.skills.map((s) => s.title)]), ...Object.values(WORDS).flat(), ...cardWords, ...TYPED])]
+  .map((q) => ({ q, hits: search(q).map((h) => `${h.id} ${h.kind} ${show(h.title)} | ${show(h.text)}`) }));
+
+writeFileSync(OUT, JSON.stringify({ raw, questions, lessons, meta, words: WORDS, search: found, formulas: formulas().flatMap((g) => g.topics.map((t) => [String(g.unit), t.id, ...t.formulas])) }));
+console.log(`${raw.length} Rohaufgaben, ${questions.length} Aufgaben, ${lessons.length} Lektionen, ${found.length} Suchen → ${OUT}`);
 
 // ---------- Fortschritt: gespielte Tage, Statistik und Abgleich ----------
 // Swift spielt dieselben Lektionen nach (WebParityTests.swift) und muss auf denselben Stand kommen.
