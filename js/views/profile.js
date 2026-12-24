@@ -75,7 +75,7 @@ export function profileView(page) {
       <div class="card shield e" style="--i:2"><span class="o">${icon('shield')}</span><div><h2>Serienschutz</h2><p>${
         info.next ? `Noch ${plural(info.next, 'Lerntag', 'Lerntage')} in Folge bis zum nächsten.` : 'Dein Vorrat ist voll.'
       } Verpasst du einen Tag, bleibt deine Serie damit bestehen.</p></div><b role="img" aria-label="${info.have} von ${St.SHIELD_MAX} vorhanden">${info.have}<small>/${St.SHIELD_MAX}</small></b></div>
-      <div class="card e" id="c-week" style="--i:2"><div class="wh"><h3>XP der letzten 7 Tage</h3><span></span></div><div class="chart grow" style="height:180px"></div>
+      <div class="card e" id="c-week" style="--i:2"><div class="wh"><h2>XP der letzten 7 Tage</h2><span></span></div><div class="chart grow" style="height:180px"></div>
         <div class="tab${tableOpen ? ' open' : ''}"><button class="foldhead" data-a="table" aria-expanded="${tableOpen}">Als Tabelle anzeigen${icon('right', 'right')}</button><div class="fold"${tableOpen ? '' : ' inert'}><ul class="rows"></ul></div></div></div>
       <button class="ghost e" style="--i:3" data-a="stats">${icon('bars')}Alle Statistiken ansehen</button>
       ${section('Einheiten')}

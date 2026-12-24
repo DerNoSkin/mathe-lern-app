@@ -86,13 +86,15 @@ test('Fundstellen: Stücke ergeben den Text, lange Texte sind gekürzt', () => {
 });
 
 test('Formel gesucht: Der Treffer zeigt sie gleich', () => {
-  assert.deepEqual(search('Prozentwert')[0], { id: 'pw', kind: 'f', title: [['Prozentwert', true]], text: [['Prozentwert', true], [' = Grundwert · Prozentsatz : 100', false]] });
+  assert.deepEqual(search('Prozentwert')[0], { id: 'pw', kind: 'f', title: [['Prozentwert', true]], text: [['= Grundwert · Prozentsatz : 100', false]] });
+  assert.deepEqual(search('jahreszinsen kapital')[0].text, [['= ', false], ['Kapital', true], [' · Zinssatz : 100', false]]);
 });
 
 test('Formelsammlung enthält jede Formel der Lernkarten genau einmal, nach Einheiten', () => {
   const all = Object.values(SKILLS).flatMap((s) => s.card.filter((b) => b.f).map((b) => b.f));
   const list = formulas();
-  assert.deepEqual(list.flatMap((g) => g.topics.flatMap((t) => t.formulas)), all);
+  const full = (id, f) => (f.startsWith('=') ? `${SKILLS[id].title} ${f}` : f);
+  assert.deepEqual(list.flatMap((g) => g.topics.flatMap((t) => t.formulas.map((f) => full(t.id, f)))), all);
   for (const g of list) for (const t of g.topics) assert.equal(SKILLS[t.id].unit, g.unit);
   assert.ok(list.every((g) => g.topics.length && UNITS[g.unit]));
 });

@@ -159,7 +159,8 @@ export function search(query) {
     .map(({ x, show }) => {
       const [title, desc] = x.texts;
       const kind = show ? show.p.kind : 'desc';
-      const text = show ? pieces(show.p.text, marks(show.p.t, show.found)) : [[desc.text, false]];
+      const cut = kind === 'f' ? repeated(title.text, show.p.text) : 0;
+      const text = show ? pieces(show.p.text.slice(cut), marks(show.p.t, show.found).map(([a, b]) => [Math.max(0, a - cut), b - cut]).filter(([, b]) => b > 0)) : [[desc.text, false]];
       return { id: x.id, kind, title: pieces(title.text, marks(title.t, words.map((w) => places(title.t, w)))), text: kind === 'word' ? [[desc.text + ' · ', false], ...text] : text };
     });
 }
@@ -205,11 +206,14 @@ function pieces(text, marks) {
 }
 
 // ---------- Formelsammlung ----------
+/** Unter dem Titel „Grundwert“ genügt „= Prozentwert · 100 : Prozentsatz“: so viele Zeichen der Formel wiederholen den Titel */
+const repeated = (title, f) => (f.startsWith(title + ' = ') ? title.length + 1 : 0);
+
 /** Alle Formeln der Lernkarten nach Einheiten: [{ unit, topics: [{ id, formulas }] }]. Was keine Formel hat, fehlt. */
 export const formulas = () =>
   UNITS.map((u, unit) => ({
     unit,
-    topics: u.skills.map((s) => ({ id: s.id, formulas: s.card.filter((b) => b.f).map((b) => plain(b.f)) })).filter((x) => x.formulas.length),
+    topics: u.skills.map((s) => ({ id: s.id, formulas: s.card.filter((b) => b.f).map((b) => plain(b.f)).map((f) => f.slice(repeated(s.title, f))) })).filter((x) => x.formulas.length),
   })).filter((g) => g.topics.length);
 
 /** Formeln so vorlesen, wie man sie spricht (VoiceOver) */

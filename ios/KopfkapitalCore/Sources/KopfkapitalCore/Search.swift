@@ -263,7 +263,10 @@ public enum CardSearch {
         guard let s = h.show else {
             return SearchHit(id: h.topic.id, kind: .desc, title: title, text: [.init(text: h.topic.desc, hit: false)])
         }
-        let text = pieces(s.passage.text, marks(s.passage.t, s.places))
+        let full = s.passage.text
+        let cut = s.passage.kind == .f ? repeated(t.text, full) : 0
+        let found = marks(s.passage.t, s.places).filter { $0.upperBound > cut }.map { max(0, $0.lowerBound - cut) ..< $0.upperBound - cut }
+        let text = pieces(String(full.dropFirst(cut)), found)
         let lead = s.passage.kind == .word ? [SearchHit.Piece(text: h.topic.desc + " · ", hit: false)] : []
         return SearchHit(id: h.topic.id, kind: s.passage.kind, title: title, text: lead + text)
     }
@@ -316,6 +319,9 @@ public enum CardSearch {
 
 // MARK: Formelsammlung
 
+/// Unter dem Titel „Grundwert“ genügt „= Prozentwert · 100 : Prozentsatz“: so viele Zeichen der Formel wiederholen den Titel
+private func repeated(_ title: String, _ f: String) -> Int { f.hasPrefix(title + " = ") ? title.count + 1 : 0 }
+
 /// Die Formeln einer Einheit
 public struct FormulaGroup: Identifiable {
     public struct Topic: Identifiable {
@@ -332,7 +338,8 @@ public struct FormulaGroup: Identifiable {
         let topics: [Topic] = u.skills.compactMap { s in
             let list: [String] = s.card.compactMap { b in
                 guard case let .f(t) = b else { return nil }
-                return t.replacingOccurrences(of: "**", with: "")
+                let f = t.replacingOccurrences(of: "**", with: "")
+                return String(f.dropFirst(repeated(s.title, f)))
             }
             return list.isEmpty ? nil : Topic(id: s.id, formulas: list)
         }
