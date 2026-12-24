@@ -192,6 +192,27 @@ final class FlowTests: XCTestCase {
         wait(element(beginningWith: "Lerntage:"), "Kachel Lerntage")
     }
 
+    /// Tagesaufgaben und Wochenrückblick: Leiste und Hinweis im Lernpfad, beide Blätter, Rückblick in der Statistik, Jubel.
+    func testQuestsAndWeek() {
+        launch("week")
+        tap(button(containing: "von 3 geschafft"), "Leiste „Tagesaufgaben“")
+        wait(element(beginningWith: "Jede Lektion zählt mit."), "Blatt „Tagesaufgaben“")
+        tap(app.buttons["Fertig"], "Fertig (Tagesaufgaben)")
+        tap(app.buttons["Dein Wochenrückblick ist da"], "Hinweis auf den Rückblick")
+        wait(app.staticTexts["Deine Woche"], "Rückblick")
+        wait(element(beginningWith: "Lerntage:"), "Kachel Lerntage")
+        tap(app.buttons["Fertig"], "Fertig (Rückblick)")
+        XCTAssertFalse(app.buttons["Dein Wochenrückblick ist da"].waitForExistence(timeout: 1), "Hinweis kommt wieder")
+        tap(app.tabBars.buttons["Statistik"], "Tab Statistik")
+        tap(button(containing: "Wochenrückblick"), "Rückblick in der Statistik", scrolls: true)
+        wait(app.staticTexts["Deine Woche"], "Rückblick aus der Statistik")
+
+        launch("quests")
+        wait(app.staticTexts["Alles erledigt!"], "alle drei geschafft")
+        tap(app.buttons["Weiter"], "Weiter (Tagesaufgaben)")
+        wait(button(containing: "3 von 3 geschafft"), "Leiste mit drei geschafften Aufgaben")
+    }
+
     /// Blitzrunde: drei richtige Antworten zählen als drei Punkte. (Lange Runde: Der Simulator tippt langsam.)
     func testBlitz() {
         launch("path", blitz: 300)

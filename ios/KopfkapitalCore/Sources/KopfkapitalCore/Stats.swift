@@ -46,7 +46,7 @@ public struct PeriodStats: Equatable, Sendable {
 
 extension DayStat {
     /// Wurde an diesem Tag gelernt?
-    static func active(_ d: DayStat) -> Bool { d.n > 0 || d.xp > 0 || d.t > 0 }
+    public static func active(_ d: DayStat) -> Bool { d.n > 0 || d.xp > 0 || d.t > 0 }
 }
 
 /// Gewählter Zeitraum in der Statistik

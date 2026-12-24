@@ -41,6 +41,7 @@ function about(t) {
 }
 
 export function openWeek(from) {
+  seenWeek(from);
   const S = store.S;
   const r = weekReview(S, from);
   const { now: n, before: b } = r;

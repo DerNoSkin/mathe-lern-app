@@ -23,6 +23,7 @@ enum FlowItem {
     case result(LessonSession.Result)
     case streak
     case goal
+    case quests
     case achievement(Achievement)
 }
 
@@ -53,6 +54,10 @@ final class Store: ObservableObject {
     @Published var knowOpen: Int?
     /// Vorführmodus: Blatt eines Knotens im Lernpfad öffnen
     @Published var demoSheet: Int?
+    /// Wochenrückblick, der schon geöffnet oder weggetippt wurde (sein Montag) – nur auf diesem iPhone gemerkt
+    @Published var seenWeek: String? = Demo.scene == nil ? UserDefaults.standard.string(forKey: "kopfkapital.woche") : nil {
+        didSet { if persist { UserDefaults.standard.set(seenWeek, forKey: "kopfkapital.woche") } }
+    }
     /// Kurzer Hinweis unten (z. B. „Sicherungscode kopiert“)
     @Published var toast: Toast?
     private var toastTask: DispatchWorkItem?
@@ -304,6 +309,7 @@ final class Store: ObservableObject {
         var f: [FlowItem] = [.result(r)]
         if r.streakStarted { f.append(.streak) }
         if r.goalReached { f.append(.goal) }
+        if r.questsDone { f.append(.quests) }
         f += r.achievements.map { .achievement($0) }
         flow = f
         flowStep += 1

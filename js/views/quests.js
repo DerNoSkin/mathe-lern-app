@@ -60,9 +60,9 @@ export function pins(page) {
     else if (week) {
       // Geöffnet oder weggetippt: Der Hinweis hat seinen Zweck erfüllt, in der Statistik bleibt der Rückblick
       const { from } = week;
-      seenWeek(from);
-      hint(null);
       if (a === 'week') openWeek(from);
+      else seenWeek(from);
+      hint(null);
     }
   });
 
