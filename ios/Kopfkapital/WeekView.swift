@@ -142,13 +142,13 @@ struct WeekRow: View {
         } label: {
             CardBox(padding: 14) {
                 HStack(spacing: 12) {
-                    Image(systemName: "calendar").font(.system(size: 20, weight: .semibold)).foregroundColor(K.pri)
+                    Image(systemName: "calendar").font(.system(size: 20, weight: .semibold)).foregroundColor(K.pri).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Wochenrückblick").font(rounded(16)).foregroundColor(K.ink)
                         Text(weekSpan(from)).font(.system(size: 13)).foregroundColor(K.ink2)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(K.ink3)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundColor(K.ink3).accessibilityHidden(true)
                 }
             }
         }
