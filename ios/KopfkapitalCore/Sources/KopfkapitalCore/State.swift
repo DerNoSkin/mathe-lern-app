@@ -430,8 +430,12 @@ public struct AppState: Codable, Equatable {
             out.skills[id] = o
         }
         out.mistakes = [:]
+        // Eine ältere App kennt neue Fertigkeiten nicht und verwirft deren Fehler. Wurde dort nichts dazu beantwortet, ist auch nichts erledigt.
+        func answered(_ s: AppState, _ k: String) -> Int { MistakeKind(key: k).flatMap { s.skills[$0.skill]?.t } ?? 0 }
         for k in Set(local.mistakes.keys).union(remote.mistakes.keys) {
-            let n = min(mistakeCap, (remote.mistakes[k] ?? 0) + (local.mistakes[k] ?? 0) - (base.mistakes[k] ?? 0))
+            let b = base.mistakes[k] ?? 0
+            let r = answered(remote, k) > answered(base, k) ? remote.mistakes[k] ?? 0 : max(remote.mistakes[k] ?? 0, b)
+            let n = min(mistakeCap, r + (local.mistakes[k] ?? 0) - b)
             if n > 0 { out.mistakes[k] = n }
         }
         // Einstellungen: was hier geändert wurde, gilt; sonst der fremde Wert
@@ -652,6 +656,7 @@ public struct Achievement: Identifiable {
         Achievement(id: "u6", title: "Prozent-Profi", desc: "Prozentrechnung gemeistert", icon: "trophy") { $0.unitDone(5) },
         Achievement(id: "u8", title: "Zinsfuchs", desc: "Zinsrechnung gemeistert", icon: "trophy") { $0.unitDone(7) },
         Achievement(id: "u10", title: "Devisenkenner", desc: "Devisen gemeistert", icon: "trophy") { $0.unitDone(9) },
+        Achievement(id: "u12", title: "Praxisprofi", desc: "Bankpraxis gemeistert", icon: "trophy") { $0.unitDone(11) },
         Achievement(id: "all", title: "Kopfkapitalist", desc: "Alle Einheiten abgeschlossen", icon: "crown") { $0.currentNode >= Curriculum.nodes.count },
     ]
 }

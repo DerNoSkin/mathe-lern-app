@@ -96,8 +96,8 @@ final class StateTests: XCTestCase {
         s.completeUnitsBefore(Curriculum.units.count, today: T)
         XCTAssertEqual(s.currentNode, Curriculum.nodes.count)
         XCTAssert(Achievement.all.first { $0.id == "all" }!.test(s))
-        XCTAssertEqual(Curriculum.nodes.count, 52)
-        XCTAssertEqual(Curriculum.allSkills.count, 41)
+        XCTAssertEqual(Curriculum.nodes.count, 57)
+        XCTAssertEqual(Curriculum.allSkills.count, 45)
     }
 
     func testMergeKeepsProgress() {

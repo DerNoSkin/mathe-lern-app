@@ -158,7 +158,7 @@ const r72 = {
 };
 
 /** Stückzahl · Preis im Kopf: über 100 (50 = die Hälfte, 25 = ein Viertel) oder erst die Ziffer, dann die Nullen. */
-function countSteps(n, x) {
+export function countSteps(n, x) {
   const r = clean(n * x);
   const h = clean(100 * x);
   if (n === 150) return [`100 · ${eur(x)} = ${eur(h)}`, `50 · ${eur(x)} = die Hälfte davon = ${eur(h / 2)}`, `${eur(h)} + ${eur(h / 2)} = ${eur(r)}`];

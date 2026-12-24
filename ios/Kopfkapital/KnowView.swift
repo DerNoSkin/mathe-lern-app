@@ -16,6 +16,10 @@ private let CHEAT: [(String, String)] = [
     ("Annuität pro Jahr", "Darlehen · (Zins + Tilgung) : 100"),
     ("Devisen (Mengennotierung)", "Fremdwährung = Euro · Kurs"),
     ("Geld- oder Briefkurs?", "Kunde kauft Devisen → Geldkurs, verkauft → Briefkurs"),
+    ("Skonto als Jahreszins (Überschlag)", "Skontosatz · 360 : (Zahlungsziel − Skontofrist)"),
+    ("Ausgabepreis (Fonds)", "Rücknahmepreis + Ausgabeaufschlag"),
+    ("Abgeltungsteuer", "(Ertrag − Freistellungsauftrag) : 4, dazu 5,5 % Soli auf die Steuer"),
+    ("Eigenkapitalquote", "Eigenkapital : Bilanzsumme · 100"),
 ]
 
 struct KnowView: View {

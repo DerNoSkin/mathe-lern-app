@@ -5,7 +5,7 @@ public enum Curriculum {
     public static let levels = 3
 
     public static let units: [LearnUnit] = {
-        let us: [LearnUnit] = [U01.unit, U02.unit, U03.unit, U04.unit, U05.unit, U06.unit, U07.unit, U08.unit, U09.unit, U10.unit, U11.unit].map(nonBreaking)
+        let us: [LearnUnit] = [U01.unit, U02.unit, U03.unit, U04.unit, U05.unit, U06.unit, U07.unit, U08.unit, U09.unit, U10.unit, U11.unit, U12.unit].map(nonBreaking)
         for (ui, u) in us.enumerated() {
             u.index = ui
             for (si, s) in u.skills.enumerated() {
