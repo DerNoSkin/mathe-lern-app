@@ -206,19 +206,26 @@ final class MistakeTests: XCTestCase {
         XCTAssertEqual(AppState.from(json: Data(#"{"v":1}"#.utf8))?.mistakes, [:])
     }
 
+    /// Zu jedem Thema gilt der Stand, in dem zuletzt geübt wurde
     func testMergeTakesTheNewerState() {
         var old = state(["add:1": 3])
+        old.skills["add"] = SkillProgress(lv: 1, c: 5, t: 8)
         old.addDay(xp: 10, n: 1, today: day)
         old.updatedAt = 1000
-        var new = state(["sub:1": 1])
-        new.updatedAt = 2000
         // Frische Installation: neuer, aber noch ohne Lektion
+        var new = state([:])
+        new.updatedAt = 2000
         for m in [AppState.merge(old, new), AppState.merge(new, old)] { XCTAssertEqual(m.mistakes, ["add:1": 3]) }
+        // Dort nur etwas anderes geübt: Beides ist noch offen
+        new = state(["sub:1": 1])
+        new.skills["sub"] = SkillProgress(lv: 1, c: 7, t: 8)
         new.addDay(xp: 10, n: 1, today: day)
-        for m in [AppState.merge(old, new), AppState.merge(new, old)] { XCTAssertEqual(m.mistakes, ["sub:1": 1]) }
+        new.updatedAt = 2000
+        for m in [AppState.merge(old, new), AppState.merge(new, old)] { XCTAssertEqual(m.mistakes, ["add:1": 3, "sub:1": 1]) }
         // Inzwischen alles erledigt: Der ältere Stand bringt die Fehler nicht zurück
+        new.skills["add"] = SkillProgress(lv: 1, c: 8, t: 11)
         new.mistakes = [:]
-        XCTAssertEqual(AppState.merge(old, new).mistakes, [:])
+        for m in [AppState.merge(old, new), AppState.merge(new, old)] { XCTAssertEqual(m.mistakes, [:]) }
     }
 
     /// Wiederholung in der Lektion: immer eine andere Aufgabe, auch bei Themen mit wenigen Varianten

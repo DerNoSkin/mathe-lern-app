@@ -3,18 +3,23 @@
 
 const NUMBER = /\d+(?:\.\d{3})*(?:,\d+)?/g;
 
-/** Alle Zahlen eines Textes außer Brüchen („1/6 Jahr“): Stelle, Wert und Einheit (nur % und €) */
+/**
+ * Alle Zahlen eines Textes außer Brüchen („1/6 Jahr“) und Ordnungszahlen („der 31. zählt“): Stelle, Wert und Einheit (nur %
+ * und €). Hundertstel zählen als Prozent: „8/100“ verrät 8 %.
+ */
 const numbers = (s) =>
   [...s.matchAll(NUMBER)]
     .map((m) => ({ at: m.index, to: m.index + m[0].length, v: Number(m[0].replace(/\./g, '').replace(',', '.')) }))
-    .filter((n) => s[n.at - 1] !== '/' && s[n.to] !== '/')
-    .map((n) => ({ ...n, u: /^\s?([%€])/.exec(s.slice(n.to))?.[1] ?? '' }));
+    .map((n) => ({ ...n, of100: /^\/100(?!\d)/.test(s.slice(n.to)) }))
+    .filter((n) => s[n.at - 1] !== '/' && (n.of100 || !/^(\/|\.(\s|$))/.test(s.slice(n.to))))
+    .map((n) => ({ ...n, u: n.of100 ? '%' : (/^\s?([%€])/.exec(s.slice(n.to))?.[1] ?? '') }));
 
 /** Das richtige Ergebnis, wie es in den Schritten steht ('': unbekannt) */
 function result(q) {
   if (q.type !== 'tf') return q.answerText;
   if (!q.correct) return q.answerText.split('richtig ist ')[1] ?? '';
-  return q.claim ? q.claim.replace('Antwort: ', '') : (q.prompt.split(' = ')[1] ?? '');
+  // Beim Plausibilitätscheck (kein expr) unbekannt wie bei „Stimmt nicht“: Sonst verriete die Zahl der Tipps die Antwort
+  return q.claim ? q.claim.replace('Antwort: ', '') : q.expr ? (q.prompt.split(' = ')[1] ?? '') : '';
 }
 
 /** Welche Zahlen des Schritts das Ergebnis verraten */
@@ -22,7 +27,7 @@ function reveals(s, goal, task) {
   const hits = numbers(s).filter((n) => n.v === goal.v && (!n.u || n.u === goal.u));
   const eq = s.lastIndexOf('=');
   if (eq < 0) return hits;
-  const right = hits.filter((n) => n.at > eq);
+  const right = hits.filter((n) => n.at > eq || n.of100);
   if (right.length) return right;
   // Links vom Gleichheitszeichen nur bei einer Umkehraufgabe: „6 · 3 = 18“ für 18 : 6, nicht „6 · 5 = 30“ als Zwischenschritt
   const goals = numbers(s.slice(eq));
@@ -47,8 +52,8 @@ export function hints(q) {
       continue;
     }
     const masked = hits.reduceRight((t, n) => `${t.slice(0, n.at)}…${t.slice(n.to)}`, s);
-    // „6 · 8 = …“ steht schon in der Aufgabe
-    if (!text.includes(masked.split(' = …')[0])) out.push(masked);
+    // „6 · 8 = …“ steht schon in der Aufgabe, „= … %“ sagt gar nichts
+    if (!text.includes(` ${masked}`.split(' = …')[0].trim())) out.push(masked);
     return out;
   }
   // Das Ergebnis war nicht zu erkennen: Der letzte Schritt könnte es verraten, ohne bekanntes Ergebnis jeder weitere

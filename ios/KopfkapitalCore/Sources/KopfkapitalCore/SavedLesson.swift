@@ -68,17 +68,19 @@ extension LessonSession {
     var isSound: Bool {
         func skillOK(_ id: String, _ lv: Int) -> Bool { Curriculum.skills[id] != nil && (0 ... Curriculum.levels).contains(lv) }
         func questionOK(_ q: Question) -> Bool {
-            guard skillOK(q.skill, q.level), !q.steps.isEmpty else { return false }
+            guard skillOK(q.skill, q.level), q.level > 0, !q.steps.isEmpty else { return false }
             switch q.type {
             case .input: return q.answer?.isFinite == true
             case .choice: return q.options.map { $0.indices.contains(q.correctIndex ?? -1) } ?? false
             case .tf: return q.correctBool != nil
             }
         }
-        guard items.allSatisfy({ questionOK($0.q) && (0 ... slots).contains($0.slot) }),
-              items.indices.contains(i), items.indices.contains(slots - 1),
-              [done, right, wrong, retries, combo, best, score, hints, activeMs].allSatisfy({ $0 >= 0 }),
-              log.allSatisfy({ skillOK($0.skill, $0.lv) && $0.ms >= 0 }), missed.allSatisfy({ questionOK($0.q) }),
+        // Mit Obergrenze: Beim Weiterzählen darf nichts überlaufen
+        func count(_ n: Int, max: Int = 1_000_000) -> Bool { (0 ... max).contains(n) }
+        guard slots > 0, slots <= items.count, items.indices.contains(i), blitzEnd == nil,
+              items.allSatisfy({ questionOK($0.q) && (0 ... slots).contains($0.slot) }),
+              [done, right, wrong, retries, combo, best, score, hints].allSatisfy({ count($0) }), count(activeMs, max: 1_000_000_000),
+              log.allSatisfy({ skillOK($0.skill, $0.lv) && $0.lv > 0 && count($0.ms) }), missed.allSatisfy({ questionOK($0.q) }),
               input.allSatisfy({ $0 == "," || ("0" ... "9").contains($0) }), phase == .ask || ok != nil
         else { return false }
         if kind == .skill || skill != nil, !skillOK(skill ?? "", lv) { return false }

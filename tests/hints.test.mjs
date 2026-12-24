@@ -34,9 +34,30 @@ test('Tipps zeigen den Lösungsweg, aber nie das Ergebnis', () => {
   assert.deepEqual(hints(q('6 Leute brauchen 5 Stunden. Wie lange brauchen 5?', '6 Std.', ['1 bräuchte 6 · 5 = 30 Stunden', '30 : 5 = 6 Stunden'])), ['1 bräuchte 6 · 5 = 30 Stunden', '30 : 5 = … Stunden']);
   // Ergebnis in Worten, und „Stimmt das?“ mit richtiger, falscher und ohne Lösung
   assert.deepEqual(hints(q('Kunde kauft Devisen', 'Geldkurs', ['Die Bank verkauft sie', 'Es gilt der Geldkurs'], { type: 'choice' })), ['Die Bank verkauft sie']);
-  assert.deepEqual(hints(q('28 : 4 = 7', 'Stimmt', ['4 · 7 = 28', 'also 28 : 4 = 7'], { type: 'tf', correct: true })), ['4 · … = 28']);
-  assert.deepEqual(hints(q('28 : 4 = 8', 'Stimmt nicht – richtig ist 7', ['4 · 7 = 28', 'also 28 : 4 = 7'], { type: 'tf', correct: false })), ['4 · … = 28']);
+  assert.deepEqual(hints(q('28 : 4 = 7', 'Stimmt', ['4 · 7 = 28', 'also 28 : 4 = 7'], { type: 'tf', correct: true, expr: true })), ['4 · … = 28']);
+  assert.deepEqual(hints(q('28 : 4 = 8', 'Stimmt nicht – richtig ist 7', ['4 · 7 = 28', 'also 28 : 4 = 7'], { type: 'tf', correct: false, expr: true })), ['4 · … = 28']);
   assert.deepEqual(hints(q('297 − 199 = 198', 'Stimmt nicht', ['300 − 200 = 100', 'Genau: 98', '198 kann nicht stimmen.'], { type: 'tf', correct: false })), ['300 − 200 = 100']);
+  // Hundertstel sind Prozent
+  assert.deepEqual(hints(q('Rendite?', '8 %', ['3 € von 37,50 € = 2/25 = 8/100', '= 8 %'])), ['3 € von 37,50 € = 2/25 = …/100']);
+  assert.deepEqual(hints(q('Auslauf?', '90 %', ['Anteil: 9/10', '9/10 = 90/100 = 90 %'])), ['Anteil: 9/10', '9/10 = …/100 = … %']);
+  assert.deepEqual(hints(q('Rate?', '8 €', ['Anteil: 8/100', '100 € · 8/100 = 8 €'])), ['Anteil: 8/100', '100 € · 8/100 = … €']);
+  // Ein Datum ist nicht das Ergebnis
+  assert.deepEqual(hints(q('31.10. bis 01.12.', '31 Tage', ['Der 31. zählt wie der 30.', '60 − 29 = 31 Tage'])), ['Der 31. zählt wie der 30.', '60 − 29 = … Tage']);
+  // „= … %“ allein hilft nicht
+  assert.deepEqual(hints(q('50 € von 100 €', '50 %', ['50 € ist die Hälfte von 100 €', '= 50 %'])), ['50 € ist die Hälfte von 100 €']);
+});
+
+test('„Stimmt das?“: Die Tipps sind dieselben, ob es stimmt oder nicht', () => {
+  setSeed(6);
+  for (const id of Object.keys(SKILLS)) for (const lv of [1, 2, 3]) for (let i = 0; i < 80; i++) {
+    const x = makeQuestion(id, lv);
+    if (x.type !== 'tf') continue;
+    const res = x.answerText.split('richtig ist ')[1] ?? (x.claim ?? (x.expr ? x.prompt.split(' = ')[1] : '')).replace('Antwort: ', '');
+    // Dieselbe Aufgabe mit der anderen Antwort (die Behauptung selbst spielt für die Tipps nur bei „Stimmt“ eine Rolle)
+    const yes = { ...x, correct: true, answerText: 'Stimmt', ...(x.claim ? { claim: `Antwort: ${res}` } : x.expr ? { prompt: `${x.prompt.split(' = ')[0]} = ${res}` } : {}) };
+    const no = { ...x, correct: false, answerText: res ? `Stimmt nicht – richtig ist ${res}` : 'Stimmt nicht' };
+    assert.deepEqual(hints(yes), hints(no), `${id}/${lv}: ${x.prompt}`);
+  }
 });
 
 test('Kein Tipp verrät das Ergebnis, und fast jede Aufgabe hat einen', () => {

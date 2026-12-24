@@ -157,30 +157,6 @@ func diffQuestion(_ s: Question, _ j: FixQuestion) -> [String] {
     return d
 }
 
-/// Bewusste Abweichungen: Hier rechnet die Web-Version falsch, die Swift-Version richtig (siehe RobustnessTests).
-/// Erkannt wird die fehlerhafte JS-Aufgabe an ihren eigenen Zahlen; nur die betroffenen Felder bleiben
-/// ungeprüft. Beide Korrekturen ziehen keine zusätzlichen Zufallszahlen – dass alle folgenden Aufgaben
-/// gleich bleiben, zeigt der Lektionsvergleich.
-enum KnownFix {
-    static func skipped(_ skill: String, story: String?, steps: [String]?) -> Set<String> {
-        // Kreditkosten: 6.000/12.000/24.000 € in 36 Raten ergaben eine krumme, gerundet angezeigte Rate.
-        if skill == "rate", let s = story, s.contains(" wird mit 36 Monatsraten zu je "),
-           ["6.000", "12.000", "24.000"].contains(where: { s.hasPrefix("Ein Kredit über \($0)\u{A0}€") }) {
-            return ["story", "steps", "wrong", "options", "claim"]
-        }
-        // Aktienkurs: „1 % = 3 € : 8 = 0,38 €“ – mal 100 ergibt nicht den Kurs im nächsten Schritt.
-        if skill == "akt", let st = steps, st.count == 3, st[1].hasPrefix("1 % = "), st[2].hasPrefix("100 % = "),
-           abs(number(after: " = ", in: st[1], last: true) * 100 - number(after: "100 % = ", in: st[2])) > 1e-6 {
-            return ["steps"]
-        }
-        return []
-    }
-
-    static func filter(_ d: [String], _ skip: Set<String>) -> [String] {
-        skip.isEmpty ? d : d.filter { line in !skip.contains { line.hasPrefix($0 + ":") } }
-    }
-}
-
 final class ParityTests: XCTestCase {
     override func tearDown() { Rand.setSeed(nil) }
 
@@ -192,7 +168,7 @@ final class ParityTests: XCTestCase {
             guard let skill = Curriculum.skills[e.skill] else { continue }
             Rand.setSeed(e.seed)
             let r = skill.generate(e.lv)
-            let d = KnownFix.filter(diffRaw(r, e.r), KnownFix.skipped(e.skill, story: e.r.story, steps: e.r.steps))
+            let d = diffRaw(r, e.r)
             checked += 1
             if !d.isEmpty { failures.append("\(e.skill) Stufe \(e.lv) Seed \(e.seed):\n  " + d.joined(separator: "\n  ")) }
         }
@@ -209,7 +185,7 @@ final class ParityTests: XCTestCase {
             guard Curriculum.skills[e.skill] != nil else { continue }
             Rand.setSeed(e.seed)
             let q = Engine.makeQuestion(e.skill, e.lv)
-            let d = KnownFix.filter(diffQuestion(q, e.q), KnownFix.skipped(e.skill, story: e.q.story, steps: e.q.steps))
+            let d = diffQuestion(q, e.q)
             checked += 1
             if !d.isEmpty { failures.append("\(e.skill) Stufe \(e.lv) Seed \(e.seed):\n  " + d.joined(separator: "\n  ")) }
         }
@@ -246,7 +222,7 @@ final class ParityTests: XCTestCase {
                 continue
             }
             for (i, (s, j)) in zip(qs, l.qs).enumerated() {
-                let d = KnownFix.filter(diffQuestion(s, j), KnownFix.skipped(j.skill, story: j.story, steps: j.steps))
+                let d = diffQuestion(s, j)
                 if !d.isEmpty {
                     failures.append("\(l.kind) Seed \(l.seed) Aufgabe \(i):\n  " + d.joined(separator: "\n  "))
                     break

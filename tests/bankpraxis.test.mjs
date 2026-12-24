@@ -110,6 +110,9 @@ test('Abgleich mit einer älteren App verliert nichts aus Einheiten, die sie nic
   St.recordAnswer(remote, 'add', true);
   delete remote.mistakes['add:1'];
   assert.deepEqual(St.mergeSync(mine, remote, base).mistakes, { 'fon:1': 2 });
+  // Ebenso ohne gemeinsamen Ausgangsstand, etwa mit einem Sicherungscode der alten App
+  assert.deepEqual(St.merge(mine, remote).mistakes, { 'fon:1': 2 });
+  assert.deepEqual(St.merge(remote, mine).mistakes, { 'fon:1': 2 });
   // Hier erledigt und dort verworfen: bleibt erledigt
   St.fixMistake(mine, 'fon', 1);
   assert.deepEqual(St.mergeSync(mine, remote, base).mistakes, { 'fon:1': 1 });

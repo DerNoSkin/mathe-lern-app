@@ -40,6 +40,9 @@ final class BankpraxisTests: XCTestCase {
         remote.skills["add"]?.t += 1
         remote.mistakes["add:1"] = nil
         XCTAssertEqual(AppState.mergeSync(local: mine, remote: remote, base: base).mistakes, ["fon:1": 2])
+        // Ebenso ohne gemeinsamen Ausgangsstand, etwa mit einem Sicherungscode der alten App
+        XCTAssertEqual(AppState.merge(mine, remote).mistakes, ["fon:1": 2])
+        XCTAssertEqual(AppState.merge(remote, mine).mistakes, ["fon:1": 2])
         // Hier erledigt und dort verworfen: bleibt erledigt
         XCTAssertTrue(mine.fixMistake(MistakeKind(skill: "fon", lv: 1)))
         XCTAssertEqual(AppState.mergeSync(local: mine, remote: remote, base: base).mistakes, ["fon:1": 1])

@@ -342,6 +342,9 @@ public struct AppState: Codable, Equatable {
 
     // MARK: Zusammenführen
 
+    /// So viele Aufgaben sind zum Thema eines offenen Fehlers beantwortet
+    private func answered(_ key: String) -> Int { MistakeKind(key: key).flatMap { skills[$0.skill]?.t } ?? 0 }
+
     /// Zwei Stände zusammenführen (z. B. nach dem Einspielen eines Sicherungscodes): Fortschritt geht nie verloren.
     public static func merge(_ a: AppState, _ b: AppState) -> AppState {
         // Wurde auf einem Gerät zurückgesetzt, zählt der ältere Stand des anderen nicht mehr.
@@ -349,8 +352,10 @@ public struct AppState: Codable, Equatable {
         if b.resetAt > a.updatedAt { return b }
         let aNewer = a.updatedAt >= b.updatedAt
         var out = aNewer ? a : b
-        // Offene Fehler: Der neuere Stand weiß, was inzwischen erledigt ist – es sei denn, dort wurde noch nie gelernt
-        if out.lessonsDone == 0 { out.mistakes = (aNewer ? b : a).mistakes }
+        // Offene Fehler: Der neuere Stand weiß, was inzwischen erledigt ist. Wurde dort zu dem Thema nichts mehr beantwortet, bleiben
+        // die des älteren – auch weil eine ältere App neue Themen nicht kennt und deren Fehler verwirft.
+        let old = aNewer ? b : a
+        for (k, n) in old.mistakes where old.answered(k) >= out.answered(k) { out.mistakes[k] = max(out.mistakes[k] ?? 0, n) }
         out.onboarded = a.onboarded || b.onboarded
         out.createdAt = a.createdAt < b.createdAt ? a.createdAt : b.createdAt
         out.updatedAt = max(a.updatedAt, b.updatedAt)
@@ -431,10 +436,9 @@ public struct AppState: Codable, Equatable {
         }
         out.mistakes = [:]
         // Eine ältere App kennt neue Fertigkeiten nicht und verwirft deren Fehler. Wurde dort nichts dazu beantwortet, ist auch nichts erledigt.
-        func answered(_ s: AppState, _ k: String) -> Int { MistakeKind(key: k).flatMap { s.skills[$0.skill]?.t } ?? 0 }
         for k in Set(local.mistakes.keys).union(remote.mistakes.keys) {
             let b = base.mistakes[k] ?? 0
-            let r = answered(remote, k) > answered(base, k) ? remote.mistakes[k] ?? 0 : max(remote.mistakes[k] ?? 0, b)
+            let r = remote.answered(k) > base.answered(k) ? remote.mistakes[k] ?? 0 : max(remote.mistakes[k] ?? 0, b)
             let n = min(mistakeCap, r + (local.mistakes[k] ?? 0) - b)
             if n > 0 { out.mistakes[k] = n }
         }

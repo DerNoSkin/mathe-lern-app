@@ -198,6 +198,9 @@ const clone = (s) => normalize(JSON.parse(toJSON(s)));
 const keys = (a, b) => new Set([...Object.keys(a), ...Object.keys(b)]);
 const max = Math.max;
 
+/** So viele Aufgaben sind zum Thema eines offenen Fehlers beantwortet */
+const answered = (s, k) => s.skills[mistakeKind(k)?.skill]?.t || 0;
+
 /** Zwei Stände zusammenführen (z. B. nach einem Sicherungscode): Fortschritt geht nie verloren. */
 export function merge(a, b) {
   a = normalize(a);
@@ -207,8 +210,10 @@ export function merge(a, b) {
   if (b.resetAt > a.updatedAt) return b;
   const aNewer = a.updatedAt >= b.updatedAt;
   const out = clone(aNewer ? a : b);
-  // Offene Fehler: Der neuere Stand weiß, was inzwischen erledigt ist – es sei denn, dort wurde noch nie gelernt
-  if (lessonsDone(out) === 0) out.mistakes = { ...(aNewer ? b : a).mistakes };
+  // Offene Fehler: Der neuere Stand weiß, was inzwischen erledigt ist. Wurde dort zu dem Thema nichts mehr beantwortet, bleiben
+  // die des älteren – auch weil eine ältere App neue Themen nicht kennt und deren Fehler verwirft.
+  const old = aNewer ? b : a;
+  for (const [k, n] of Object.entries(old.mistakes)) if (answered(old, k) >= answered(out, k)) out.mistakes[k] = max(out.mistakes[k] || 0, n);
   out.onboarded = a.onboarded || b.onboarded;
   out.createdAt = a.createdAt < b.createdAt ? a.createdAt : b.createdAt;
   for (const k of ['updatedAt', 'resetAt', 'perfect', 'blitzBest', 'comboBest', 'examBest']) out[k] = max(a[k], b[k]);
@@ -271,7 +276,6 @@ export function mergeSync(local, remote, base) {
   }
   out.mistakes = {};
   // Eine ältere App kennt neue Fertigkeiten nicht und verwirft deren Fehler. Wurde dort nichts dazu beantwortet, ist auch nichts erledigt.
-  const answered = (s, k) => s.skills[mistakeKind(k)?.skill]?.t || 0;
   for (const k of [...keys(local.mistakes, remote.mistakes)].sort()) {
     const b = base.mistakes[k] || 0;
     const r = answered(remote, k) > answered(base, k) ? remote.mistakes[k] || 0 : max(remote.mistakes[k] || 0, b);

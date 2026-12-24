@@ -33,17 +33,17 @@ const texts = (v) => Array.isArray(v) && v.length > 0 && v.every(text);
 const bool = (v) => typeof v === 'boolean';
 const goodSkill = (id, lv) => text(id) && Object.hasOwn(SKILLS, id) && int(lv, LEVELS);
 const goodQuestion = (q) =>
-  goodSkill(q.skill, q.level) && [q.story, q.prompt, q.unit, q.label, q.answerText].every(text) && texts(q.steps) &&
+  goodSkill(q.skill, q.level) && q.level > 0 && [q.story, q.prompt, q.unit, q.label, q.answerText].every(text) && texts(q.steps) &&
   (q.type === 'input' ? Number.isFinite(q.answer) : q.type === 'tf' ? bool(q.correct) : q.type === 'choice' && texts(q.options) && int(q.correct, q.options.length - 1));
 const goodLesson = (l) =>
   text(l.kind) && resumable(l) && ['ask', 'feedback'].includes(l.phase) &&
   l.items.length > 0 && l.items.every((x) => goodQuestion(x.q) && int(x.slot, l.slots)) && l.slots > 0 &&
   [l.i, l.slots - 1].every((n) => int(n, l.items.length - 1)) &&
   [l.done, l.right, l.wrong, l.retries, l.combo, l.best, l.score, l.hints, l.lv].every((n) => int(n)) &&
-  [l.start, l.askedAt, l.activeMs, l.answeredAt ?? 0].every(Number.isFinite) &&
-  l.log.every((e) => goodSkill(e.skill, e.lv) && bool(e.ok) && int(e.ms)) &&
+  int(l.activeMs, 1e9) && [l.start, l.askedAt, l.answeredAt ?? 0].every(Number.isFinite) && l.blitzEnd === null &&
+  l.log.every((e) => goodSkill(e.skill, e.lv) && e.lv > 0 && bool(e.ok) && int(e.ms)) &&
   l.missed.every((m) => goodQuestion(m.q) && text(m.given)) &&
-  /^\d*(,\d*)?$/.test(l.input) && (l.phase === 'ask' || bool(l.ok)) &&
+  text(l.input) && /^\d*(,\d*)?$/.test(l.input) && (l.phase === 'ask' || bool(l.ok)) &&
   (l.kind === 'skill' || l.skill !== null ? goodSkill(l.skill, l.lv) : true) &&
   (l.kind === 'review' || l.unit !== null ? int(l.unit, UNITS.length - 1) : true) &&
   (l.kind === 'jump' ? int(l.target, UNITS.length - 1) : true);
