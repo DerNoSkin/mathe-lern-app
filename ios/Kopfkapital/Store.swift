@@ -45,6 +45,9 @@ final class Store: ObservableObject {
         get { lessonModel.session }
         set { lessonModel.session = newValue }
     }
+    /// Unterbrochene Lektion vom Gerät, die sich fortsetzen lässt (siehe Resume.swift)
+    @Published var interrupted: SavedLesson?
+    let lessonFile: LessonFile
     @Published var flow: [FlowItem] = []
     /// Zählt die Bildschirme nach einer Lektion (jeder bekommt so frische Animationen und Töne)
     @Published var flowStep = 0
@@ -82,6 +85,7 @@ final class Store: ObservableObject {
             ?? FileManager.default.temporaryDirectory
         url = dir.appendingPathComponent("kopfkapital-progress.json")
         persist = Demo.scene == nil
+        lessonFile = LessonFile(persist ? dir.appendingPathComponent("kopfkapital-lesson.json") : nil)
         state = persist ? AppState() : Demo.state()
         load(final: false)
         Demo.apply(self)
@@ -105,6 +109,7 @@ final class Store: ObservableObject {
             }
             state = start.state
             customChoice = (try? Data(contentsOf: customURL)).flatMap { try? JSONDecoder().decode(TrainingChoice.self, from: $0) }
+            interrupted = lessonFile.read()
             // Datei da, aber nicht zu gebrauchen (beschädigt, aus einer neueren Version oder leer neben einer guten Kopie):
             // nicht beim nächsten Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
             if start.source != .file, (try? url.checkResourceIsReachable()) == true {
@@ -181,7 +186,9 @@ final class Store: ObservableObject {
     /// Die App geht in den Hintergrund. Danach hält iOS sie an, deshalb hier auf die Sicherheitskopie warten.
     func saveForBackground() {
         save()
+        keepLesson()
         vault.finish()
+        lessonFile.finish()
     }
 
     /// Nach dem Neuaufspielen oder mit einem Sicherungscode ist die Erinnerung eingeschaltet, iOS hat hier aber noch nie nach
@@ -264,6 +271,7 @@ final class Store: ObservableObject {
 
     /// Schnellstart (App-Symbol, Siri)
     func start(_ a: QuickAction) {
+        if a == .next, unfinished != nil { return resumeLesson() }
         guard QuickAction.available(state).contains(a) else { return showToast(a.unavailable) }
         switch a {
         case .next: startNode(state.currentNode)
@@ -308,6 +316,7 @@ final class Store: ObservableObject {
     func quitLesson() {
         // Läuft die Blitzrunde ab, während noch gefragt wird, bleibt das Ergebnis stehen
         guard screen == .lesson else { return }
+        releaseLesson()
         screen = nil
     }
 
@@ -315,6 +324,7 @@ final class Store: ObservableObject {
         guard screen == .lesson, let l = lesson else { return }
         let now = Date()
         let r = l.finish(into: &state, now: now, today: Day.str(now))
+        releaseLesson()
         save()
         var f: [FlowItem] = [.result(r)]
         if r.streakStarted { f.append(.streak) }
@@ -403,6 +413,7 @@ final class Store: ObservableObject {
         imp.updatedAt = max(imp.updatedAt, state.resetAt + 1)
         state = AppState.merge(state, imp)
         state.onboarded = true
+        dropLesson()
         commit()
         askForReminder()
         if screen == .onboarding { screen = nil }
@@ -415,6 +426,7 @@ final class Store: ObservableObject {
         s.settings = state.settings
         s.settings.goal = 20
         state = s
+        dropLesson()
         commit()
         tab = .learn
         screen = .onboarding

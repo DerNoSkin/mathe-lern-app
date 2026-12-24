@@ -240,6 +240,17 @@ main { position: relative; flex: 1; min-height: 0; }
 @keyframes hopshadow { 50% { transform: scale(.7); } }
 
 /* ---------- Lernpfad ---------- */
+/* Unterbrochene Lektion (views/resume.js): bleibt über dem Pfad stehen */
+.resume { position: sticky; z-index: 2; top: -4px; display: flex; align-items: center; border-radius: 20px; background: var(--sheet); border: 1.5px solid var(--line); --cut: var(--pri); box-shadow: 0 6px 24px rgba(0, 0, 0, .1); animation: enter var(--smooth-d) var(--smooth) backwards; }
+.resume .go { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 12px 0 12px 14px; text-align: left; }
+.resume .o { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--pri); color: #fff; font-size: 22px; }
+.resume .t { flex: 1; min-width: 0; }
+.resume b { display: block; font: 700 17px/1.25 var(--r); }
+.resume b + span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.3; color: var(--ink2); }
+.resume .part { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+.resume .part > .meter { flex: 1; }
+.resume small { font: 600 13px/1.2 var(--r); font-variant-numeric: tabular-nums; color: var(--ink3); }
+.resume .xbtn { font-size: 18px; }
 #p-learn > * + * { margin-top: 8px; }
 .unit .banner {
   display: flex; align-items: center; gap: 12px; padding: 16px; margin-bottom: 4px; border-radius: 20px; background: var(--u); color: #fff; box-shadow: 0 4px 0 var(--ue);
@@ -385,6 +396,16 @@ textarea::placeholder { color: var(--ink3); }
 .big.m { font-size: 34px; }
 .big.s { font-size: 27px; }
 .claim { width: fit-content; max-width: 100%; margin-left: auto; margin-right: auto; padding: 10px 18px; border-radius: 14px; background: var(--bg2); font: 700 22px/1.25 var(--r); text-align: center; }
+/* Tipp: Glühbirne oben rechts, die Schritte stehen zwischen Aufgabe und Antwort */
+.lhead .help { margin: 0 -10px 0 -8px; color: var(--gold2); transition: color .2s, opacity .2s; }
+.lhead .help:disabled { color: var(--ink3); opacity: .45; }
+.tips { display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--goldSoft); font-size: 16px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.tips > .ic { flex: none; margin-top: 1px; color: var(--gold2); font-size: 20px; }
+.tips ol { flex: 1; min-width: 0; }
+.tips li { display: flex; gap: 6px; overflow-wrap: anywhere; }
+.tips li + li { margin-top: 4px; }
+.tips b { flex: none; color: var(--goldInk); }
+.tips li.new { animation: enter var(--smooth-d) var(--smooth) backwards; }
 .answer { display: flex; align-items: baseline; justify-content: center; gap: 8px; width: fit-content; min-width: 220px; min-height: 72px; max-width: 100%; margin-left: auto; margin-right: auto; padding: 0 20px; border-radius: 18px; border: 2.5px solid var(--line); background: var(--bg); font: 700 36px/67px var(--r); white-space: nowrap; transition: background .2s, border-color .2s; }
 .answer .eq { color: var(--ink3); font-size: 36px; }
 .answer .un { font-weight: 600; font-size: min(20px, .9em); color: var(--ink2); }
@@ -440,6 +461,7 @@ textarea::placeholder { color: var(--ink3); }
 .q:is([data-fit='1'], [data-fit='2']) .answer { min-height: 56px; line-height: 51px; }
 .q:is([data-fit='1'], [data-fit='2']) .options { gap: 8px; padding-top: 0; }
 .q:is([data-fit='1'], [data-fit='2']) .opt { min-height: 50px; padding-block: 6px; }
+.q:is([data-fit='1'], [data-fit='2']) .tips { padding: 8px 12px; font-size: 15px; line-height: 1.3; }
 .q[data-fit='2'] .mood, .q[data-fit='2'] .say > div:last-child::before { display: none; }
 .q[data-fit='2'] h1 { font-size: 15px; }
 .q[data-fit='2'] .say p { font-size: 15px; line-height: 1.3; }

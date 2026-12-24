@@ -19,23 +19,25 @@ public struct ExamGrade: Equatable {
     }
 }
 
-public struct LessonSession {
-    public struct Item: Identifiable {
+public struct LessonSession: Codable {
+    public struct Item: Identifiable, Codable {
         public let id = UUID()
         public var q: Question
         public var slot: Int
+
+        private enum CodingKeys: String, CodingKey { case q, slot }
     }
 
     /// `over`: nur Probeprüfung, alles beantwortet
-    public enum Phase { case ask, feedback, over }
+    public enum Phase: String, Codable { case ask, feedback, over }
 
-    public enum Pick: Equatable {
+    public enum Pick: Equatable, Codable {
         case index(Int)
         case bool(Bool)
     }
 
     /// Eine beantwortete Aufgabe mit Antwortzeit
-    public struct Answer: Equatable {
+    public struct Answer: Equatable, Codable {
         public let skill: String
         public let lv: Int
         public let ok: Bool
@@ -43,14 +45,18 @@ public struct LessonSession {
         public let ms: Int
         /// Wiederholung am Ende der Lektion (siehe `isRetry`)
         public let retry: Bool
+        /// Mit Tipp gelöst (siehe `hint`)
+        public let hint: Bool
     }
 
     /// Eine falsch gelöste Aufgabe zum Nachlesen am Ende
-    public struct Missed: Identifiable {
+    public struct Missed: Identifiable, Codable {
         public let id = UUID()
         public let q: Question
         /// Die gegebene Antwort, wie sie auf dem Bildschirm stand
         public let given: String
+
+        private enum CodingKeys: String, CodingKey { case q, given }
     }
 
     public static let praise = ["Richtig!", "Stark!", "Genau!", "Sauber gerechnet!", "Perfekt!", "Klasse!", "Treffer!"]
@@ -88,6 +94,8 @@ public struct LessonSession {
     public private(set) var pick: Pick?
     public private(set) var ok: Bool?
     public private(set) var praiseText = ""
+    /// So viele Schritte des Lösungswegs sind als Tipp aufgedeckt
+    public private(set) var hints = 0
     public let start: Date
     public let maxErr: Int
     public private(set) var failed = false
@@ -220,6 +228,21 @@ public struct LessonSession {
         pick = p
     }
 
+    /// Gibt es in dieser Lektion Tipps? In Blitzrunde, Probeprüfung und Einstufungstest zählt, was man allein kann.
+    public var hasHints: Bool { kind != .blitz && kind != .exam && kind != .jump }
+    /// Schritte, die es zu dieser Aufgabe als Tipp gibt
+    private var hintSteps: [String] { hasHints ? question.hints : [] }
+    public var shownHints: [String] { hints > 0 ? Array(hintSteps.prefix(hints)) : [] }
+    public var canHint: Bool { phase == .ask && hintSteps.count > hints }
+
+    /// Nächsten Schritt als Tipp zeigen (nil: kein weiterer). Mit Tipp gibt es keinen Bonus für Fehlerfreiheit, die Aufgabe
+    /// zählt nicht für „richtig in Folge“, erledigt keinen offenen Fehler und geht nicht in Tempo und Verlauf ein.
+    public mutating func hint() -> String? {
+        guard canHint else { return nil }
+        hints += 1
+        return shownHints.last
+    }
+
     public enum SubmitOutcome: Equatable {
         /// Normale Lektion: Rückmeldung anzeigen
         case feedback(ok: Bool)
@@ -251,7 +274,7 @@ public struct LessonSession {
         let good = Engine.check(q, resp)
         let ms = Self.span(askedAt, now, cap: Self.answerCapMs)
         activeMs += ms
-        log.append(Answer(skill: q.skill, lv: q.level, ok: good, ms: ms, retry: isRetry))
+        log.append(Answer(skill: q.skill, lv: q.level, ok: good, ms: ms, retry: isRetry, hint: hints > 0))
         answeredAt = now
         if !good { missed.append(Missed(q: q, given: givenText)) }
         if kind == .exam { return examAnswer(good, now) }
@@ -265,7 +288,7 @@ public struct LessonSession {
         if good {
             right += 1
             done += 1
-            combo += 1
+            if hints == 0 { combo += 1 }
             best = max(best, combo)
             praiseText = KopfkapitalCore.pick(Self.praise)
         } else {
@@ -340,8 +363,16 @@ public struct LessonSession {
         input = ""
         pick = nil
         ok = nil
+        hints = 0
         askedAt = now
         return false
+    }
+
+    /// Eine Pause herausrechnen (App im Hintergrund, Lektion später fortgesetzt). Die Blitzrunde läuft weiter.
+    public mutating func skip(_ pause: TimeInterval) {
+        guard kind != .blitz else { return }
+        askedAt += pause
+        answeredAt = answeredAt.map { $0 + pause }
     }
 
     /// Aktive Lernzeit der Lektion bis `now`. Blitzrunde: die gespielte Zeit (höchstens 60 s).
@@ -360,7 +391,7 @@ public struct LessonSession {
         var sub = ""
         if q.type == .tf { sub = (ok == true && q.correctBool == true) ? "" : q.answerText }
         else if ok != true { sub = "Richtig ist: \(q.answerText)" }
-        if ok == true && combo >= 3 { sub = "\(combo) richtig in Folge!" + (sub.isEmpty ? "" : " " + sub) }
+        if ok == true && hints == 0 && combo >= 3 { sub = "\(combo) richtig in Folge!" + (sub.isEmpty ? "" : " " + sub) }
         return sub
     }
 
@@ -395,6 +426,8 @@ public struct LessonSession {
         public let fixed: Int
         public let achievements: [Achievement]
         public let missed: [Missed]
+        /// Alles richtig, aber so viele Aufgaben mit Tipp: Das hat den Bonus gekostet
+        public let tips: Int
 
         public var accuracy: Int { answered > 0 ? Int(jsRound(100 * Double(right) / Double(answered))) : 0 }
     }
@@ -409,7 +442,7 @@ public struct LessonSession {
         // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
         let mixed = kind == .custom && first.contains { $0.skill != first[0].skill }
         if mixed || kind == .mistakes || kind == .train || kind == .review || kind == .exam {
-            for a in first where a.ok && S.fixMistake(MistakeKind(skill: a.skill, lv: a.lv)) { fixed += 1 }
+            for a in first where a.ok && !a.hint && S.fixMistake(MistakeKind(skill: a.skill, lv: a.lv)) { fixed += 1 }
         }
         // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
         if kind != .mistakes {
@@ -423,8 +456,10 @@ public struct LessonSession {
         let ms = activeTime(now)
         let answered = log.count
         let rightN = log.filter(\.ok).count
-        let perfect = wrong == 0 && slots >= Self.fullLength && kind != .blitz && kind != .jump
-        for e in log { S.recordAnswer(e.skill, e.ok, ms: e.ms, today: today) }
+        let timed = log.filter { !$0.hint }
+        let clean = wrong == 0 && slots >= Self.fullLength && kind != .blitz && kind != .jump
+        let perfect = clean && timed.count == answered
+        for e in log { S.recordAnswer(e.skill, e.ok, ms: e.hint ? nil : e.ms, today: today) }
         let fixed = updateMistakes(&S)
         let before = S.todayXP(today)
         let goal = S.settings.goal
@@ -467,7 +502,7 @@ public struct LessonSession {
             xp += 5
             S.perfect += 1
         }
-        S.addDay(xp: xp, n: 1, c: rightN, t: answered, ms: ms, rt: log.reduce(0) { $0 + $1.ms }, rn: answered,
+        S.addDay(xp: xp, n: 1, c: rightN, t: answered, ms: ms, rt: timed.reduce(0) { $0 + $1.ms }, rn: timed.count,
                  p: isPathLesson ? 1 : 0, today: today)
         S.comboBest = max(S.comboBest, best)
         S.countHour(of: now)
@@ -478,6 +513,6 @@ public struct LessonSession {
                       target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest, examBest: S.examBest,
                       slots: slots, topics: Set(log.map(\.skill)).count,
                       streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: fixed, achievements: ach,
-                      missed: missed)
+                      missed: missed, tips: clean ? answered - timed.count : 0)
     }
 }

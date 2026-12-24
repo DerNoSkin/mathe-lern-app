@@ -39,7 +39,7 @@ public enum Engine {
         case bool(Bool)
     }
 
-    public struct PoolItem: Equatable {
+    public struct PoolItem: Equatable, Codable {
         public var id: String
         public var lv: Int
         public var w: Double

@@ -158,6 +158,14 @@ enum Demo {
                 store.screen = .lesson
                 if scene != "exam" { store.finishLesson() }
             }
+        case "resume":
+            // Unterbrochene Lektion, wie vom Gerät gelesen: drei Aufgaben beantwortet, eine davon falsch
+            var l = LessonSession.practice(u1[0], state: store.state)
+            for k in 0 ..< 3 {
+                answer(&l, right: k != 1, submit: true)
+                _ = l.next()
+            }
+            store.interrupted = SavedLesson(l, state: store.state)?.data().flatMap { SavedLesson(data: $0) }
         case "blitz":
             if var l = LessonSession.blitz(state: store.state) {
                 for _ in 0 ..< 5 { answer(&l, right: true, submit: true) }

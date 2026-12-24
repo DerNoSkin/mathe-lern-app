@@ -1,5 +1,5 @@
 // Eine Lektion: Aufgabe, Ziffernblock oder Antwortknöpfe, Rückmeldung mit Lösungsweg. Auch Blitzrunde, Probeprüfung und Einstufungstest.
-import { store, finishLesson, quitLesson } from '../store.js';
+import { store, finishLesson, quitLesson, keepLesson } from '../store.js';
 import { BLITZ_MS } from '../lesson.js';
 import { $, $$, h, ask, play, after, setMeter, reduced, stayAwake, letSleep } from '../ui.js';
 import { icon, taler } from '../icons.js';
@@ -18,6 +18,7 @@ export function lessonView() {
       ${blitz
         ? `<div class="meter thick time" role="timer" aria-label="Restzeit"><i style="--w:100%"></i></div><div class="count score">${icon('bolt')}<span class="num" aria-label="Punkte">0</span></div>`
         : '<div class="meter thick" role="progressbar" aria-label="Fortschritt" aria-valuenow="0"><i style="--w:0px"></i></div>' + (exam ? '<div class="count of"></div>' : '')}
+      ${l.hasHints ? `<button class="xbtn help">${icon('bulb')}</button>` : ''}
     </div>
     <div class="stage"></div>
     <div class="dock"><div class="controls"></div></div>
@@ -27,6 +28,7 @@ export function lessonView() {
   const controls = $('.controls', el);
   const bar = $('.lhead .meter', el);
   const live = $('[aria-live]', el);
+  const help = $('.help', el);
   const quitting = new AbortController();
   let alive = true;
   let over = false;
@@ -45,6 +47,7 @@ export function lessonView() {
         : '',
       big ? `<p class="big">${esc(q.prompt)}</p>` : '',
       q.claim ? `<p class="claim">${esc(q.claim)}</p>` : '',
+      tips(),
     ];
     if (q.type === 'input') {
       parts.push(`<div class="answer" role="status" aria-label="Deine Antwort">${q.expr ? '<span class="eq">=</span>' : ''}<span class="typed"></span>${q.unit ? `<span class="un">${esc(q.unit)}</span>` : ''}</div>`);
@@ -56,6 +59,12 @@ export function lessonView() {
     }
     return h(`<div class="q">${parts.join('')}</div>`);
   }
+
+  /** Aufgedeckte Schritte des Lösungswegs, zwischen Aufgabe und Antwort */
+  const tips = () =>
+    l.hints
+      ? `<div class="tips">${icon('bulb')}<ol>${l.shownHints.map((s, i) => `<li><b>${i + 1}.</b><span>${esc(s)}</span></li>`).join('')}</ol></div>`
+      : '';
 
   let current = null;
   /** Neue Aufgabe zeigen: die alte gleitet nach links hinaus, die neue von rechts herein */
@@ -140,6 +149,32 @@ export function lessonView() {
   function ready() {
     const b = $('.check', controls);
     if (b) b.disabled = !l.canSubmit;
+    if (!help) return;
+    help.disabled = !l.canHint;
+    help.setAttribute('aria-label', l.hints ? 'Nächsten Schritt zeigen' : 'Tipp zeigen');
+  }
+
+  let hintFrom = 0;
+  /** Nächster Schritt als Tipp. Ein Doppeltipp deckt nicht gleich zwei auf. */
+  function hint() {
+    if (over || performance.now() < hintFrom) return;
+    const text = l.hint();
+    if (!text) return;
+    hintFrom = performance.now() + 400;
+    sfx('tap');
+    haptic.tap();
+    stayAwake();
+    $('.tips', current)?.remove();
+    const box = h(tips());
+    $('.answer, .options', current).before(box);
+    fit();
+    // Reicht der Platz nicht, ist der neue Schritt wichtiger als der Anfang der Aufgabe
+    const cut = box.getBoundingClientRect().bottom - current.getBoundingClientRect().bottom + ($('.answer', current)?.offsetHeight ?? 0) + 20;
+    if (cut > 0) current.scrollTop += cut;
+    if (!reduced()) play(box.querySelector('li:last-child'), 'new', 460);
+    live.textContent = `Tipp: ${text}`;
+    ready();
+    keepLesson();
   }
 
   function key(k) {
@@ -176,9 +211,11 @@ export function lessonView() {
       sfx('tap');
       haptic.tap();
       progress();
-      return r.end ? end() : showQuestion();
+      if (r.end) return end();
+      keepLesson();
+      return showQuestion();
     }
-    sfx(r.ok ? (!r.flash && l.combo >= 3 && l.combo % 3 === 0 ? 'combo' : 'ok') : 'bad');
+    sfx(r.ok ? (!r.flash && !l.hints && l.combo >= 3 && l.combo % 3 === 0 ? 'combo' : 'ok') : 'bad');
     r.ok ? haptic.success() : haptic.error();
     if (r.flash) {
       flash(r);
@@ -188,6 +225,7 @@ export function lessonView() {
     progress();
     combo();
     feedback(r.ok);
+    keepLesson();
   }
 
   function progress() {
@@ -217,8 +255,8 @@ export function lessonView() {
     if (l.combo < 3) return c?.remove();
     if (!c) {
       c = h(`<div class="count bounce">${icon('flame')}<span class="num"></span></div>`);
-      $('.lhead', el).append(c);
-    } else play(c, 'pulse', 460);
+      bar.after(c);
+    } else if (l.combo !== Number($('span', c).textContent)) play(c, 'pulse', 460);
     $('span', c).textContent = l.combo;
     c.setAttribute('aria-label', `${l.combo} richtig in Folge`);
   }
@@ -237,6 +275,7 @@ export function lessonView() {
     usableFrom = ok ? 0 : performance.now() + 300;
     controls.classList.add('off');
     controls.setAttribute('inert', '');
+    ready();
     $('.dock', el).append(panel);
     live.textContent = `${title}. ${sub}`;
     $('.next', panel).focus({ preventScroll: true });
@@ -255,6 +294,16 @@ export function lessonView() {
     controls.removeAttribute('inert');
     live.textContent = '';
     showQuestion();
+  }
+
+  /** Fortgesetzte Lektion: Fortschritt, Serie, Auswahl und Rückmeldung wie vor der Unterbrechung */
+  function restored() {
+    progress();
+    combo();
+    if (l.pick !== null) $(`.opt[data-p="${l.pick}"]`, current)?.classList.add('picked');
+    if (l.phase !== 'feedback') return;
+    mark(l.question, l.ok);
+    feedback(l.ok);
   }
 
   function end() {
@@ -325,7 +374,11 @@ export function lessonView() {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !alive) return;
-    if (b.classList.contains('xbtn')) quit();
+    if (b === help) {
+      hint();
+      // Mit der Maus geholt, dann getippt: Die Eingabetaste soll prüfen, nicht den nächsten Schritt zeigen
+      if (e.detail) help.blur();
+    } else if (b.classList.contains('xbtn')) quit();
     else if (b.dataset.k) {
       if (performance.now() - touched > 900) key(b.dataset.k);
     } else if (b.dataset.p !== undefined) choose(b.closest('.tf') ? b.dataset.p === 'true' : Number(b.dataset.p));
@@ -340,7 +393,7 @@ export function lessonView() {
     if (asking || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key === '.' ? ',' : e.key === 'Backspace' ? 'del' : e.key;
     if (k === 'Enter') {
-      if (e.target.closest?.('button:not(.next):not(.check)')) return;
+      if (e.target.closest?.('button:not(.next):not(.check):not([data-k])')) return;
       e.preventDefault();
       l.phase === 'feedback' ? next() : submit();
     } else if (KEYS.includes(k)) {
@@ -349,11 +402,20 @@ export function lessonView() {
         const o = $$('.opt', current)[Number(k) - 1];
         if (o) o.click();
       }
-    } else if (k === 'Escape') quit();
+    } else if (k === 't') hint();
+    else if (k === 'Escape') quit();
   };
   document.addEventListener('keydown', onKey);
+  let away = 0;
   const onShow = () => {
-    if (document.visibilityState !== 'visible' || over) return;
+    if (over) return;
+    if (document.visibilityState !== 'visible') {
+      away = Date.now();
+      return keepLesson();
+    }
+    // Die Zeit im Hintergrund zählt nicht zur Antwort
+    if (away) l.skip(Date.now() - away);
+    away = 0;
     stayAwake();
     if (l.blitzEnd) tick();
   };
@@ -367,6 +429,7 @@ export function lessonView() {
     /** Sobald die Ansicht im Dokument steht */
     start() {
       showQuestion(true);
+      if (l.log.length && !blitz) restored();
       if (blitz) {
         tick();
         clock = setInterval(tick, 250);

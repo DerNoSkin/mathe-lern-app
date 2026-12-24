@@ -7,6 +7,7 @@ import { icon, symbol, taler } from '../icons.js';
 import { haptic } from '../sound.js';
 import { esc, longDate } from '../util.js';
 import { openUnit } from './know.js';
+import { resumeCard } from './resume.js';
 
 const OFFS = [0, 1, 1.6, 1, 0, -1, -1.6, -1];
 const GAP = 0.04;
@@ -98,6 +99,7 @@ export function pathView(page) {
   const pop = (k) => !reduced() && play($(`.node[data-k="${k}"]`, page), 'pops', 560);
 
   build();
+  const resume = resumeCard(page);
   page.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -118,11 +120,13 @@ export function pathView(page) {
     },
     /** Tab geöffnet: beim ersten Mal ohne Bewegung zum aktuellen Knoten */
     open() {
+      resume();
       apply(look(store.S));
       if (scrolledTo !== shown.cur) scrollTo(shown.cur, false);
     },
     home: () => scrollTo(shown.cur, true),
     update() {
+      resume();
       const old = apply(look(store.S));
       if (!old) return;
       if (old.cur === shown.cur && old.nodes.every((n, k) => n.lv === shown.nodes[k].lv && n.st === shown.nodes[k].st)) return;

@@ -64,7 +64,7 @@ struct FixQuestion: Decodable {
 
 struct Fixtures: Decodable {
     struct RawEntry: Decodable { let skill: String; let lv: Int; let seed: Int; let r: FixRaw }
-    struct QEntry: Decodable { let skill: String; let lv: Int; let seed: Int; let q: FixQuestion }
+    struct QEntry: Decodable { let skill: String; let lv: Int; let seed: Int; let q: FixQuestion; let hints: [String]? }
     struct PoolItem: Decodable { let id: String; let lv: Int; let w: Double }
     struct LessonEntry: Decodable {
         let kind: String

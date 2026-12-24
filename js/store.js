@@ -2,6 +2,7 @@
 import { NODES, UNITS } from './curriculum/index.js';
 import * as St from './state.js';
 import * as L from './lesson.js';
+import * as Saved from './saved.js';
 import { Sync } from './sync.js';
 import { pushCloud } from './cloud.js';
 import { NEWS, VERSION, newsSince } from './news.js';
@@ -27,6 +28,8 @@ export const store = {
   /** null | {name:'onboarding'} | {name:'card', id, intro} | {name:'lesson'} | {name:'results'} | {name:'news', list} */
   screen: null,
   lesson: null,
+  /** Unterbrochene Lektion aus dem Speicher, die sich fortsetzen lässt (siehe unfinished) */
+  saved: Saved.load(),
   flow: [],
   /** Zählt mit jeder Änderung des Lernstands hoch: Ansichten rechnen nur neu, wenn sich etwas getan hat */
   rev: 0,
@@ -85,6 +88,8 @@ export function absorb(remote) {
 /** Ein anderes Fenster hat gespeichert */
 export function reload() {
   const s = St.loadLocal();
+  // Dort fortgesetzt und beendet? Dann ist sie auch hier weg
+  if (store.saved) store.saved = Saved.load();
   if (St.toJSON(s) === St.toJSON(store.S)) return;
   store.S = s;
   applySettings();
@@ -170,11 +175,43 @@ export function startCustom(choice) {
 /** Schnellstart über die Kurzbefehle am App-Symbol (?start=…) */
 export function quickStart(what) {
   if (!store.S.onboarded || store.screen) return;
-  if (what === 'next') St.currentNode(store.S) < NODES.length ? startNode(St.currentNode(store.S)) : toast('Du hast alle Lektionen geschafft');
+  if (what === 'next' && unfinished()) resumeLesson();
+  else if (what === 'next') St.currentNode(store.S) < NODES.length ? startNode(St.currentNode(store.S)) : toast('Du hast alle Lektionen geschafft');
   else if (what === 'daily' || what === 'blitz') {
     if (!St.startedSkills(store.S).length) toast('Schließe erst eine Lektion ab');
     else what === 'daily' ? startDaily() : startBlitz();
   } else if (what === 'mistakes') St.openMistakes(store.S) ? startMistakes() : toast('Keine Fehler offen');
+}
+
+// ---------- Unterbrochene Lektion ----------
+// Es gibt einen Platz im Speicher. Solange store.saved gesetzt ist, liegt dort die unterbrochene Lektion; mit der ersten
+// Antwort gehört er der laufenden.
+
+/** Angebot „Weitermachen?“ (null: keins oder nicht mehr gültig) */
+export const unfinished = () => (store.saved && Saved.valid(store.saved, store.S) ? store.saved : null);
+
+/** Laufende Lektion sichern: nach jeder Antwort, nach einem Tipp und wenn die App in den Hintergrund geht */
+export function keepLesson() {
+  if (!at('lesson') || !Saved.resumable(store.lesson)) return;
+  store.saved = null;
+  Saved.keep(store.lesson, store.S);
+}
+
+export function resumeLesson() {
+  if (at('lesson')) return;
+  const s = unfinished();
+  if (!s) return dropLesson();
+  store.saved = null;
+  store.rev++;
+  open(Saved.resume(s));
+}
+
+/** Gesicherte Lektion verwerfen */
+export function dropLesson() {
+  store.saved = null;
+  Saved.clear();
+  store.rev++;
+  emit('state');
 }
 
 // ---------- Lernkarte ----------
@@ -208,13 +245,16 @@ export function closeCard() {
 // ---------- Lektion beenden ----------
 export function quitLesson() {
   // Läuft die Blitzrunde ab, während noch gefragt wird, bleibt das Ergebnis stehen
-  if (at('lesson')) show(null);
+  if (!at('lesson')) return;
+  if (!store.saved) dropLesson();
+  show(null);
 }
 
 export function finishLesson() {
   if (!at('lesson')) return;
   const r = store.lesson.finish(store.S, Date.now());
   store.today = r.today;
+  if (!store.saved) Saved.clear();
   save();
   store.flow = [
     { type: 'result', r },
@@ -295,6 +335,7 @@ export function restore(code) {
   imp.updatedAt = Math.max(imp.updatedAt, store.S.resetAt + 1);
   store.S = St.merge(store.S, imp);
   store.S.onboarded = true;
+  dropLesson();
   commit();
   settleOnboarding();
 }
@@ -304,6 +345,7 @@ export function resetAll() {
   s.resetAt = Date.now();
   s.settings = { ...store.S.settings, goal: 20 };
   store.S = s;
+  dropLesson();
   commit();
   selectTab('learn');
   startOnboarding();

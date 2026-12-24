@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, einheit12, klein, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, einheit12, weiter, klein, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -83,6 +83,15 @@ async function onboard(page, goal = 30) {
   await page.waitForTimeout(400);
   await page.tap('[data-start="0"]');
 }
+/** Von der Lernkarte in die Lektion. Direkt nach dem Öffnen nimmt sie noch keinen Tipp an (Schutz vor Doppeltipps). */
+async function begin(page) {
+  const there = () => page.evaluate(() => kk.store.screen?.name === 'lesson');
+  for (let k = 0; k < 15 && !(await there()); k++) {
+    await page.waitForTimeout(400);
+    await page.locator('text=Los geht’s >> visible=true').tap({ timeout: 1000 }).catch(() => {});
+  }
+  if (!(await there())) throw new Error('Lektion öffnet sich nicht');
+}
 const tab = (page, id) => page.tap(`#t-${id}`);
 
 /** Lernstand mitten im Lernpfad, mit 40 Lerntagen */
@@ -120,9 +129,7 @@ const runs = {
     const page = await t.open(HOME + '?test');
     await onboard(page);
     t.ok(await page.locator('text=Neue Fertigkeit').count(), 'nach dem Einstieg kommt die erste Lernkarte');
-    await page.waitForTimeout(500);
-    await page.tap('text=Los geht’s >> visible=true');
-    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await begin(page);
     await page.waitForTimeout(400);
     // Beenden abbrechen
     await page.tap('[aria-label="Lektion beenden"]');
@@ -397,9 +404,7 @@ const runs = {
     await page.waitForTimeout(500);
     await page.tap('text=Mit der Lernkarte starten');
     t.ok((await page.textContent('.lcard')).includes('Ausgabeaufschlag'), 'zuerst kommt die Lernkarte');
-    await page.waitForTimeout(500);
-    await page.tap('text=Los geht’s >> visible=true');
-    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await begin(page);
     await lesson(page);
     t.ok((await results(page))[0] === 'Lektion geschafft!' && (await state(page)).skills.fon.lv === 1, 'erste Lektion gespielt und gespeichert');
     await jump(12, true);
@@ -414,6 +419,94 @@ const runs = {
     t.ok(text.includes('letzten Tresor') && s.ach.u12 && s.ach.all && s.reviews.u12, 'letzter Tresor geknackt, beide Erfolge da');
   },
 
+  async weiter(t) {
+    const page = await t.open(HOME + '?test&still');
+    await seed(page);
+    const startPractice = (id) =>
+      page.evaluate(async (id) => {
+        const [{ practice }, { setSeed }] = await Promise.all([import('/js/store.js'), import('/js/util.js')]);
+        setSeed(8);
+        practice(id);
+      }, id);
+    const go = async (right) => {
+      await answer(page, right);
+      await page.tap('.check');
+      if (!right) await page.waitForTimeout(350);
+      await page.tap('.next');
+    };
+    const now = () => page.evaluate(() => { const l = kk.store.lesson; return { q: l.question.prompt + l.question.story, i: l.i, done: l.done, hints: l.hints, input: l.input, tips: document.querySelectorAll('.tips li').length }; });
+    // Tipp: ein Schritt je Tipp, ein Doppeltipp zählt einmal, die Antwort bleibt möglich
+    await startPractice('div');
+    const steps = await page.evaluate(() => kk.store.lesson.question.steps);
+    await page.dblclick('.help');
+    t.ok((await page.locator('.tips li').count()) === 1 && !(await page.textContent('.tips')).includes(steps.at(-1)), 'Tipp zeigt den ersten Schritt, ohne das Ergebnis zu verraten');
+    await page.waitForTimeout(450);
+    await page.keyboard.type(await page.evaluate(() => { const q = kk.store.lesson.question; return q.type === 'input' ? String(q.answer).replace('.', ',') : q.type === 'tf' ? (q.correct ? '1' : '2') : String(q.correct + 1); }));
+    await page.evaluate(() => document.activeElement.closest('.opt')?.blur());
+    await page.keyboard.press('Enter');
+    t.ok((await page.evaluate(() => kk.store.lesson.phase)) === 'feedback', 'danach prüft die Eingabetaste, statt den nächsten Schritt zu zeigen');
+    await page.tap('.next');
+    t.ok(!(await page.locator('.tips').count()), 'die nächste Aufgabe beginnt ohne Tipp');
+    await go(false);
+    await go(true);
+    await page.waitForTimeout(450);
+    await page.tap('.help');
+    if ((await page.evaluate(() => kk.store.lesson.question.type)) === 'input') await page.tap('.keys [data-k="1"]');
+    const was = await now();
+    // iOS beendet die App: neu laden, weitermachen
+    await page.reload();
+    t.ok(!(await page.evaluate(() => kk.store.screen)) && (await page.textContent('.resume')).includes('2 / 8'), 'nach dem Neuladen bietet der Lernpfad die Lektion an: 2 von 8');
+    await page.tap('.resume .go');
+    t.ok(JSON.stringify(await now()) === JSON.stringify(was) && was.tips === 1, 'dieselbe Aufgabe mit Tipp und Eingabe wie vorher');
+    if (was.input) await page.tap('.keys [data-k="del"]');
+    const before = (await state(page)).skills.div;
+    const n = await lesson(page);
+    t.ok(n === 6, `noch 5 Aufgaben und eine Wiederholung (${n})`);
+    await results(page);
+    const after = (await state(page)).skills.div;
+    t.ok(after.t === before.t + 9 && after.c === before.c + 8 && after.k === before.k + 7, 'alle 9 Antworten zählen, die 2 mit Tipp nicht im Tempo');
+    const gone = async () => !(await page.locator('.resume').count()) && !(await page.evaluate(() => localStorage['kopfkapital.lektion']));
+    t.ok(await gone(), 'nach dem Ergebnis ist nichts mehr zum Fortsetzen da');
+    // Bewusst beendet
+    await startPractice('div');
+    await go(true);
+    await page.tap('[aria-label="Lektion beenden"]');
+    await page.tap('dialog [data-v="1"]');
+    await page.reload();
+    t.ok(await gone(), 'mit dem X beendet: Lektion ist verworfen');
+    // Auf der Rückmeldung unterbrochen, dann über die Karte verworfen
+    await startPractice('div');
+    await go(true);
+    await answer(page, false);
+    await page.tap('.check');
+    await page.reload();
+    await page.tap('.resume .go');
+    t.ok((await page.locator('.panel.no').count()) && (await page.locator('.q .wrong').count()), 'auf dem Lösungsweg unterbrochen: Er steht wieder da');
+    await page.reload();
+    // Eine neue Lektion ohne Antwort lässt die alte liegen
+    await startPractice('add');
+    await page.tap('[aria-label="Lektion beenden"]');
+    await page.tap('dialog [data-v="1"]');
+    await page.waitForFunction(() => !kk.store.screen);
+    t.ok((await page.textContent('.resume')).includes('1 / 8'), 'eine neue Lektion ohne Antwort überschreibt sie nicht');
+    await page.tap('.resume .xbtn');
+    await page.tap('dialog [data-v="1"]');
+    await page.waitForFunction(() => !document.querySelector('.resume'));
+    t.ok(await gone(), 'auf der Karte verworfen');
+    // Kaputt, veraltet, inzwischen zurückgesetzt
+    await startPractice('div');
+    await go(true);
+    const raw = await page.evaluate(() => localStorage['kopfkapital.lektion']);
+    const offered = async (text) => {
+      // Ohne laufende Lektion, sonst sichert sie sich beim Neuladen selbst
+      await page.evaluate((x) => ((kk.store.screen = null), (localStorage['kopfkapital.lektion'] = x)), text);
+      await page.reload();
+      return page.locator('.resume').count();
+    };
+    const old = JSON.stringify({ ...JSON.parse(raw), at: Date.now() - 86400000 });
+    t.ok((await offered(raw)) === 1 && !(await offered(raw.slice(0, 200))) && !(await offered('{"v":1,"at":1,"lesson":{}}')) && !(await offered(old)) && (await page.locator('.node').count()) > 0, 'kaputte und alte Daten stören den Start nicht');
+  },
+
   async klein(t) {
     for (const [width, height] of [[320, 568], [375, 553], [390, 664], [750, 342], [667, 325]]) {
       const page = await t.open(HOME + '?test&still');
@@ -426,9 +519,10 @@ const runs = {
         const cover = document.querySelector('#cover');
         cover.innerHTML = '';
         const out = [];
-        for (const id of Object.keys(SKILLS)) for (const lv of [1, 2, 3]) {
+        for (const id of Object.keys(SKILLS)) for (const lv of [1, 2, 3]) for (const tips of [false, true]) {
           const q = makeQuestion(id, lv);
           store.lesson = new Lesson('skill', [q], { skill: id, lv });
+          while (tips && store.lesson.hint());
           const v = lessonView();
           cover.append(v.el);
           v.start();
@@ -436,9 +530,9 @@ const runs = {
           const dock = box('.dock');
           const el = v.el.querySelector('.q');
           const hidden = q.type === 'input' ? box('.answer').bottom > (dock.left > 50 ? innerHeight : dock.top) + 1 || box('.answer').top < box('.stage').top : el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY !== 'auto';
-          // Eingabefeld über dem Aufgabentext? Es klebt unten, wenn der Text zu lang ist
-          const covered = q.type === 'input' && q.story && box('.say').bottom > box('.answer').top + 2 && box('.answer').left < box('.say').right;
-          if (hidden || covered || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv} ${q.prompt}`);
+          // Eingabefeld über dem Aufgabentext? Es klebt unten, wenn der Text zu lang ist. Mit Tipps darf man scrollen.
+          const covered = !tips && q.type === 'input' && q.story && box('.say').bottom > box('.answer').top + 2 && box('.answer').left < box('.say').right;
+          if (hidden || covered || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv}${tips ? ' mit Tipps' : ''} ${q.prompt}`);
           v.stop();
           v.el.remove();
         }
