@@ -53,6 +53,8 @@ export const sync = new Sync({
     settleOnboarding();
   },
   onChange: () => emit('sync'),
+  // Erst beim Benutzen zugreifen: Blockiert Safari alle Cookies, wirft schon das Wort localStorage, und die App startete nicht
+  storage: { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v), removeItem: (k) => localStorage.removeItem(k) },
 });
 
 function keep() {
@@ -107,10 +109,13 @@ function settleOnboarding() {
 /** Mitternacht vorbei? Dann gelten Tagesziel und Serie neu. */
 export function refreshDay() {
   const t = dayStr();
-  if (t === store.today) return;
-  store.today = t;
-  store.rev++;
-  emit('state');
+  if (t !== store.today) {
+    store.today = t;
+    store.rev++;
+    emit('state');
+  }
+  // Das Angebot „Weitermachen?“ vom Vorabend läuft mitten am Tag ab
+  if (store.saved && !unfinished()) dropLesson();
 }
 
 // ---------- Bildschirme ----------
@@ -199,6 +204,7 @@ export function keepLesson() {
 
 export function resumeLesson() {
   if (at('lesson')) return;
+  store.saved = Saved.load(); // in einem anderen Fenster kann sie weitergegangen oder verworfen sein
   const s = unfinished();
   if (!s) return dropLesson();
   store.saved = null;

@@ -126,6 +126,7 @@ $('#top').addEventListener('click', (e) => e.target.closest('[data-top]') && sel
 // ---------- Vollbilder ----------
 const MAKE = { lesson: lessonView, card: cardView, results: resultsView, onboarding: onboardingView, news: newsView };
 let screen = null; // { el, start, stop }
+let opener = null; // hatte vor dem Vollbild den Fokus und bekommt ihn danach zurück
 let returning = 0;
 function showScreen() {
   const want = store.screen;
@@ -137,6 +138,7 @@ function showScreen() {
     old.stop();
     old.el.setAttribute('inert', '');
     $('#app').removeAttribute('inert');
+    opener?.focus({ preventScroll: true });
     cover.classList.add('leaving');
     const el = old.el;
     after(reduced() ? 0 : 200, () => {
@@ -152,6 +154,7 @@ function showScreen() {
     });
     return;
   }
+  if (!old) opener = document.activeElement;
   const next = MAKE[want.name](want);
   screen = next;
   cover.hidden = false;

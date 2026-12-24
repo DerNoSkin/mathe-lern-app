@@ -193,12 +193,15 @@ export function lessonView() {
     if (blitz) return submit();
     sfx('tap');
     haptic.selection();
+    picked();
+    ready();
+  }
+  function picked() {
     for (const b of $$('.opt', current)) {
-      const on = b.dataset.p === String(p);
+      const on = b.dataset.p === String(l.pick);
       b.classList.toggle('picked', on);
       b.setAttribute('aria-pressed', on);
     }
-    ready();
   }
 
   // ---------- Prüfen ----------
@@ -300,7 +303,7 @@ export function lessonView() {
   function restored() {
     progress();
     combo();
-    if (l.pick !== null) $(`.opt[data-p="${l.pick}"]`, current)?.classList.add('picked');
+    if (l.pick !== null) picked();
     if (l.phase !== 'feedback') return;
     mark(l.question, l.ok);
     feedback(l.ok);
@@ -374,11 +377,10 @@ export function lessonView() {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || !alive) return;
-    if (b === help) {
-      hint();
-      // Mit der Maus geholt, dann getippt: Die Eingabetaste soll prüfen, nicht den nächsten Schritt zeigen
-      if (e.detail) help.blur();
-    } else if (b.classList.contains('xbtn')) quit();
+    // Mit der Maus geklickt, dann getippt: Die Eingabetaste soll prüfen, nicht diesen Knopf noch einmal auslösen
+    if (e.detail && b.matches('.help, .xbtn, .foldhead')) b.blur();
+    if (b === help) hint();
+    else if (b.classList.contains('xbtn')) quit();
     else if (b.dataset.k) {
       if (performance.now() - touched > 900) key(b.dataset.k);
     } else if (b.dataset.p !== undefined) choose(b.closest('.tf') ? b.dataset.p === 'true' : Number(b.dataset.p));
@@ -403,7 +405,10 @@ export function lessonView() {
         if (o) o.click();
       }
     } else if (k === 't') hint();
-    else if (k === 'Escape') quit();
+    else if (k === 'Escape') {
+      e.preventDefault(); // sonst schließt derselbe Tastendruck die Rückfrage gleich wieder
+      quit();
+    }
   };
   document.addEventListener('keydown', onKey);
   let away = 0;
