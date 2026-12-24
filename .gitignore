@@ -1,0 +1,12 @@
+node_modules/
+.DS_Store
+*.log
+shots/
+.claude/worktrees/
+ios/**/.build/
+ios/**/.swiftpm/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+ios/build*/
+ios/*.log
+ios/shots/

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#1240e0"/>
+  <g fill="#ffffff" opacity=".16" font-family="Arial, Helvetica, sans-serif" font-weight="700">
+    <text x="44" y="112" font-size="72">%</text>
+    <text x="392" y="104" font-size="64">€</text>
+    <text x="54" y="458" font-size="60">+</text>
+    <text x="404" y="462" font-size="60">÷</text>
+  </g>
+  <g transform="translate(256 262) scale(3.55) translate(-70 -66)">
+    <circle cx="70" cy="71" r="46" fill="#c98d00"/>
+    <circle cx="70" cy="66" r="46" fill="#f5b400"/>
+    <circle cx="70" cy="66" r="37" fill="none" stroke="#e3a400" stroke-width="3"/>
+    <path d="M38 46a38 38 0 0 1 20-17" stroke="#fff3b0" stroke-width="5" stroke-linecap="round" fill="none" opacity=".9"/>
+    <ellipse cx="45" cy="77" rx="6" ry="3.5" fill="#ff7a45" opacity=".4"/>
+    <ellipse cx="95" cy="77" rx="6" ry="3.5" fill="#ff7a45" opacity=".4"/>
+    <ellipse cx="56" cy="62" rx="5.5" ry="7" fill="#2b1d00"/>
+    <circle cx="58" cy="59.5" r="2" fill="#fff"/>
+    <ellipse cx="84" cy="62" rx="5.5" ry="7" fill="#2b1d00"/>
+    <circle cx="86" cy="59.5" r="2" fill="#fff"/>
+    <path d="M58 78q12 11 24 0" stroke="#2b1d00" stroke-width="4" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>
