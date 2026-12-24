@@ -94,8 +94,12 @@ struct ResumeCard: View {
         } message: {
             Text("Die angefangene Lektion lässt sich dann nicht mehr fortsetzen.")
         }
-        // Ein offener Dialog stünde dem Schnellstart im Weg (wie das Blatt im Lernpfad)
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in asking = false }
+        // Ein offener Dialog stünde dem Schnellstart im Weg (wie das Blatt im Lernpfad, auch hier ohne Animation)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { asking = false }
+        }
     }
 
     private func card(_ l: LessonSession) -> some View {
