@@ -2,9 +2,12 @@
 import { store, practice, selectTab } from '../store.js';
 import * as T from '../stats.js';
 import { HISTORY } from '../state.js';
+import { grade } from '../lesson.js';
 import { $, $$, arc, meter, section, UNIT_VARS } from '../ui.js';
 import { icon, taler } from '../icons.js';
 import { haptic } from '../sound.js';
+import { lastWeek } from '../week.js';
+import { openWeek, weekSpan } from './week.js';
 import { chartCard, niceTop, plot, selection } from './charts.js';
 import { esc, fmt, wholePercent, duration, seconds, plural, shortDate, longDate, weekday, WEEKDAYS, MONTHS_SHORT } from '../util.js';
 
@@ -26,7 +29,7 @@ function inTime(days) {
 
 // ---------- Veränderung gegenüber davor ----------
 const SAME = { text: 'wie davor', spoken: 'gleich wie davor', dir: 0, good: null };
-const delta = {
+export const delta = {
   /** Menge: mehr ist gut, weniger nur neutral */
   amount(now, before, show) {
     if (before === null || before === undefined) return null;
@@ -191,7 +194,7 @@ function parts(S) {
 
 function recordTiles(S, today) {
   const r = T.records(S);
-  const t = (label, ic, tint, value, day) => tile(label, icon(ic), value, { tint, small: true, sub: day ? `am ${shortDay(day, today)}` : NB });
+  const t = (label, ic, tint, value, day, sub = NB) => tile(label, icon(ic), value, { tint, small: true, sub: day ? `am ${shortDay(day, today)}` : sub });
   return `<div class="tiles e">
     ${t('Längste Serie', 'flame', '--flame', plural(r.bestStreak, 'Tag', 'Tage'))}
     ${t('Bester Tag', 'star', '--gold', r.bestXP ? `${fmt(r.bestXP.value)} XP` : '–', r.bestXP?.day)}
@@ -201,6 +204,8 @@ function recordTiles(S, today) {
     ${t('Richtig in Folge', 'seal', '--pri', r.comboBest ? fmt(r.comboBest) : '–')}
     ${t('Blitz-Rekord', 'bolt', '--gold', r.blitzBest ? plural(r.blitzBest, 'Punkt', 'Punkte') : '–')}
     ${t('Fehlerfrei', 'sparkles', '--gold', plural(r.perfect, 'Lektion', 'Lektionen'))}
+    ${t('Probeprüfung', 'grad', '--pri', r.examBest ? `${r.examBest} Punkte` : '–', null, r.examBest ? `Note ${grade(r.examBest).n}` : NB)}
+    ${t('Tagesaufgaben', 'done', '--ok', plural(r.questDays, 'Tag', 'Tage'), null, 'alle drei geschafft')}
   </div><p class="small">Insgesamt ${duration(r.totalMs)} Lernzeit und ${plural(r.totalAnswers, 'Aufgabe', 'Aufgaben')} an ${plural(r.activeDays, 'Lerntag', 'Lerntagen')}.</p>`;
 }
 
@@ -285,6 +290,7 @@ export function statsView(page) {
       showRange(true);
     } else if (d.skill) practice(d.skill);
     else if (d.a === 'learn') selectTab('learn');
+    else if (d.a === 'week') openWeek(lastWeek(store.S, store.today));
     else if (d.a === 'trends') {
       all = !all;
       $('#better', page).innerHTML = improvement(store.S, store.today, all);
@@ -299,9 +305,11 @@ export function statsView(page) {
       return;
     }
     const today = store.today;
+    const week = lastWeek(S, today);
     page.innerHTML = `<h1 class="e">Statistik</h1><p class="lead e">Wie viel du lernst, wie sicher und wie schnell du rechnest – und wie du besser wirst.</p>
       <div class="seg e" role="radiogroup" aria-label="Zeitraum" style="--n:3;--k:${T.RANGES.findIndex((r) => r.id === range)}">${T.RANGES.map((r) => `<button role="radio" data-range="${r.id}" aria-checked="${r.id === range}">${r.title}</button>`).join('')}</div>
       <div id="kpis" class="e"></div>
+      ${week ? `<button class="card weekcard press e" data-a="week">${icon('calendar')}<span><b>Wochenrückblick</b>${weekSpan(week)}</span>${icon('right')}</button>` : ''}
       <div class="card e" id="c-time" style="--i:1"></div><div class="card e" id="c-acc" style="--i:2"></div><div class="card e" id="c-speed" style="--i:3"></div>
       ${section('Fortschritt')}${progress(S, today)}
       ${section('Verbesserung')}<div id="better">${improvement(S, today, all)}</div>

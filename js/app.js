@@ -91,6 +91,7 @@ function openTab() {
     pages[current].hidden = true;
   }
   current = id;
+  main.dataset.tab = id; // die Leiste der Tagesaufgaben gehört nur zum Lernpfad
   const page = pages[id];
   const first = seen[id] === undefined;
   page.hidden = false;

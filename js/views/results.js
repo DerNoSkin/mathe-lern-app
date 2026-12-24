@@ -6,6 +6,8 @@ import { grade } from '../lesson.js';
 import { $, h, arc, countUp, reduced, sheet } from '../ui.js';
 import { icon, named, coin, taler } from '../icons.js';
 import { sfx, haptic } from '../sound.js';
+import { quests, questDays } from '../quests.js';
+import { questLabel } from './quests.js';
 import { esc, plural, mmss, monday, addDays, weekday, WEEKDAYS } from '../util.js';
 
 const NB = '\u00a0';
@@ -97,6 +99,7 @@ function result(r) {
     `<div class="bounce"><div class="jumping">${taler(mood, 150)}</div></div>
      <h1 class="e" tabindex="-1">${esc(title)}</h1><p class="e">${esc(sub)}</p>
      ${r.perfect ? `<span class="bonus">${icon('star')}Fehlerfrei: +5 Bonus-XP</span>` : ''}
+     ${r.quests.length ? `<span class="bonus quest">${icon('done')}${r.quests.length > 1 ? `${r.quests.length} Tagesaufgaben geschafft` : `Tagesaufgabe geschafft: ${questLabel(r.quests[0])}`}</span>` : ''}
      <div class="three">${tiles.map(([l, v, f, ic], i) => `<div class="e${i ? '' : ' g'}" style="--i:${i + 3}" role="img" aria-label="${l}: ${f(v)}"><small aria-hidden="true">${l}</small><b aria-hidden="true">${ic}<span>${f(v)}</span></b></div>`).join('')}</div>
      ${r.perfect ? '<canvas id="confetti" aria-hidden="true"></canvas>' : ''}`,
     {
@@ -208,6 +211,25 @@ function goal(r) {
   );
 }
 
+/** Alle drei Tagesaufgaben geschafft: Der Ring schließt sich in drei Teilen, einer je Aufgabe */
+function questsDone(r) {
+  const n = questDays(store.S);
+  const part = 1 / 3 - 0.05;
+  return frame(
+    `<div class="goalbig trio"><svg class="rg" viewBox="0 0 190 190" aria-hidden="true">${[0, 1, 2].map((i) => arc(88, 95, part, '', i / 3 + 0.025) + arc(88, 95, part, 'v', i / 3 + 0.025)).join('')}</svg><div class="jumping">${taler('cheer', 112)}</div>${burst(88, 1.1)}</div>
+     <h1 class="e" tabindex="-1">Alles erledigt!</h1>
+     <p class="e">Alle drei Tagesaufgaben an einem Tag${n > 1 ? `, schon zum ${n}. Mal` : ''}!</p>
+     <ul class="ticks e" style="--i:3">${quests(store.S, r.today).map((q) => `<li>${icon('done')}${questLabel(q)}</li>`).join('')}</ul>`,
+    {
+      gold: true,
+      start() {
+        sfx('goal');
+        haptic.success();
+      },
+    },
+  );
+}
+
 function achievement(a) {
   return frame(
     `<div class="medal"><div class="m">${named(a.icon)}<span class="shine"></span></div>${burst(75, 0.45)}</div>
@@ -226,5 +248,5 @@ function achievement(a) {
 
 export function resultsView() {
   const f = store.flow[0];
-  return f.type === 'result' ? result(f.r) : f.type === 'streak' ? streak(f.r) : f.type === 'goal' ? goal(f.r) : achievement(f.a);
+  return f.type === 'result' ? result(f.r) : f.type === 'streak' ? streak(f.r) : f.type === 'goal' ? goal(f.r) : f.type === 'quests' ? questsDone(f.r) : achievement(f.a);
 }

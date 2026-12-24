@@ -193,7 +193,7 @@ main { position: relative; flex: 1; min-height: 0; }
 .tile .l .ic { font-size: 14px; }
 .tile .v { margin: 4px 0; font: 800 24px/1.2 var(--r); white-space: nowrap; overflow: hidden; }
 .tile .s { font-size: 13px; line-height: 18px; height: 18px; color: var(--ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile.small .v { font-size: 20px; }
+.tile.small .v { font-size: 20px; color: var(--ink); }
 .tile.small { padding: 12px; }
 .tile.small .s { font-size: 12px; }
 .delta { display: inline-flex; align-items: center; gap: 3px; font: 600 13px/18px var(--r); color: var(--ink3); white-space: nowrap; }
@@ -238,6 +238,43 @@ main { position: relative; flex: 1; min-height: 0; }
 @keyframes breath { 50% { transform: scale(.985, 1.025); } }
 @keyframes hop { 25% { transform: translateY(-10px); } 50% { transform: translateY(-14px); } 75% { transform: translateY(-10px); } }
 @keyframes hopshadow { 50% { transform: scale(.7); } }
+
+/* ---------- Tagesaufgaben und Wochenrückblick ---------- */
+/* Leiste zwischen Kopfzeile und Lernpfad; mit dem Hinweis auf den Rückblick zwei Zeilen hoch */
+.pins { position: absolute; z-index: 2; left: 0; right: 0; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+#view:not([data-tab='learn']) > .pins { display: none; }
+#p-learn { top: 45px; transition: top var(--smooth-d) var(--smooth); }
+.two + #p-learn { top: 95px; transition: none; } /* nur beim Verschwinden gleiten: Beim Öffnen springt der Pfad erst zur Lektion */
+.qbar { display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 16px; font: 700 14px/1.2 var(--r); color: var(--ink2); text-align: left; }
+.qbar b { flex: none; }
+.qbar .trio { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.qbar .ic { font-size: 13px; stroke-width: 3; color: var(--ink3); margin-left: -4px; }
+.wbar { position: absolute; left: 8px; right: 8px; top: 50px; height: 44px; display: flex; border-radius: 14px; background: var(--priSoft); color: var(--pri); --cut: var(--priSoft); animation: enter var(--smooth-d) var(--smooth) backwards; }
+.wbar button { display: flex; align-items: center; gap: 8px; min-width: 0; font: 700 15px/1.2 var(--r); }
+.wbar button:first-child { flex: 1; padding-left: 12px; text-align: left; }
+.wbar .ic { font-size: 17px; }
+.wbar .wx { flex: none; justify-content: center; width: 44px; }
+.wbar .wx .ic { font-size: 14px; }
+.wbar.out { opacity: 0; pointer-events: none; transition: opacity .2s; }
+.quests li, .ticks li { display: flex; align-items: center; }
+.quests li { gap: 12px; padding: 12px 0; }
+.quests li + li { border-top: 1px solid var(--line); }
+.quests .o { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--priSoft); color: var(--pri); --cut: var(--priSoft); font-size: 20px; }
+.quests .done .o { background: var(--okSoft); color: var(--ok); stroke-width: 3; }
+.quests li > div { flex: 1; min-width: 0; }
+.quests p { margin-bottom: 7px; font: 600 15px/1.25 var(--r); }
+.quests b { flex: none; min-width: 40px; font: 700 14px/1.2 var(--r); font-variant-numeric: tabular-nums; text-align: right; color: var(--ink2); }
+.quests .done b { color: var(--okInk); }
+.wtop { display: flex; align-items: center; gap: 14px; }
+.wtop small { font: 600 13px/1.3 var(--r); color: var(--ink3); }
+.wtop h3 { font: 700 20px/1.2 var(--r); }
+.wtop p { margin-top: 4px; font-size: 15px; color: var(--ink2); }
+.sheet .week { margin-top: 14px; padding: 12px; }
+.weekcard { display: flex; align-items: center; gap: 12px; width: 100%; font-size: 13px; color: var(--ink2); text-align: left; }
+.weekcard span { flex: 1; }
+.weekcard b { display: block; font: 700 16px/1.3 var(--r); color: var(--ink); }
+.weekcard .ic { font-size: 22px; color: var(--pri); }
+.weekcard .ic:last-child { font-size: 15px; stroke-width: 3; color: var(--ink3); }
 
 /* ---------- Lernpfad ---------- */
 #p-learn > * + * { margin-top: 8px; }
@@ -474,6 +511,7 @@ textarea::placeholder { color: var(--ink3); }
 @keyframes reveal { from { opacity: 0; transform: scale(.6); } }
 @keyframes jump { 25% { transform: translateY(calc(var(--j, 15px) * -.5)); } 50% { transform: translateY(calc(var(--j, 15px) * -1)); } 75% { transform: translateY(calc(var(--j, 15px) * -.5)); } }
 .bonus { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 16px; background: var(--goldSoft); color: var(--goldInk); font: 700 14px/1.2 var(--r); animation: reveal var(--bouncy-d) .4s var(--bouncy) backwards; }
+.bonus.quest { background: var(--okSoft); color: var(--okInk); --cut: var(--okSoft); animation-delay: .55s; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; padding-top: 10px; }
 .three > div { padding: 14px 4px; border-radius: 16px; background: var(--bg2); border: 2px solid var(--line); }
 .three small { display: block; margin-bottom: 6px; font: 800 12px/1.2 var(--r); color: var(--ink3); text-transform: uppercase; }
@@ -498,11 +536,17 @@ textarea::placeholder { color: var(--ink3); }
 .week .td.on i { animation: daydone var(--bouncy-d) .5s var(--bouncy) backwards; }
 .week .td.on .ic { animation: reveal var(--bouncy-d) .5s var(--bouncy) backwards; }
 @keyframes daydone { from { background: var(--bg3); transform: scale(.85); } }
-.goalbig { position: relative; display: grid; place-items: center; width: 176px; height: 176px; }
+.goalbig { position: relative; flex: none; display: grid; place-items: center; width: 176px; height: 176px; }
 .goalbig > svg.rg { position: absolute; inset: -7px; width: 190px; height: 190px; }
 .goalbig .rg circle { fill: none; stroke-width: 14; stroke: var(--bg3); }
 .goalbig .rg .v { stroke: var(--gold); stroke-linecap: round; animation: draw .8s .2s ease-in-out backwards; }
 @keyframes draw { from { stroke-dasharray: 0 1; } }
+.goalbig.trio .rg .v { animation-duration: .4s; }
+.goalbig.trio .rg .v:nth-of-type(4) { animation-delay: .5s; }
+.goalbig.trio .rg .v:nth-of-type(6) { animation-delay: .8s; }
+.ticks { display: grid; gap: 8px; padding: 14px 18px; border-radius: 18px; background: var(--bg2); font: 600 16px/1.25 var(--r); text-align: left; --cut: var(--bg2); }
+.ticks li { gap: 10px; }
+.ticks .ic { font-size: 20px; color: var(--ok); }
 .goalbig .jumping > * { --j: 11px; animation-delay: .95s; }
 .burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 .burst i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); opacity: 0; animation: burst .6s var(--bd, .95s) linear; }
