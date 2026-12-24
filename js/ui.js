@@ -86,6 +86,9 @@ function close(dlg, value, ms) {
   dlg._done?.(value);
 }
 
+/** Der zweite Tipp eines Doppeltipps trifft schon den neuen Dialog: Er soll ihn weder schließen noch beantworten. Tasten zählen immer. */
+const second = (e, opened) => e.detail > 0 && e.timeStamp - opened < 400;
+
 /**
  * Blatt von unten. onClick(action, blatt, ereignis) bekommt data-a des getippten Knopfs.
  * Schließen: Tipp daneben, nach unten ziehen, Escape.
@@ -99,7 +102,7 @@ export function sheet(html, { onClick, label = '', vars = '' } = {}) {
     dlg.shut();
   });
   dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) return dlg.shut();
+    if (e.target === dlg) return second(e, opened) || dlg.shut();
     const b = e.target.closest('[data-a]');
     if (!b || dlg._closing) return;
     if (b.dataset.a === 'close') return dlg.shut();
@@ -141,6 +144,7 @@ export function sheet(html, { onClick, label = '', vars = '' } = {}) {
   box.addEventListener('touchcancel', end);
   document.body.append(dlg);
   dlg.showModal();
+  const opened = performance.now();
   dlg.focus();
   return dlg;
 }
@@ -157,11 +161,12 @@ export function ask({ title, text = '', ok = 'OK', cancel = 'Abbrechen', destruc
     });
     dlg.addEventListener('click', (e) => {
       const b = e.target.closest('[data-v]');
-      if (b) close(dlg, b.dataset.v === '1', 180);
+      if (b && !second(e, opened)) close(dlg, b.dataset.v === '1', 180);
     });
     signal?.addEventListener('abort', () => close(dlg, false, 0));
     document.body.append(dlg);
     dlg.showModal();
+    const opened = performance.now();
   });
 }
 

@@ -138,7 +138,7 @@ function showScreen() {
     old.stop();
     old.el.setAttribute('inert', '');
     $('#app').removeAttribute('inert');
-    opener?.focus({ preventScroll: true });
+    if (!opener?.matches('input, textarea')) opener?.focus({ preventScroll: true }); // ein Suchfeld klappte die Tastatur wieder auf
     cover.classList.add('leaving');
     const el = old.el;
     after(reduced() ? 0 : 200, () => {
