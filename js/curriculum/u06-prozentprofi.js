@@ -333,7 +333,7 @@ const pp = {
         q: 'Um wie viel Prozent hat sich das Depot insgesamt verändert?',
         a: r,
         unit: '%',
-        steps: [...steps, r === 0 ? 'Insgesamt: keine Veränderung (0 %)' : `Insgesamt: +${pc(r)}`],
+        steps: [...steps, `Insgesamt: ${r ? '+' : ''}${pc(r)}`],
         wrong: r === 0 ? (p1 === 25 ? [5, 45, 2.5] : [50, 25, 150]) : [p1 + p2, r + 1, r + 10],
       };
     }

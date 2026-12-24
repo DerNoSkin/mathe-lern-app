@@ -259,7 +259,7 @@ enum U06 {
                                options: o.map { ($0 > 0 ? "+" : $0 < 0 ? "−" : "±") + pc(abs($0)) }, correct: o.firstIndex(of: r))
                 }
                 return Raw(q: "Um wie viel Prozent hat sich das Depot insgesamt verändert?", story: story, a: r, unit: "%",
-                           steps: steps + [r == 0 ? "Insgesamt: keine Veränderung (0 %)" : "Insgesamt: +\(pc(r))"],
+                           steps: steps + ["Insgesamt: \(r == 0 ? "" : "+")\(pc(r))"],
                            wrong: r == 0 ? (p1 == 25 ? [5, 45, 2.5] : [50, 25, 150]) : [p1 + p2, r + 1, r + 10])
             }
             let dn = pick(Array([[50.0, 100], [20, 25], [75, 300], [60, 150], [80, 400], [10, 11.1]].prefix(5)))

@@ -17,8 +17,8 @@ func respond(_ l: inout LessonSession, _ right: Bool) {
 final class HintTests: XCTestCase {
     override func tearDown() { Rand.setSeed(nil) }
 
-    private func hints(_ prompt: String, _ answerText: String, _ steps: [String], type: Question.Kind = .input, correct: Bool? = nil) -> [String] {
-        Question(id: 0, skill: "add", level: 1, story: "", prompt: prompt, unit: "", expr: true, steps: steps, type: type, label: "",
+    private func hints(_ prompt: String, _ answerText: String, _ steps: [String], type: Question.Kind = .input, correct: Bool? = nil, expr: Bool = true) -> [String] {
+        Question(id: 0, skill: "add", level: 1, story: "", prompt: prompt, unit: "", expr: expr, steps: steps, type: type, label: "",
                  correctBool: correct, answerText: answerText).hints
     }
 
@@ -31,8 +31,17 @@ final class HintTests: XCTestCase {
                        ["1 bräuchte 6 · 5 = 30 Stunden", "30 : 5 = … Stunden"])
         XCTAssertEqual(hints("Kunde kauft Devisen", "Geldkurs", ["Die Bank verkauft sie", "Es gilt der Geldkurs"], type: .choice), ["Die Bank verkauft sie"])
         XCTAssertEqual(hints("28 : 4 = 7", "Stimmt", ["4 · 7 = 28", "also 28 : 4 = 7"], type: .tf, correct: true), ["4 · … = 28"])
-        XCTAssertEqual(hints("297 − 199 = 198", "Stimmt nicht", ["300 − 200 = 100", "Genau: 98", "198 kann nicht stimmen."], type: .tf, correct: false),
-                       ["300 − 200 = 100"])
+        // Plausibilitätscheck: gleich viele Tipps, ob es stimmt oder nicht
+        XCTAssertEqual(hints("297 − 199 = 198", "Stimmt nicht", ["297 ≈ 300", "300 − 200 = 100", "Genau: 98", "198 kann nicht stimmen."], type: .tf, correct: false, expr: false),
+                       ["297 ≈ 300"])
+        XCTAssertEqual(hints("297 − 199 = 98", "Stimmt", ["297 ≈ 300", "300 − 200 = 100", "Genau: 98", "Das Ergebnis ist plausibel."], type: .tf, correct: true, expr: false),
+                       ["297 ≈ 300"])
+        // Hundertstel sind Prozent, ein Datum ist nicht das Ergebnis, und „= … %“ allein hilft nicht
+        XCTAssertEqual(hints("Rendite?", "8 %", ["3 € von 37,50 € = 2/25 = 8/100", "= 8 %"]), ["3 € von 37,50 € = 2/25 = …/100"])
+        XCTAssertEqual(hints("Auslauf?", "90 %", ["Anteil: 9/10", "9/10 = 90/100 = 90 %"]), ["Anteil: 9/10", "9/10 = …/100 = … %"])
+        XCTAssertEqual(hints("Rate?", "8 €", ["Anteil: 8/100", "100 € · 8/100 = 8 €"]), ["Anteil: 8/100", "100 € · 8/100 = … €"])
+        XCTAssertEqual(hints("31.10. bis 01.12.", "31 Tage", ["Der 31. zählt wie der 30.", "60 − 29 = 31 Tage"]), ["Der 31. zählt wie der 30.", "60 − 29 = … Tage"])
+        XCTAssertEqual(hints("50 € von 100 €", "50 %", ["50 € ist die Hälfte von 100 €", "= 50 %"]), ["50 € ist die Hälfte von 100 €"])
     }
 
     /// Gleiche Tipps wie in der Web-App (Vergleichsdaten: tools/ios-fixtures.mjs)
@@ -41,7 +50,7 @@ final class HintTests: XCTestCase {
         var checked = 0
         for e in fx.questions {
             guard let want = e.hints else { throw XCTSkip("Vergleichsdaten ohne Tipps") }
-            guard Curriculum.skills[e.skill] != nil, KnownFix.skipped(e.skill, story: e.q.story, steps: e.q.steps).isEmpty else { continue }
+            guard Curriculum.skills[e.skill] != nil else { continue }
             Rand.setSeed(e.seed)
             XCTAssertEqual(Engine.makeQuestion(e.skill, e.lv).hints, want.map { singular($0) }, "\(e.skill) Stufe \(e.lv) Seed \(e.seed)")
             checked += 1

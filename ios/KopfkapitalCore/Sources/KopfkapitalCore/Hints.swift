@@ -23,8 +23,9 @@ extension Question {
             var masked = Array(s)
             for n in hits.reversed() { masked.replaceSubrange(n.at ..< n.to, with: ["…"]) }
             let line = String(masked)
-            // „6 · 8 = …“ steht schon in der Aufgabe
-            if !text.contains(line.components(separatedBy: " = …")[0]) { out.append(line) }
+            // „6 · 8 = …“ steht schon in der Aufgabe, „= … %“ sagt gar nichts
+            let known = " \(line)".components(separatedBy: " = …")[0].trimmingCharacters(in: .whitespaces)
+            if !known.isEmpty, !text.contains(known) { out.append(line) }
             return out
         }
         // Das Ergebnis war nicht zu erkennen: Der letzte Schritt könnte es verraten, ohne bekanntes Ergebnis jeder weitere
@@ -37,7 +38,8 @@ extension Question {
         let parts: [String]
         if correctBool != true { parts = answerText.components(separatedBy: "richtig ist ") }
         else if let claim { return claim.replacingOccurrences(of: "Antwort: ", with: "") }
-        else { parts = prompt.components(separatedBy: " = ") }
+        // Beim Plausibilitätscheck (kein expr) unbekannt wie bei „Stimmt nicht“: Sonst verriete die Zahl der Tipps die Antwort
+        else { parts = expr ? prompt.components(separatedBy: " = ") : [] }
         return parts.count > 1 ? parts[1] : ""
     }
 
@@ -47,9 +49,12 @@ extension Question {
         let to: Int
         let v: Double
         let u: Character?
+        /// Zähler eines Hundertstel-Bruchs
+        let of100: Bool
     }
 
-    /// Alle Zahlen eines Textes außer Brüchen („1/6 Jahr“)
+    /// Alle Zahlen eines Textes außer Brüchen („1/6 Jahr“) und Ordnungszahlen („der 31. zählt“). Hundertstel zählen als
+    /// Prozent: „8/100“ verrät 8 %.
     private static func numbers(_ text: String) -> [Number] {
         let s = Array(text)
         func digit(_ i: Int) -> Bool { i < s.count && ("0" ... "9").contains(s[i]) }
@@ -67,11 +72,13 @@ extension Question {
                 i += 1
                 while digit(i) { i += 1 }
             }
-            if (at > 0 && s[at - 1] == "/") || (i < s.count && s[i] == "/") { continue }
+            let of100 = s.count >= i + 4 && String(s[i ..< i + 4]) == "/100" && !digit(i + 4)
+            let ordinal = i < s.count && s[i] == "." && (i + 1 == s.count || s[i + 1].isWhitespace)
+            if (at > 0 && s[at - 1] == "/") || (i < s.count && s[i] == "/" && !of100) || ordinal { continue }
             let raw = String(s[at ..< i]).replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
             let k = i < s.count && s[i].isWhitespace ? i + 1 : i
-            let u: Character? = k < s.count && (s[k] == "%" || s[k] == "€") ? s[k] : nil
-            out.append(Number(at: at, to: i, v: Double(raw) ?? 0, u: u))
+            let u: Character? = of100 ? "%" : k < s.count && (s[k] == "%" || s[k] == "€") ? s[k] : nil
+            out.append(Number(at: at, to: i, v: Double(raw) ?? 0, u: u, of100: of100))
         }
         return out
     }
@@ -86,7 +93,7 @@ extension Question {
         let all = numbers(s)
         let hits = all.filter { $0.v == goal.v && ($0.u == nil || $0.u == goal.u) }
         guard let eq = Array(s).lastIndex(of: "=") else { return hits }
-        let right = hits.filter { $0.at > eq }
+        let right = hits.filter { $0.at > eq || $0.of100 }
         if !right.isEmpty { return right }
         // Links vom Gleichheitszeichen nur bei einer Umkehraufgabe: „6 · 3 = 18“ für 18 : 6, nicht „6 · 5 = 30“ als Zwischenschritt
         let given = task.filter { $0.v == goal.v }.count
