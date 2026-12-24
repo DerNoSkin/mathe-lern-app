@@ -5,9 +5,10 @@
 import { writeFileSync } from 'node:fs';
 import { setSeed, addDays, rand } from '../js/util.js';
 import { SKILLS, UNITS, LEVELS, NODES } from '../js/curriculum/index.js';
-import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson, examLesson } from '../js/engine.js';
+import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson, examLesson, customLesson } from '../js/engine.js';
 import * as St from '../js/state.js';
 import * as L from '../js/lesson.js';
+import * as C from '../js/custom.js';
 import * as Sta from '../js/stats.js';
 import { plan as plan2 } from '../js/sync.js';
 
@@ -61,6 +62,12 @@ for (let u = 0; u < UNITS.length; u++) {
   const pool = ids.slice(0, 23).map((id, i) => ({ id, lv: (i % 3) + 1, w: 1 }));
   setSeed(7500);
   lessons.push({ kind: 'exam', pool, seed: 7500, qs: examLesson(pool).map(strip) });
+}
+// Eigenes Training: auch eine Auswahl, in der einem Thema die verschiedenen Aufgaben ausgehen
+for (const [seed, list, count] of [[7600, ids.slice(0, 7), 20], [7601, ids, 10], [7602, ['r72', 'add'], 30], [7603, ['r72'], 30]]) {
+  const pool = list.map((id, i) => ({ id, lv: id === 'r72' ? 1 : (i % 3) + 1, w: 1 }));
+  setSeed(seed);
+  lessons.push({ kind: 'custom', pool, count, seed, qs: customLesson(pool, count).map(strip) });
 }
 for (const [from, target] of [[0, 2], [0, 4], [3, 7]]) {
   if (target > UNITS.length) continue;
@@ -118,6 +125,10 @@ if (FULL || process.env.STATE) {
     out.push('calendar ' + Sta.calendar(s, 16, today).flat().map((d) => `${d.id} ${d.xp} ${d.level} ${d.future ? 1 : 0}`).join(' ; '));
     out.push(`basics ${St.totalXP(s)} ${St.lessonsDone(s)} ${f(St.accuracy(s))} ${St.streak(s, today)} ${St.bestStreak(s)} ${St.currentNode(s)} ${St.currentUnit(s)} ${St.openMistakes(s)} ${s.examBest}`);
     out.push(shield(s, today));
+    out.push('custom ' + C.presets(s, today).map((x) => {
+      const c = C.makeChoice(s, new Set(x.skills), 20, 'easy');
+      return `${x.id} ${x.skills.join(',')} ${C.choiceName(s, c)} ${C.choiceXP(s, c)}`;
+    }).join(' ; ') + ` | ${C.firstChoice(s).skills.join(',')}`);
     return out;
   };
 
@@ -134,7 +145,10 @@ if (FULL || process.env.STATE) {
     else if (step.kind === 'mistakes') l = L.mistakesLesson(s, opts);
     else if (step.kind === 'blitz') l = L.blitzLesson(s, opts);
     else if (step.kind === 'exam') l = L.examLesson(s, opts);
-    else if (step.kind === 'practice' && St.startedSkills(s).length) l = L.practiceLesson(St.startedSkills(s)[0], s, opts);
+    else if (step.kind === 'custom') {
+      const list = C.presets(s, step.day);
+      if (list.length) l = L.customLesson(s, C.makeChoice(s, new Set(list[step.seed % list.length].skills), C.COUNTS[step.seed % 3], C.MODES[(step.seed >> 1) % 3].id), opts);
+    } else if (step.kind === 'practice' && St.startedSkills(s).length) l = L.practiceLesson(St.startedSkills(s)[0], s, opts);
     if (!l) l = node.type === 'skill' ? L.skillLesson(node.skill, s, opts) : L.reviewLesson(node.unit, opts);
     let t = now;
     for (let k = 0; k < 60; k++) {
@@ -159,11 +173,11 @@ if (FULL || process.env.STATE) {
     setSeed(null);
     return `${r.kind} ${r.xp} ${r.perfect ? 1 : 0} ${r.right}/${r.answered} ${r.ms} ${r.failed ? 1 : 0} ${r.score} ${r.streakStarted ? 1 : 0} ${r.goalReached ? 1 : 0} ${r.fixed} ${r.accuracy} ${r.examBest} ${r.missed.map((m) => m.given.replaceAll(' ', '_')).join('|')} ${r.achievements.map((a) => a.id).join(',')}`;
   };
-  const plan = (n, seed, day0, gap, miss) => {
+  const plan = (n, seed, day0, gap, miss, kinds = KINDS) => {
     const steps = [];
     let day = day0;
     for (let k = 0; k < n; k++) {
-      steps.push({ kind: k === 0 && seed % 2 ? 'jump' : KINDS[(k + seed) % KINDS.length], seed: seed * 1000 + k, day, hour: 6 + ((k * 5 + seed) % 16), miss });
+      steps.push({ kind: k === 0 && seed % 2 ? 'jump' : kinds[(k + seed) % kinds.length], seed: seed * 1000 + k, day, hour: 6 + ((k * 5 + seed) % 16), miss });
       if (k % gap === gap - 1) day = addDays(day, 1 + (k % 5 === 4 ? 2 : 0));
     }
     return steps;
@@ -171,9 +185,9 @@ if (FULL || process.env.STATE) {
   const body = (s) => ({ ...St.compact(s), updatedAt: 0 }); // hängt von der Zeitzone ab
 
   const runs = [];
-  for (const [n, seed, gap, miss] of [[9, 1, 2, 5], [40, 2, 3, 6], [90, 3, 2, 9], [150, 4, 1, 4]]) {
+  for (const [n, seed, gap, miss, kinds] of [[9, 1, 2, 5], [40, 2, 3, 6], [90, 3, 2, 9], [150, 4, 1, 4], [60, 8, 1, 5, ['skill', 'custom', 'skill', 'skill', 'custom']]]) {
     const s = St.defaultState(START);
-    const steps = plan(n, seed, START, gap, miss);
+    const steps = plan(n, seed, START, gap, miss, kinds);
     const results = steps.map((x) => play(s, x));
     const today = addDays(steps.at(-1).day, seed % 3);
     runs.push({ start: START, steps, results, today, state: body(s), report: report(s, today) });

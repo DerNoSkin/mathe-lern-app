@@ -74,6 +74,7 @@ struct Fixtures: Decodable {
         let unit: Int?
         let earlier: [String]?
         let pool: [PoolItem]?
+        let count: Int?
         let from: Int?
         let target: Int?
         let qs: [FixQuestion]
@@ -225,7 +226,7 @@ final class ParityTests: XCTestCase {
             switch l.kind {
             case "skill": needed = [l.skill!]
             case "review": needed = Curriculum.units.indices.contains(l.unit!) ? Curriculum.units[l.unit!].skills.map(\.id) + l.earlier! : ["?"]
-            case "mixed", "exam": needed = l.pool!.map(\.id)
+            case "mixed", "exam", "custom": needed = l.pool!.map(\.id)
             default: needed = (l.from! ..< l.target!).flatMap { Curriculum.units.indices.contains($0) ? Curriculum.units[$0].skills.map(\.id) : ["?"] }
             }
             guard needed.allSatisfy({ Curriculum.skills[$0] != nil }) else { continue }
@@ -236,6 +237,7 @@ final class ParityTests: XCTestCase {
             case "review": qs = Engine.reviewLesson(l.unit!, 10, l.earlier!)
             case "mixed": qs = Engine.mixedLesson(l.pool!.map { Engine.PoolItem(id: $0.id, lv: $0.lv, w: $0.w) }, 10)
             case "exam": qs = Engine.examLesson(l.pool!.map { Engine.PoolItem(id: $0.id, lv: $0.lv, w: $0.w) })
+            case "custom": qs = Engine.customLesson(l.pool!.map { Engine.PoolItem(id: $0.id, lv: $0.lv, w: $0.w) }, l.count!)
             default: qs = Engine.jumpLesson(l.from!, l.target!)
             }
             checked += 1
