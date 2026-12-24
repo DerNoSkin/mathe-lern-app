@@ -95,11 +95,13 @@ struct ProfileView: View {
                 .buttonStyle(GhostButtonStyle(fg: K.bad))
                 .padding(.top, 8)
 
-                Text("Kopfkapital \(Installation.version)")
-                    .font(.system(size: 13))
-                    .foregroundColor(K.ink3)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
+                Button { store.showNews() } label: {
+                    (Text("Kopfkapital \(Installation.version) · ").font(.system(size: 13)).foregroundColor(K.ink2)
+                        + Text("Was ist neu?").font(rounded(13)).foregroundColor(K.pri))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressableStyle())
             }
             .onAppear {
                 appeared = true

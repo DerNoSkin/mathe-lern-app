@@ -285,6 +285,20 @@ final class FlowTests: XCTestCase {
         wait(app.buttons["Addieren – Stufe 0 von 3"], "Lernpfad beginnt wieder vorne")
     }
 
+    /// „Das ist neu“ nach einem Update: schließen und im Profil noch einmal nachlesen.
+    func testNews() {
+        launch("news")
+        wait(app.staticTexts["Das ist neu"], "Neuerungen nach dem Update")
+        tap(app.buttons["Alles klar"], "Alles klar")
+        tap(app.tabBars.buttons["Profil"], "Tab Profil")
+        let again = button(containing: "Was ist neu?")
+        for _ in 0 ..< 14 where !again.isHittable { app.swipeUp() }
+        tap(again, "Was ist neu? im Profil", scrolls: true)
+        wait(app.staticTexts["Das ist neu"], "Neuerungen aus dem Profil")
+        tap(app.buttons["Alles klar"], "Alles klar (Profil)")
+        tap(app.tabBars.buttons["Lernen"], "Tab Lernen")
+    }
+
     /// Sicherung: Code kopieren, ungültigen Code ablehnen.
     func testBackup() {
         launch("profile")

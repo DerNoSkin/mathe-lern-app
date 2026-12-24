@@ -1,12 +1,13 @@
 import KopfkapitalCore
 import SwiftUI
 
-/// Was gerade im Vollbild läuft (Lernkarte, Lektion, Ergebnis, Einstieg).
+/// Was gerade im Vollbild läuft (Lernkarte, Lektion, Ergebnis, Einstieg, Neuerungen).
 enum Screen: Equatable {
     case card(String, intro: Bool)
     case lesson
     case results
     case onboarding
+    case news([News.Release])
 }
 
 enum Tab: Hashable { case learn, train, know, stats, profile }
@@ -115,6 +116,7 @@ final class Store: ObservableObject {
         }
         applySettings()
         if !state.onboarded { screen = .onboarding }
+        checkNews()
         onSave?()
     }
 
@@ -333,6 +335,32 @@ final class Store: ObservableObject {
         toastTask = t
         // Eine Warnung oder ein ganzer Satz bleibt etwas länger stehen
         DispatchQueue.main.asyncAfter(deadline: .now() + (warning || text.count > 40 ? 4 : 2.4), execute: t)
+    }
+
+    // MARK: Was ist neu?
+
+    /// Zuletzt gesehene Version, nur auf diesem Gerät: Jedes bekommt sein Update selbst
+    private static let newsKey = "kk.news"
+
+    /// Beim Start: Nach einem Update einmal zeigen, was neu ist. Wer gerade erst anfängt, braucht das nicht.
+    private func checkNews() {
+        guard persist else { return }
+        guard state.onboarded else { return newsSeen() }
+        let list = News.since(UserDefaults.standard.string(forKey: Store.newsKey))
+        if !list.isEmpty, screen == nil { screen = .news(list) }
+    }
+
+    private func newsSeen() {
+        if persist { UserDefaults.standard.set(News.version, forKey: Store.newsKey) }
+    }
+
+    /// Aus dem Profil: alle Versionen
+    func showNews() { screen = .news(News.releases) }
+
+    func closeNews() {
+        guard case .news = screen else { return }
+        newsSeen()
+        screen = nil
     }
 
     // MARK: Einstellungen & Sicherung

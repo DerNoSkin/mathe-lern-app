@@ -464,6 +464,9 @@ func sf(_ name: String) -> String {
     case "house": return "house.fill"
     case "vault": return "lock.shield.fill"
     case "refresh": return "arrow.clockwise"
+    case "sparkles": return "sparkles"
+    case "bulb": return "lightbulb.fill"
+    case "shield": return "shield.fill"
     default: return "circle.fill"
     }
 }

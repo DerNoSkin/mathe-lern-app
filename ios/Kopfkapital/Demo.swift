@@ -148,6 +148,7 @@ enum Demo {
                     store.nextFlow()
                 }
             }
+        case "news": store.screen = .news(News.since(nil))
         case "exam", "grade", "missed":
             // Probeprüfung: mittendrin (noch zwei Aufgaben) oder fertig mit drei Fehlern
             if var l = LessonSession.exam(state: store.state) {

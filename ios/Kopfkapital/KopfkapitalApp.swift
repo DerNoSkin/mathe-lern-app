@@ -105,7 +105,7 @@ struct RootView: View {
     }
 }
 
-/// Inhalt des Vollbilds: Lernkarte, Lektion, Ergebnis oder Einstieg.
+/// Inhalt des Vollbilds: Lernkarte, Lektion, Ergebnis, Einstieg oder Neuerungen.
 /// Der nächste Inhalt schiebt sich von rechts herein; beim Ausblenden bleibt der letzte stehen.
 struct OverlayHost: View {
     @EnvironmentObject var store: Store
@@ -128,6 +128,9 @@ struct OverlayHost: View {
                     .transition(page)
             case .onboarding?:
                 OnboardingView()
+                    .transition(page)
+            case let .news(list)?:
+                NewsView(releases: list)
                     .transition(page)
             case nil:
                 EmptyView()
