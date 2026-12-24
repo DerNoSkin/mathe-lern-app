@@ -120,7 +120,7 @@ test('Statistik eines leeren Standes', () => {
   assert.equal(x.before, null);
   assert.equal(Sta.series(s, 'all', '2026-12-22').length, 4);
   assert.equal(Sta.improvement(s), null);
-  assert.equal(Sta.forecast(s, '2026-12-22').remaining, 134);
+  assert.equal(Sta.forecast(s, '2026-12-22').remaining, 147);
   assert.deepEqual(Sta.skillTrends(s), []);
   assert.equal(Sta.records(s).bestXP, null);
   St.completeUnitsBefore(s, UNITS.length);

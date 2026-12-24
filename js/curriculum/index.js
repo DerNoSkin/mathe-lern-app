@@ -10,10 +10,11 @@ import u8 from './u08-zinsprofi.js';
 import u9 from './u09-anlegen.js';
 import u10 from './u10-devisen.js';
 import u11 from './u11-kredite.js';
+import u12 from './u12-bankpraxis.js';
 import { nb } from './helpers.js';
 
 export const LEVELS = 3;
-export const UNITS = [u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11];
+export const UNITS = [u1, u2, u3, u4, u5, u6, u7, u8, u9, u10, u11, u12];
 
 /** Karten und Aufgaben mit geschützten Leerzeichen zwischen Zahl und Einheit. */
 const cardNb = (c) =>

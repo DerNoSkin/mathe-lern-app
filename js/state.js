@@ -269,8 +269,12 @@ export function mergeSync(local, remote, base) {
     }
   }
   out.mistakes = {};
+  // Eine ältere App kennt neue Fertigkeiten nicht und verwirft deren Fehler. Wurde dort nichts dazu beantwortet, ist auch nichts erledigt.
+  const answered = (s, k) => s.skills[mistakeKind(k)?.skill]?.t || 0;
   for (const k of [...keys(local.mistakes, remote.mistakes)].sort()) {
-    const n = Math.min(MISTAKE_CAP, (remote.mistakes[k] || 0) + (local.mistakes[k] || 0) - (base.mistakes[k] || 0));
+    const b = base.mistakes[k] || 0;
+    const r = answered(remote, k) > answered(base, k) ? remote.mistakes[k] || 0 : max(remote.mistakes[k] || 0, b);
+    const n = Math.min(MISTAKE_CAP, r + (local.mistakes[k] || 0) - b);
     if (n > 0) out.mistakes[k] = n;
   }
   // Einstellungen: was hier geändert wurde, gilt; sonst der fremde Wert
@@ -474,6 +478,7 @@ export const ACHIEVEMENTS = [
   { id: 'u6', title: 'Prozent-Profi', desc: 'Prozentrechnung gemeistert', icon: 'trophy', test: (s) => unitDone(s, 5) },
   { id: 'u8', title: 'Zinsfuchs', desc: 'Zinsrechnung gemeistert', icon: 'trophy', test: (s) => unitDone(s, 7) },
   { id: 'u10', title: 'Devisenkenner', desc: 'Devisen gemeistert', icon: 'trophy', test: (s) => unitDone(s, 9) },
+  { id: 'u12', title: 'Praxisprofi', desc: 'Bankpraxis gemeistert', icon: 'trophy', test: (s) => unitDone(s, 11) },
   { id: 'all', title: 'Kopfkapitalist', desc: 'Alle Einheiten abgeschlossen', icon: 'crown', test: (s) => currentNode(s) >= NODES.length },
 ];
 

@@ -461,6 +461,7 @@ func sf(_ name: String) -> String {
     case "coin": return "eurosign.circle.fill"
     case "chart": return "chart.line.uptrend.xyaxis"
     case "doc": return "doc.text.fill"
+    case "pie": return "chart.pie.fill"
     case "house": return "house.fill"
     case "vault": return "lock.shield.fill"
     case "refresh": return "arrow.clockwise"

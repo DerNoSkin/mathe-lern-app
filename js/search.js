@@ -43,6 +43,10 @@ export const WORDS = {
   rate: ['Ratenkredit', 'Konsumentenkredit', 'Effektivzins', 'Finanzierung', 'Sparrate'],
   ann: ['Anuität', 'Hypothek', 'Immobilienkredit', 'Baufinanzierung', 'Tilgungsplan'],
   bel: ['Hypothek', 'Immobilienkredit', 'Grundschuld', 'Hauskauf', 'Kreditsicherheit'],
+  fon: ['ETF', 'Fonds', 'Agio', 'Wertpapiere', 'Depot', 'Fondssparplan', 'Ausgabepreis'],
+  abg: ['Kapitalertragsteuer', 'KESt', 'Solidaritätszuschlag', 'Sparerpauschbetrag', 'Freibetrag', 'Zinsabschlag', 'Steuern'],
+  skt: ['Skontoabzug', 'Zahlungsziel', 'Lieferantenkredit', 'Verkäuferkredit', 'Effektivzins'],
+  kez: ['EK-Quote', 'Rentabilität', 'Rendite', 'Bilanzanalyse', 'Return on Investment', 'ROI'],
 };
 /** Füllwörter in ganzen Fragen („Wie berechne ich den Grundwert?“) */
 const FILLER = 'wie was viel der die das den dem des ein eine einen ist sind und oder von vom fur mit in im zu zum zur ich man berechne berechnet berechnen berechnung rechne rechnet rechnen formel formeln'.split(' ');

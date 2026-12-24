@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, klein, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, einheit12, klein, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -374,6 +374,46 @@ const runs = {
     t.ok((await topics()) === '1 gewählt' && !(await go.isDisabled()), 'nur ein Thema begonnen: Es ist schon gewählt');
   },
 
+  async einheit12(t) {
+    const page = await t.open(HOME + '?test&still');
+    /** Stand mit so vielen fertigen Einheiten; `open`: nur der letzte Tresor fehlt noch */
+    const jump = async (units, open) => {
+      await page.evaluate(([n, last]) => {
+        const { St, store } = kk;
+        const s = St.defaultState();
+        s.onboarded = true;
+        St.completeUnitsBefore(s, n);
+        if (last) delete s.reviews.u12;
+        St.addDay(s, { xp: 900, n: 60, c: 500, t: 600 });
+        St.newAchievements(s);
+        s.updatedAt = Date.now();
+        St.saveLocal(s);
+      }, [units, open]);
+      await page.reload();
+    };
+    await jump(11, false);
+    await page.tap('.node.cur button');
+    t.ok((await page.textContent('dialog')).includes('Einheit 12 · Bankpraxis') && !(await wide(page)), 'nach elf Einheiten geht es mit Einheit 12 weiter');
+    await page.waitForTimeout(500);
+    await page.tap('text=Mit der Lernkarte starten');
+    t.ok((await page.textContent('.lcard')).includes('Ausgabeaufschlag'), 'zuerst kommt die Lernkarte');
+    await page.waitForTimeout(500);
+    await page.tap('text=Los geht’s >> visible=true');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await lesson(page);
+    t.ok((await results(page))[0] === 'Lektion geschafft!' && (await state(page)).skills.fon.lv === 1, 'erste Lektion gespielt und gespeichert');
+    await jump(12, true);
+    await page.tap('.node.cur button');
+    await page.waitForTimeout(500);
+    await page.tap('text=Tresor öffnen');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await lesson(page);
+    const text = await page.textContent('.result');
+    await results(page);
+    const s = await state(page);
+    t.ok(text.includes('letzten Tresor') && s.ach.u12 && s.ach.all && s.reviews.u12, 'letzter Tresor geknackt, beide Erfolge da');
+  },
+
   async klein(t) {
     for (const [width, height] of [[320, 568], [375, 553], [390, 664], [750, 342], [667, 325]]) {
       const page = await t.open(HOME + '?test&still');
@@ -396,13 +436,15 @@ const runs = {
           const dock = box('.dock');
           const el = v.el.querySelector('.q');
           const hidden = q.type === 'input' ? box('.answer').bottom > (dock.left > 50 ? innerHeight : dock.top) + 1 || box('.answer').top < box('.stage').top : el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY !== 'auto';
-          if (hidden || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv} ${q.prompt}`);
+          // Eingabefeld über dem Aufgabentext? Es klebt unten, wenn der Text zu lang ist
+          const covered = q.type === 'input' && q.story && box('.say').bottom > box('.answer').top + 2 && box('.answer').left < box('.say').right;
+          if (hidden || covered || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv} ${q.prompt}`);
           v.stop();
           v.el.remove();
         }
         return out;
       });
-      t.ok(!bad.length, `${width} × ${height}: bei jeder Aufgabe ist das Antwortfeld zu sehen${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
+      t.ok(!bad.length, `${width} × ${height}: bei jeder Aufgabe sind Text und Antwortfeld zu sehen${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
     }
   },
 

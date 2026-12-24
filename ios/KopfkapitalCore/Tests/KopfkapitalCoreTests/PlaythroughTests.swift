@@ -55,7 +55,7 @@ final class PlaythroughTests: XCTestCase {
     private func check(_ s: AppState, path: Int, now: Date, today: String, file: StaticString = #filePath, line: UInt = #line) throws {
         let p = s.pathStats
         XCTAssertEqual(p.lessonsDone, path, file: file, line: line)
-        XCTAssertEqual(p.lessonsTotal, 134, file: file, line: line)
+        XCTAssertEqual(p.lessonsTotal, 147, file: file, line: line)
         XCTAssertEqual(p.levels.reduce(0, +), p.skillsTotal, file: file, line: line)
         // Lektionen, Antworten und richtige Antworten: gleich, egal ob nach Tagen oder nach Themen gezählt
         let days = s.days.values
@@ -74,10 +74,10 @@ final class PlaythroughTests: XCTestCase {
         XCTAssert(s.skillStats(minAnswers: 1).allSatisfy { (0 ... 1).contains($0.acc) }, file: file, line: line)
         // Prognose: passt zum Rest und liegt in der Zukunft
         if let f = s.forecast(today: today) {
-            XCTAssertEqual(f.remaining, 134 - path, file: file, line: line)
+            XCTAssertEqual(f.remaining, 147 - path, file: file, line: line)
             XCTAssertGreaterThan(f.finish, today, file: file, line: line)
         } else {
-            XCTAssertEqual(path, 134, file: file, line: line)
+            XCTAssertEqual(path, 147, file: file, line: line)
         }
         // Erinnerungen: höchstens eine je Tag, nur in der Zukunft, heute nur bei offenem Tagesziel
         let plan = ReminderPlan.entries(s, now: now)
@@ -187,7 +187,7 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertEqual(fixed > 0, errorRate > 0 && errorRate < 1)
 
         XCTAssertGreaterThan(exams, 5)
-        XCTAssertEqual(path, 134)
+        XCTAssertEqual(path, 147)
         XCTAssertEqual(s.pathStats.fraction, 1)
         XCTAssertEqual(s.pathStats.unitsDone, Curriculum.units.count)
         XCTAssertNil(s.forecast(today: day))
@@ -198,7 +198,7 @@ final class PlaythroughTests: XCTestCase {
         XCTAssertNotNil(LessonSession.daily(state: s, today: day))
         XCTAssertNotNil(LessonSession.blitz(state: s, today: day))
         XCTAssertEqual(LessonSession.practice(Curriculum.allSkills[0].id, state: s).slots, 8)
-        print("Durchgespielt: \(taps) Antworten in 134 Lektionen, \(duration(s.records.totalMs)) Lernzeit an \(s.records.activeDays) Tagen")
+        print("Durchgespielt: \(taps) Antworten in 147 Lektionen, \(duration(s.records.totalMs)) Lernzeit an \(s.records.activeDays) Tagen")
     }
 
     /// Einstufungstest: Nach dem Überspringen geht es an der richtigen Stelle weiter, für jede Einheit.
