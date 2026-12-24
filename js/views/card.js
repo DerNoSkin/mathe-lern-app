@@ -55,6 +55,7 @@ export function cardView({ id, intro }) {
   return {
     el,
     start() {
+      $('h1', el).focus({ preventScroll: true });
       for (const f of el.querySelectorAll('.formula')) {
         const span = $('span', f);
         if (f.dataset.l && span.offsetWidth > f.clientWidth - 24) {

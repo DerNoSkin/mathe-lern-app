@@ -49,12 +49,17 @@ async function answer(page, right = true) {
     await page.tap(`.q:not([inert]) .opt[data-p="${right ? q.correct : all.find((p) => p !== String(q.correct))}"]`);
   }
 }
+/** „Weiter“ erst antippen, wenn das Feld steht: Solange es hereinfährt, scrollt Playwright danach und tippt daneben */
+async function next(page) {
+  await page.waitForFunction(() => document.querySelector('.panel:not([inert])')?.getAnimations().length === 0);
+  await page.tap('.panel:not([inert]) .next');
+}
 async function lesson(page, wrong = []) {
   let n = 0;
   while (await page.locator('.lesson:not([inert])').count()) {
     await answer(page, !wrong.includes(n));
     await page.tap('.check');
-    await page.tap('.next');
+    await next(page);
     if (++n > 40) throw new Error('Lektion endet nicht');
     await page.waitForFunction(() => !kk.store.screen || kk.store.screen.name === 'results' || kk.store.lesson.phase === 'ask');
     if ((await page.evaluate(() => kk.store.screen?.name)) !== 'lesson') break;
@@ -94,6 +99,12 @@ async function begin(page) {
   if (!(await there())) throw new Error('Lektion öffnet sich nicht');
 }
 const tab = (page, id) => page.tap(`#t-${id}`);
+/** Rückfrage beantworten. Auch sie nimmt nicht sofort einen Tipp an (Schutz vor Doppeltipps). */
+async function reply(page, v) {
+  await page.waitForSelector('dialog.alert');
+  await page.waitForTimeout(420);
+  await page.tap(`dialog.alert [data-v="${v}"]`);
+}
 
 /** Lernstand mitten im Lernpfad, mit 40 Lerntagen */
 async function seed(page) {
@@ -134,9 +145,23 @@ const runs = {
     await page.waitForTimeout(400);
     // Beenden abbrechen
     await page.tap('[aria-label="Lektion beenden"]');
-    await page.tap('dialog [data-v="0"]');
+    await reply(page, 0);
     await page.waitForTimeout(300);
-    const n = await lesson(page, [1]);
+    // Tastatur: Escape fragt nach. Mit der Maus nachgefragt, weitergelernt, getippt: Die Eingabetaste prüft.
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    t.ok(await page.locator('dialog.alert').count(), 'Escape fragt nach, statt die Rückfrage gleich wieder zu schließen');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    await page.click('[aria-label="Lektion beenden"]');
+    await reply(page, 0);
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    await page.keyboard.type(await page.evaluate(() => String(kk.store.lesson.question.answer).replace('.', ',')));
+    await page.keyboard.press('Enter');
+    t.ok((await page.evaluate(() => kk.store.lesson.phase)) === 'feedback', 'nach „Weiterlernen“ prüft die Eingabetaste');
+    await next(page);
+    await page.waitForFunction(() => kk.store.lesson.phase === 'ask');
+    const n = 1 + (await lesson(page, [1]));
     t.ok(n === 9, `Lektion mit einem Fehler: 8 Aufgaben und eine Wiederholung (${n})`);
     const titles = await results(page);
     t.ok(titles[0] === 'Lektion geschafft!' && titles.includes('Serie gestartet!') && titles.includes('Neuer Erfolg!'), 'Ergebnis, Serie und Erfolg: ' + titles.join(' · '));
@@ -159,13 +184,15 @@ const runs = {
       document.querySelector('.next')?.click();
     });
     t.ok(await page.locator('.panel.no').count(), 'Doppeltipp überspringt den Lösungsweg nicht');
-    await page.waitForTimeout(400);
-    await page.tap('.next');
+    await next(page);
     await page.waitForTimeout(500);
     await page.tap('[aria-label="Lektion beenden"]');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.waitForFunction(() => !kk.store.screen);
     t.ok((await state(page)).skills.add.lv === 1, 'abgebrochene Lektion zählt nicht');
+    // Safari mit „Alle Cookies blockieren“: Schon der Zugriff auf localStorage wirft
+    const blocked = await t.open(HOME + '?test&still', { init: () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('gesperrt', 'SecurityError'); } }) });
+    t.ok(await blocked.locator('text=Los geht’s').count(), 'startet auch, wenn der Browser den Speicher sperrt');
   },
 
   async tabs(t) {
@@ -246,7 +273,7 @@ const runs = {
     await page.waitForFunction(() => kk.store.screen?.name === 'lesson' && kk.store.lesson.skill === 'dbl');
     await page.waitForTimeout(700);
     await page.tap('[aria-label="Lektion beenden"]');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.waitForFunction(() => !kk.store.screen);
     await page.waitForTimeout(500);
     t.ok((await field.inputValue()) === 'verdopp' && (await hits.count()) > 0, 'nach dem Üben stehen die Treffer noch da');
@@ -262,6 +289,14 @@ const runs = {
     await page.waitForTimeout(400);
     await page.tap('.cardhead [data-a="close"]');
     await page.waitForFunction(() => !kk.store.screen);
+    await page.waitForTimeout(300);
+    await page.locator('.formulas [data-card="gw"]').focus();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.lcard');
+    const inCard = await page.evaluate(() => document.activeElement.textContent);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !kk.store.screen);
+    t.ok(inCard === 'Grundwert' && (await page.evaluate(() => document.activeElement.dataset.card)) === 'gw', 'der Fokus geht in die Karte und danach zurück auf die Formel');
     await page.waitForTimeout(300);
     // Buch-Knopf im Lernpfad: schlägt die Einheit auf, auch wenn noch etwas gesucht wird
     await field.fill('zins');
@@ -351,7 +386,7 @@ const runs = {
     await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
     t.ok((await plan()) === first, 'mit einem Tipp dasselbe Training noch einmal');
     await page.tap('[aria-label="Lektion beenden"]');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.waitForFunction(() => !kk.store.screen);
     await page.setViewportSize({ width: 320, height: 568 });
     await page.tap('[data-a=choose]');
@@ -367,7 +402,7 @@ const runs = {
     // Zurückgesetzt und neu begonnen: Die alte Auswahl gehört zu einem anderen Lernstand
     await tab(page, 'profile');
     await page.tap('[data-a=reset]');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.waitForFunction(() => kk.store.screen?.name === 'onboarding');
     await page.evaluate(() => {
       const { store, St } = kk;
@@ -472,7 +507,7 @@ const runs = {
     await startPractice('div');
     await go(true);
     await page.tap('[aria-label="Lektion beenden"]');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.reload();
     t.ok(await gone(), 'mit dem X beendet: Lektion ist verworfen');
     // Auf der Rückmeldung unterbrochen, dann über die Karte verworfen
@@ -487,13 +522,29 @@ const runs = {
     // Eine neue Lektion ohne Antwort lässt die alte liegen
     await startPractice('add');
     await page.tap('[aria-label="Lektion beenden"]');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.waitForFunction(() => !kk.store.screen);
     t.ok((await page.textContent('.resume')).includes('1 / 8'), 'eine neue Lektion ohne Antwort überschreibt sie nicht');
     await page.tap('.resume .xbtn');
-    await page.tap('dialog [data-v="1"]');
+    await reply(page, 1);
     await page.waitForFunction(() => !document.querySelector('.resume'));
     t.ok(await gone(), 'auf der Karte verworfen');
+    // Zweites Fenster: Dort ging es inzwischen weiter, dann wurde die Lektion dort verworfen
+    await startPractice('div');
+    await go(true);
+    await page.reload();
+    const other = await t.open(HOME + '?test&still', { context: page.context() });
+    await other.tap('.resume .go');
+    await answer(other);
+    await other.tap('.check');
+    await other.tap('.next');
+    await page.tap('.resume .go');
+    t.ok((await now()).i === 2, 'macht dort weiter, wo das andere Fenster war');
+    await page.reload();
+    await other.evaluate(() => localStorage.removeItem('kopfkapital.lektion'));
+    await page.tap('.resume .go');
+    t.ok(!(await page.evaluate(() => kk.store.screen)) && !(await page.locator('.resume').count()), 'im anderen Fenster verworfen: lässt sich nicht mehr fortsetzen');
+    await other.close();
     // Kaputt, veraltet, inzwischen zurückgesetzt
     await startPractice('div');
     await go(true);
@@ -548,7 +599,7 @@ const runs = {
     });
     await page.reload();
     t.ok((await bar()) === 'Tagesaufgaben1/3' && (await page.locator('.wbar').count()) === 1, 'Montag: Stand der Aufgaben und Hinweis auf den Rückblick');
-    await page.tap('.qbar');
+    await page.dblclick('.qbar');
     t.ok((await page.locator('dialog .quests li').count()) === 3 && (await page.locator('dialog .quests .done').count()) === 1, 'Blatt zeigt drei Aufgaben, eine geschafft');
     await page.tap('dialog [data-a="close"]');
     await page.tap('.wbar [data-a="week"]');
@@ -577,10 +628,60 @@ const runs = {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     t.ok((await bar()) === 'Tagesaufgaben0/3', 'neuer Tag, neue Aufgaben');
+    // Lektion um 23:50 unterbrochen: Das Angebot gilt nach Mitternacht noch kurz und verschwindet dann von selbst
+    const offers = [];
+    for (const ms of [890 * 6e4, 20 * 6e4, 4 * 36e5]) {
+      offers.push(
+        await page.evaluate(async (ms) => {
+          const { store } = kk;
+          window.__later(ms);
+          if (ms > 24e6) {
+            const [T, L, Saved] = await Promise.all(['store', 'lesson', 'saved'].map((f) => import(`/js/${f}.js`)));
+            const l = L.practiceLesson('add', store.S);
+            l.key('1');
+            l.submit();
+            Saved.keep(l, store.S);
+            store.saved = Saved.load();
+            T.commit();
+          } else document.dispatchEvent(new Event('visibilitychange'));
+          return document.querySelectorAll('.resume').length;
+        }, ms)
+      );
+    }
+    t.ok(offers.join() === '1,1,0', '„Weitermachen?“ läuft nach Mitternacht auch bei offener App ab');
     t.ok(!(await wide(page)), 'nichts ragt über den Rand');
   },
 
   async klein(t) {
+    const small = await t.open(HOME + '?test&still');
+    await small.setViewportSize({ width: 320, height: 568 });
+    await seed(small);
+    await tab(small, 'profile');
+    const spot = await small.evaluate(() => {
+      const row = document.querySelector('[data-a=reset]');
+      document.querySelector('#p-profile').scrollTop = 1e5;
+      const r = row.getBoundingClientRect();
+      return [215, r.top + 4];
+    });
+    await small.touchscreen.tap(...spot);
+    await small.waitForTimeout(130);
+    await small.touchscreen.tap(...spot);
+    await small.waitForTimeout(300);
+    t.ok((await small.locator('dialog.alert').count()) === 1 && Object.keys((await state(small)).days).length === 40, 'Doppeltipp auf „Zurücksetzen“ löscht nichts');
+    await reply(small, 0);
+    const over = await small.evaluate(async () => {
+      const [{ store }, { resultsView }] = await Promise.all([import('/js/store.js'), import('/js/views/results.js')]);
+      const r = { kind: 'skill', skill: 'add', lv: 3, unit: 1, xp: 15, accuracy: 100, ms: 754000, perfect: true, today: store.today, score: 0, fixed: 0, tips: 0, quests: [{ kind: 'p', goal: 3, value: 3, done: true }], missed: [], slots: 8, topics: 1 };
+      store.flow = [{ type: 'result', r }];
+      const v = resultsView();
+      const cover = document.querySelector('#cover');
+      cover.hidden = false;
+      cover.append(v.el);
+      v.start();
+      return v.el.querySelector('.three').getBoundingClientRect().bottom - v.el.querySelector('.dockbtn').getBoundingClientRect().top;
+    });
+    t.ok(over <= 0, 'Ergebnis mit Tagesaufgabe auf 320 × 568: alle Zahlen über dem Knopf');
+    await small.close();
     for (const [width, height] of [[320, 568], [375, 553], [390, 664], [750, 342], [667, 325]]) {
       const page = await t.open(HOME + '?test&still');
       await page.setViewportSize({ width, height });
@@ -735,7 +836,7 @@ const runs = {
     await tab(a, 'profile');
     await a.tap('[data-a=reset]');
     t.ok((await a.textContent('dialog.alert')).includes('auch in der iPhone-App'), 'Zurücksetzen warnt vor dem anderen Gerät');
-    await a.tap('dialog [data-v="1"]');
+    await reply(a, 1);
     await a.waitForFunction(() => kk.store.screen?.name === 'onboarding');
     await a.evaluate(() => kk.sync.run());
     await b.evaluate(() => kk.sync.run());
@@ -758,7 +859,7 @@ const runs = {
     await b.tap('dialog [data-a=use]');
     await b.waitForSelector('dialog.alert');
     t.ok((await b.textContent('dialog.alert')).includes('nicht geklappt'), 'kaputter Code wird erklärt');
-    await b.tap('dialog.alert button');
+    await reply(b, 1);
     await b.waitForTimeout(100);
     if (!(await b.locator('dialog.sheet').count())) {
       await b.tap('text=Ich habe schon einen Lernstand');

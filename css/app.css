@@ -168,6 +168,10 @@ main { position: relative; flex: 1; min-height: 0; }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 13px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); transition: transform var(--snappy-d) var(--snappy); }
 .switch[aria-checked='true'] { background: var(--pri); }
 .switch[aria-checked='true']::after { transform: translateX(22px); }
+/* Niedrige Knöpfe: Die Tippfläche ist mindestens 44 Punkte hoch, auch wo man das nicht sieht */
+.closex, .foldhead, .item button { position: relative; }
+.seg button::after, .switch::before, .closex::after, .item button::after, :is(.tab, .way, .pbox) > .foldhead::after { content: ''; position: absolute; inset: -7px 0; }
+.closex::after { inset: -5px; }
 
 /* ---------- Balken ---------- */
 .meter { position: relative; height: 10px; border-radius: 20px; background: var(--bg3); overflow: hidden; }
@@ -542,6 +546,11 @@ textarea::placeholder { color: var(--ink3); }
 .three .ic { font-size: 20px; }
 .three .g { background: var(--goldSoft); border-color: var(--gold); }
 .three .g small, .three .g b { color: var(--goldInk); }
+/* Kleiner Bildschirm: Auch mit der Zeile „Tagesaufgabe geschafft“ sollen die Zahlen über dem Knopf stehen */
+@media (max-height: 599px) {
+  .result .scroll { gap: 10px; padding-top: 14px; }
+  .result .bounce .taler { width: 100px !important; height: 100px !important; }
+}
 #confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
 .fire { position: relative; height: 170px; }
 .fire svg { width: 132px; height: 132px; transform-origin: 50% 100%; animation: reveal var(--reveal-d) var(--reveal) backwards; }
@@ -589,7 +598,7 @@ textarea::placeholder { color: var(--ink3); }
 .lcard > * + * { margin-top: 16px; }
 .lcard header { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 4px; }
 .lcard header small { display: block; font: 600 13px/1.3 var(--r); color: var(--ink3); }
-.lcard h1 { font: 700 28px/1.2 var(--r); margin: 3px 0; hyphens: auto; }
+.lcard h1 { font: 700 28px/1.2 var(--r); margin: 3px 0; hyphens: auto; outline: none; }
 .lcard header p { color: var(--ink2); }
 .lcard > p { font-size: 17px; line-height: 1.5; }
 .formula { position: relative; padding: 14px 12px; border-radius: 16px; font: 700 19px/1.35 var(--r); font-variant-numeric: tabular-nums; text-align: center; overflow: hidden; }
@@ -673,7 +682,6 @@ textarea::placeholder { color: var(--ink3); }
 .pickline > b, .pickmode > b { font: 700 16px/1.25 var(--r); }
 .pickmode .seg { margin: 8px 0 7px; }
 @media (max-width: 374px) { .pickmode .seg button { font-size: 13px; } .pickfoot .btn { padding: 0 12px; font-size: 16px; } }
-.sheet .seg button::after { content: ''; position: absolute; inset: -7px 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { position: relative; min-height: 38px; padding: 0 12px; border-radius: 19px; border: 1.5px solid var(--line); background: var(--bg2); font: 600 14px/1.2 var(--r); color: var(--ink2); }
 .chips button::after { content: ''; position: absolute; inset: -4.5px -4px; }
