@@ -284,7 +284,7 @@ const runs = {
       patch: (path, body) => {
         if (version === 1) return null;
         if (path.endsWith('sw.js')) return String(body).replace(/const STAMP = '.*'/, "const STAMP = 'neu'");
-        return path.endsWith('version.js') ? String(body).replace(/'[\d.]+'/, "'9.9'") : null;
+        return path.endsWith('news.js') && !path.includes('views') ? String(body).replace('NEWS = [', "NEWS = [{ version: '9.9', date: '2027-01-01', items: [{ icon: 'star', tint: 'pri', title: 'Ganz neu', text: 'Test' }] },") : null;
       },
     });
     try {
@@ -311,10 +311,21 @@ const runs = {
       version = 2;
       await page.goto(PAGES);
       for (let i = 0; i < 50 && (await page.evaluate(async () => (await caches.keys()).join())) !== 'kopfkapital-neu'; i++) await page.waitForTimeout(100);
+      t.ok(!(await page.locator('.news').count()), 'ohne Update erscheint kein „Das ist neu“');
       await page.reload();
+      t.ok((await page.locator('.news h3').allTextContents()).join() === 'Ganz neu', 'nach dem Update: „Das ist neu“ zeigt nur, was seitdem dazukam');
+      await page.waitForTimeout(400);
+      await page.tap('text=Alles klar');
+      await page.locator('.news').waitFor({ state: 'detached' });
+      await page.reload();
+      t.ok(!(await page.locator('.news').count()), 'beim nächsten Start kommt es nicht noch einmal');
       await tab(page, 'profile');
       const ver = await page.textContent('.ver');
-      t.ok(ver === 'Kopfkapital 9.9', `neue Version gilt nach dem nächsten Start (${ver})`);
+      t.ok(ver.startsWith('Kopfkapital 9.9 '), `neue Version gilt nach dem nächsten Start (${ver})`);
+      await page.tap('.ver');
+      t.ok((await page.locator('.news h3').count()) > 1, 'im Profil lassen sich alle Neuerungen nachlesen');
+      await page.keyboard.press('Escape');
+      await page.locator('.news').waitFor({ state: 'detached' });
       t.ok(await page.evaluate(() => JSON.parse(localStorage['kopfkapital.v1']).onboarded), 'der Lernstand bleibt dabei erhalten');
     } finally {
       server.close();

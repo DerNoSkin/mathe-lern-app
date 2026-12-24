@@ -4,6 +4,7 @@ import * as St from './state.js';
 import * as L from './lesson.js';
 import { Sync } from './sync.js';
 import { pushCloud } from './cloud.js';
+import { NEWS, VERSION, newsSince } from './news.js';
 import { setSound, setHaptics } from './sound.js';
 import { shutSheets, toast, TEST } from './ui.js';
 import { dayStr } from './util.js';
@@ -11,7 +12,7 @@ import { dayStr } from './util.js';
 export const store = {
   S: St.loadLocal(),
   tab: 'learn',
-  /** null | {name:'onboarding'} | {name:'card', id, intro} | {name:'lesson'} | {name:'results'} */
+  /** null | {name:'onboarding'} | {name:'card', id, intro} | {name:'lesson'} | {name:'results'} | {name:'news', list} */
   screen: null,
   lesson: null,
   flow: [],
@@ -205,6 +206,37 @@ export function nextFlow() {
     store.flow.shift();
     show({ name: 'results' });
   } else show(null);
+}
+
+// ---------- Was ist neu? ----------
+const NEWS_KEY = 'kopfkapital-news'; // zuletzt gesehene Version, nur auf diesem Gerät: Jedes bekommt sein Update selbst
+
+/** Beim Start: Nach einem Update einmal zeigen, was neu ist. Wer gerade erst anfängt, braucht das nicht. */
+export function checkNews() {
+  let seen;
+  try {
+    seen = localStorage.getItem(NEWS_KEY);
+  } catch {
+    return; // Ohne Speicher käme der Hinweis bei jedem Start
+  }
+  if (!store.S.onboarded) return newsSeen();
+  if (TEST && !seen) return;
+  const list = newsSince(seen);
+  if (list.length && !store.screen) show({ name: 'news', list });
+}
+function newsSeen() {
+  try {
+    localStorage.setItem(NEWS_KEY, VERSION);
+  } catch {
+    /* kein Speicher */
+  }
+}
+/** Aus dem Profil: alle Versionen */
+export const showNews = () => show({ name: 'news', list: NEWS });
+export function closeNews() {
+  if (!at('news')) return;
+  newsSeen();
+  show(null);
 }
 
 // ---------- Einstellungen & Sicherung ----------

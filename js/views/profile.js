@@ -1,6 +1,6 @@
 // Profil: Überblick, letzte 7 Tage, Einheiten, Erfolge, Einstellungen, Abgleich, Sicherung, Installation
 import { UNITS } from '../curriculum/index.js';
-import { store, setSetting, resetAll, selectTab } from '../store.js';
+import { store, setSetting, resetAll, selectTab, showNews } from '../store.js';
 import * as St from '../state.js';
 import { $, $$, ask, copyText, meter, reduced, section, toast, unitAttr } from '../ui.js';
 import { icon, named, coin, taler } from '../icons.js';
@@ -10,7 +10,7 @@ import { fold, niceTop, plot, selection } from './charts.js';
 import { tile, pct, fitTiles } from './stats.js';
 import { GOALS, useCode } from './onboarding.js';
 import { canSync, syncBox, syncAction } from './sync.js';
-import { VERSION } from '../version.js';
+import { VERSION } from '../news.js';
 
 /** Vom Home-Bildschirm gestartet? */
 export const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -106,7 +106,7 @@ export function profileView(page) {
         <div class="fold"${draft ? '' : ' inert'}><div><textarea aria-label="Sicherungscode" placeholder="KK1:…" autocapitalize="off" autocorrect="off" spellcheck="false">${esc(draft)}</textarea>
           <div class="bar">${navigator.clipboard?.readText ? `<button class="capsule press" data-a="paste">${icon('paste')}Einsetzen</button>` : '<span></span>'}<button class="link press" data-a="use"${draft ? '' : ' disabled'}>Fortschritt übernehmen</button></div></div></div></div>
       <button class="ghost danger e" data-a="reset">${icon('trash')}Fortschritt zurücksetzen</button>
-      <p class="ver">Kopfkapital ${VERSION}</p>`;
+      <button class="ver press" data-a="news">Kopfkapital ${VERSION} · <b>Was ist neu?</b></button>`;
     week();
     fitTiles(page);
   }
@@ -119,6 +119,7 @@ export function profileView(page) {
 
   const actions = {
     stats: () => selectTab('stats'),
+    news: showNews,
     table: (b) => (tableOpen = fold(b)),
     'paste-open': (b) => fold(b),
     async copy(b) {

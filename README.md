@@ -33,6 +33,7 @@ Beide laufen unabhängig voneinander. Wer mag, gleicht den Lernstand automatisch
 - **Wissen**: Spickzettel mit den wichtigsten Formeln und alle Lernkarten zum Nachschlagen.
 - **Einstufungstest**: Wer Vorkenntnisse hat, springt direkt zu einer späteren Einheit (höchstens 2 Fehler).
 - **Fortschritt wird gespeichert** auf dem Gerät. Mit dem **Abgleich** bleiben iPhone-App und Web-App auf demselben Stand, mit dem **Sicherungscode** lässt er sich von Hand übertragen.
+- **Was ist neu?**: Nach jedem Update zeigt die App beim ersten Start einmal, was dazugekommen ist. Im Profil lässt es sich nachlesen.
 - Helles und dunkles Design (folgt der iPhone-Einstellung), Töne abschaltbar.
 
 ### Lerninhalte
@@ -171,6 +172,8 @@ npm run e2e abgleich   # nur einen Ablauf: start, tabs, pruefung, klein, offline
 node tools/sw.mjs  # nach jeder Änderung an der Web-App: Versionsstempel und Dateiliste in sw.js erneuern
 ```
 
+**Neue Version:** oben in `js/news.js` und `News.swift` einen Eintrag mit den Neuerungen anlegen und in `ios/project.yml` dieselbe Nummer eintragen. Beim nächsten Start zeigt die App dann „Das ist neu“.
+
 `npm test` erzeugt für jede Fertigkeit und Stufe Hunderte Zufallsaufgaben und prüft unter anderem, dass das Ergebnis stimmt (unabhängig nachgerechnet), höchstens zwei Nachkommastellen hat, im Lösungsweg vorkommt und dass falsche Antworten abgelehnt werden. Mit `SAMPLES=2000 npm test` wird gründlicher geprüft.
 
 ## Aufbau der Web-App
@@ -180,6 +183,7 @@ index.html               App-Gerüst (iPhone-Metadaten, Manifest)
 css/app.css              Gestaltung (hell & dunkel, Safe Areas fürs iPhone)
 js/app.js                Start, Tabs und Vollbild
 js/views/                Bildschirme: Lernpfad, Lektion, Ergebnis, Training, Wissen, Statistik, Profil, Einstieg, Abgleich
+js/news.js               Versionsnummer und Neuerungen (dieselbe Liste in ios/…/News.swift)
 js/store.js, ui.js       Zustand der App, Bausteine der Oberfläche
 js/state.js              Fortschritt: Zusammenführen, Serie, Erfolge, Sicherungscode
 js/engine.js, lesson.js  Aufgabentypen, Prüfung der Antworten, Lektionsablauf

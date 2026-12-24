@@ -1,6 +1,6 @@
 // Kopfkapital – Start der Web-App: Kopfzeile, Tab-Leiste, Vollbilder und Abgleich.
 // Aufbau und Verhalten wie in der iPhone-App (ios/Kopfkapital); beide laufen getrennt und gleichen nur den Lernstand ab.
-import { store, listen, applySettings, selectTab, startOnboarding, quickStart, sync, absorb, reload, refreshDay } from './store.js';
+import { store, listen, applySettings, selectTab, startOnboarding, quickStart, sync, absorb, reload, refreshDay, checkNews } from './store.js';
 import * as St from './state.js';
 import { initCloud, pushCloud } from './cloud.js';
 import { $, $$, h, after, arc, play, reduced, STILL, TEST, toast } from './ui.js';
@@ -15,6 +15,7 @@ import { lessonView } from './views/lesson.js';
 import { cardView } from './views/card.js';
 import { resultsView } from './views/results.js';
 import { onboardingView } from './views/onboarding.js';
+import { newsView } from './views/news.js';
 
 const TABS = [
   ['learn', 'Lernen', 'map', pathView],
@@ -122,7 +123,7 @@ tabs.addEventListener('click', (e) => {
 $('#top').addEventListener('click', (e) => e.target.closest('[data-top]') && selectTab('profile'));
 
 // ---------- Vollbilder ----------
-const MAKE = { lesson: lessonView, card: cardView, results: resultsView, onboarding: onboardingView };
+const MAKE = { lesson: lessonView, card: cardView, results: resultsView, onboarding: onboardingView, news: newsView };
 let screen = null; // { el, start, stop }
 let returning = 0;
 function showScreen() {
@@ -199,7 +200,7 @@ if (query.has('start')) {
   quickStart(query.get('start'));
   query.delete('start');
   history.replaceState(null, '', location.pathname + (String(query) && '?' + query));
-}
+} else checkNews();
 
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlockAudio, { once: true, capture: true });
 document.addEventListener('visibilitychange', () => {

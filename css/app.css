@@ -708,7 +708,8 @@ textarea::placeholder { color: var(--ink3); }
 .pbox textarea { background: var(--bg); margin-top: 10px; }
 .pbox .bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .pbox .bar .link:disabled { color: var(--lockInk); }
-.ver { padding-top: 8px; text-align: center; font-size: 13px; color: var(--ink3); }
+.ver { display: block; width: 100%; min-height: 44px; text-align: center; font-size: 13px; color: var(--ink2); }
+.ver b { font: 700 13px/1.32 var(--r); color: var(--pri); }
 .state { display: flex; align-items: center; gap: 7px; font: 600 14px/1.3 var(--r); color: var(--okInk); }
 .state.warn { color: var(--badInk); }
 .state.busy { color: var(--ink2); }
@@ -744,6 +745,18 @@ textarea::placeholder { color: var(--ink3); }
 .choice em { flex: none; padding: 5px 10px; border-radius: 14px; background: var(--bg3); color: var(--ink2); font: 800 14px/1.2 var(--r); font-style: normal; transition: background .2s, color .2s; }
 .choice[aria-checked='true'] { background: var(--priSoft); border-color: var(--pri); }
 .choice[aria-checked='true'] em { background: var(--pri); color: #fff; }
+
+/* ---------- Was ist neu? ---------- */
+.news .scroll { padding: 28px 24px 20px; }
+.news header { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 28px; }
+.news h1 { margin-top: 14px; font: 800 34px/1.2 var(--r); outline: none; }
+.news header p { margin-top: 6px; font: 600 14px/1.3 var(--r); color: var(--ink2); }
+.news h2 { margin: 30px 0 16px; padding-top: 18px; border-top: 1px solid var(--line); font: 700 15px/1.3 var(--r); color: var(--ink2); }
+.news li { display: flex; gap: 14px; }
+.news li + li { margin-top: 20px; }
+.news li > .o { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--c); color: #fff; --cut: var(--c); font-size: 25px; }
+.news h3 { font: 700 17px/1.25 var(--r); }
+.news li p { margin-top: 2px; font-size: 15px; line-height: 1.35; color: var(--ink2); }
 
 /* ---------- Handy quer: Aufgabe links, Tasten und Rückmeldung rechts ---------- */
 @media (orientation: landscape) and (max-height: 500px) {
