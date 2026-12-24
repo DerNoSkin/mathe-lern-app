@@ -6,7 +6,7 @@ import XCTest
 // und müssen auf denselben Stand kommen. Die Vergleichsdaten erzeugt `node tools/ios-fixtures.mjs`.
 
 private struct Progress: Decodable {
-    struct Step: Decodable { let kind: String; let seed: Int; let day: String; let hour: Int; let miss: Int }
+    struct Step: Decodable { let kind: String; let seed: Int; let day: String; let hour: Int; let miss: Int; let hint: Bool? }
     struct Run: Decodable { let start: String; let steps: [Step]; let results: [String]; let today: String; let state: AppState; let report: [String] }
     struct Sync: Decodable { let base: AppState; let a: AppState; let b: AppState; let merged: AppState; let ab: AppState; let ba: AppState }
     struct Plan: Decodable {
@@ -53,6 +53,7 @@ final class WebParityTests: XCTestCase {
         for k in 0 ..< 60 {
             let q = l.question
             let ok = (k * 7 + step.seed) % step.miss != 0
+            if step.hint == true, (k + step.seed) % 3 == 0 { for _ in 0 ... k % 2 { _ = l.hint() } }
             switch q.type {
             case .input:
                 for c in ok ? js(q.answer!).replacingOccurrences(of: ".", with: ",") : "9999999" { l.key(String(c)) }

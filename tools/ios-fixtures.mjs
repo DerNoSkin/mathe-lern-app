@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { setSeed, addDays, rand } from '../js/util.js';
 import { SKILLS, UNITS, LEVELS, NODES } from '../js/curriculum/index.js';
 import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson, examLesson } from '../js/engine.js';
+import { hints } from '../js/hints.js';
 import * as St from '../js/state.js';
 import * as L from '../js/lesson.js';
 import * as Sta from '../js/stats.js';
@@ -35,7 +36,8 @@ for (const id of Object.keys(SKILLS)) {
     for (let seed = 1; seed <= Q; seed++) {
       const s = 100000 + seed * 104729 + lv;
       setSeed(s);
-      questions.push({ skill: id, lv, seed: s, q: strip(makeQuestion(id, lv)) });
+      const q = makeQuestion(id, lv);
+      questions.push({ skill: id, lv, seed: s, q: strip(q), hints: hints(q) });
     }
   }
 }
@@ -140,6 +142,8 @@ if (FULL || process.env.STATE) {
     for (let k = 0; k < 60; k++) {
       const q = l.question;
       const ok = (k * 7 + step.seed) % step.miss !== 0;
+      // Jede dritte Aufgabe mit Tipp, abwechselnd einer oder zwei
+      if (step.hint && (k + step.seed) % 3 === 0) for (let n = 0; n <= k % 2; n++) l.hint();
       if (q.type === 'input') for (const c of ok ? String(q.answer).replace('.', ',') : '9999999') l.key(c);
       else l.choose(ok ? q.correct : q.type === 'tf' ? !q.correct : (q.correct + 1) % q.options.length);
       t += 1500 + ((k * 977 + step.seed) % 9000);
@@ -171,9 +175,9 @@ if (FULL || process.env.STATE) {
   const body = (s) => ({ ...St.compact(s), updatedAt: 0 }); // hängt von der Zeitzone ab
 
   const runs = [];
-  for (const [n, seed, gap, miss] of [[9, 1, 2, 5], [40, 2, 3, 6], [90, 3, 2, 9], [150, 4, 1, 4]]) {
+  for (const [n, seed, gap, miss, hint] of [[9, 1, 2, 5], [40, 2, 3, 6], [90, 3, 2, 9], [150, 4, 1, 4], [60, 8, 2, 12, true]]) {
     const s = St.defaultState(START);
-    const steps = plan(n, seed, START, gap, miss);
+    const steps = plan(n, seed, START, gap, miss).map((x) => ({ ...x, hint }));
     const results = steps.map((x) => play(s, x));
     const today = addDays(steps.at(-1).day, seed % 3);
     runs.push({ start: START, steps, results, today, state: body(s), report: report(s, today) });
