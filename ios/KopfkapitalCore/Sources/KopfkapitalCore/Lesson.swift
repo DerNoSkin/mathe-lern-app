@@ -385,6 +385,9 @@ public struct LessonSession {
         public let fixed: Int
         public let achievements: [Achievement]
         public let missed: [Missed]
+        /// Tagesaufgaben, die in dieser Lektion geschafft wurden, und ob damit alle drei fertig sind
+        public let quests: [Quest]
+        public let questsDone: Bool
 
         public var accuracy: Int { answered > 0 ? Int(jsRound(100 * Double(right) / Double(answered))) : 0 }
     }
@@ -417,6 +420,7 @@ public struct LessonSession {
         let fixed = updateMistakes(&S)
         let before = S.todayXP(today)
         let goal = S.settings.goal
+        let questsBefore = S.quests(today)
         var xp = 0
         var record = false
         switch kind {
@@ -459,11 +463,13 @@ public struct LessonSession {
         S.comboBest = max(S.comboBest, best)
         S.countHour(of: now)
         let after = S.todayXP(today)
+        let questsNow = S.quests(today)
+        let questsNew = zip(questsNow, questsBefore).filter { $0.done && !$1.done }.map(\.0)
         let ach = S.newAchievements(today: today)
         S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
         return Result(kind: kind, xp: xp, perfect: perfect, right: rightN, answered: answered, ms: ms, lv: lv, skill: skill, unit: unit,
                       target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest, examBest: S.examBest,
                       streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: fixed, achievements: ach,
-                      missed: missed)
+                      missed: missed, quests: questsNew, questsDone: !questsNew.isEmpty && questsNow.allSatisfy(\.done))
     }
 }

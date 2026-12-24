@@ -10,6 +10,8 @@ import * as St from '../js/state.js';
 import * as L from '../js/lesson.js';
 import * as Sta from '../js/stats.js';
 import { plan as plan2 } from '../js/sync.js';
+import { quests, questDays, questText } from '../js/quests.js';
+import { lastWeek, isFresh, weekReview } from '../js/week.js';
 
 const OUT = process.argv[2] || new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/parity.json', import.meta.url);
 const RAW = Number(process.env.RAW || 8);
@@ -86,12 +88,24 @@ console.log(`${raw.length} Rohaufgaben, ${questions.length} Aufgaben, ${lessons.
 const FULL = !process.argv[2];
 if (FULL || process.env.STATE) {
   const START = '2026-03-02';
-  const f = (x) => (x === null || x === undefined ? '-' : Number(x).toFixed(4));
+  // 9 Stellen: 29/32 = 0,90625 rundet JavaScript bei vieren anders als C
+  const f = (x) => (x === null || x === undefined ? '-' : Number(x).toFixed(9));
   const shield = (s, today) => {
     const i = St.streakInfo(s, today);
     return `shield ${i.run} ${i.have} ${i.next} ${i.earned ? 1 : 0} ${i.best} ${i.saved.join(',')}`;
   };
   const per = (p) => [p.xp, p.lessons, p.answers, p.correct, p.ms, p.rt, p.rn, p.path, p.activeDays, p.days, f(p.accuracy), f(p.avgMs)].join(' ');
+
+  /** Tagesaufgaben eines Tages und Rückblick auf eine Woche */
+  const questLine = (s, day) => `${day} ` + quests(s, day).map((q, i) => `${questText(q, i % 2 === 1)} ${q.kind} ${q.value}/${q.goal} ${q.done ? 1 : 0}`).join(' ; ');
+  const weekLine = (s, today) => {
+    const from = lastWeek(s, today);
+    if (!from) return `${today} -`;
+    const w = weekReview(s, from);
+    const t = w.topic;
+    const about = !t ? '-' : t.better ? `besser ${t.id} ${t.title} ${t.unit} ${f(t.early.acc)} ${f(t.recent.acc)} ${f(t.early.ms)} ${f(t.recent.ms)}` : `stark ${t.id} ${t.title} ${t.unit} ${f(t.acc)} ${t.answers}`;
+    return `${today} ${isFresh(from, today) ? 1 : 0} ${from} ${w.to} | ${per(w.now)} | ${w.before ? per(w.before) : '-'} | ${about} | ${w.title} ${w.text}`;
+  };
 
   /** Alle Kennzahlen als Textzeilen, damit sie sich leicht vergleichen lassen */
   const report = (s, today) => {
@@ -113,7 +127,9 @@ if (FULL || process.env.STATE) {
     out.push(c ? `forecast ${c.remaining} ${f(c.perDay)} ${f(c.daysPerWeek)} ${c.learnDays} ${c.calendarDays} ${c.finish} ${c.measured ? 1 : 0}` : 'forecast -');
     const r = Sta.records(s);
     const rec = (x) => (x ? `${x.day} ${x.value}` : '-');
-    out.push(`records ${r.bestStreak} ${rec(r.bestXP)} ${rec(r.mostAnswers)} ${rec(r.longestTime)} ${rec(r.fastestDay)} ${r.comboBest} ${r.blitzBest} ${r.perfect} ${r.totalMs} ${r.totalAnswers} ${r.activeDays}`);
+    out.push(`records ${r.bestStreak} ${rec(r.bestXP)} ${rec(r.mostAnswers)} ${rec(r.longestTime)} ${rec(r.fastestDay)} ${r.comboBest} ${r.blitzBest} ${r.perfect} ${r.totalMs} ${r.totalAnswers} ${r.activeDays} ${r.examBest} ${r.questDays}`);
+    out.push('quests ' + questLine(s, today));
+    out.push('week ' + weekLine(s, today));
     out.push('parts ' + Sta.dayParts(s).map((x) => x.lessons).join(' '));
     out.push('calendar ' + Sta.calendar(s, 16, today).flat().map((d) => `${d.id} ${d.xp} ${d.level} ${d.future ? 1 : 0}`).join(' ; '));
     out.push(`basics ${St.totalXP(s)} ${St.lessonsDone(s)} ${f(St.accuracy(s))} ${St.streak(s, today)} ${St.bestStreak(s)} ${St.currentNode(s)} ${St.currentUnit(s)} ${St.openMistakes(s)} ${s.examBest}`);
@@ -157,7 +173,7 @@ if (FULL || process.env.STATE) {
     }
     const r = l.finish(s, t, step.day);
     setSeed(null);
-    return `${r.kind} ${r.xp} ${r.perfect ? 1 : 0} ${r.right}/${r.answered} ${r.ms} ${r.failed ? 1 : 0} ${r.score} ${r.streakStarted ? 1 : 0} ${r.goalReached ? 1 : 0} ${r.fixed} ${r.accuracy} ${r.examBest} ${r.missed.map((m) => m.given.replaceAll(' ', '_')).join('|')} ${r.achievements.map((a) => a.id).join(',')}`;
+    return `${r.kind} ${r.xp} ${r.perfect ? 1 : 0} ${r.right}/${r.answered} ${r.ms} ${r.failed ? 1 : 0} ${r.score} ${r.streakStarted ? 1 : 0} ${r.goalReached ? 1 : 0} ${r.fixed} ${r.accuracy} ${r.examBest} ${r.missed.map((m) => m.given.replaceAll(' ', '_')).join('|')} ${r.achievements.map((a) => a.id).join(',')} ${r.quests.map((q) => q.kind + q.goal).join(',')} ${r.questsDone ? 1 : 0}`;
   };
   const plan = (n, seed, day0, gap, miss) => {
     const steps = [];
@@ -227,7 +243,29 @@ if (FULL || process.env.STATE) {
     [...pattern].forEach((c, i) => c === 'x' && St.addDay(s, { xp: 10, n: 1 }, addDays(START, i)));
     streaks.push({ pattern, out: shield(s, addDays(START, pattern.length - 1)) });
   }
+  // Tagesaufgaben und Wochenrückblicke: zufällige Lerntage über anderthalb Jahre, dazu ein Tag in der Zukunft (Uhr verstellt)
+  const habits = [];
+  setSeed(815);
+  for (let k = 0; k < 6; k++) {
+    const n = (max) => Math.floor(rand() * max);
+    const from = addDays(START, 7 * k + k);
+    const s = St.defaultState(from);
+    const days = k === 0 ? 0 : k === 1 ? 5 : 540;
+    for (let d = 0; d < days; d++) {
+      if (rand() < 0.15 + k * 0.12 || n(30) === 0) d += n(12); // auch ganze Wochen Pause
+      const t = 5 + n(45);
+      St.addDay(s, { xp: 5 + n(65), n: 1 + n(6), c: t - n(Math.ceil(t / 3)), t, ms: 30000 + n(500000), rt: t * (3000 + n(6000)), rn: t, p: n(4) }, addDays(from, d));
+    }
+    if (k > 1) St.addDay(s, { xp: 90, n: 9, c: 60, t: 60, ms: 900000 }, '2031-05-05');
+    for (const id of ids.slice(0, 5 * k)) {
+      const list = () => Array.from({ length: 10 }, () => 2 * (20 + n(80)) + (rand() < 0.85 ? 1 : 0));
+      const t = 6 + n(50);
+      s.skills[id] = { ...St.newSkill(), lv: 1 + n(3), t, c: t - n(4), last: addDays(from, n(560)), ms: t * 5000, k: t, e: list(), r: list() };
+    }
+    const at = [...Array.from({ length: k ? 400 : 60 }, (_, d) => addDays(from, d)), '0001-01-01', '1969-12-31', '1970-01-01', '2028-02-29', '2031-05-05', '9999-12-31'];
+    habits.push({ state: St.compact(s), quests: at.map((d) => questLine(s, d)), days: questDays(s), weeks: Array.from({ length: k ? 84 : 3 }, (_, w) => weekLine(s, addDays(from, 7 * w + (w % 7)))) });
+  }
   setSeed(null);
-  writeFileSync(file, JSON.stringify({ runs, syncs, plans, streaks }));
+  writeFileSync(file, JSON.stringify({ runs, syncs, plans, streaks, habits }));
   console.log(`${runs.length} Lernstände, ${syncs.length + plans.length} Abgleiche → ${file.pathname}`);
 }

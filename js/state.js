@@ -2,6 +2,7 @@
 // Das JSON-Format ist dasselbe wie in der iPhone-App (ios/KopfkapitalCore/State.swift):
 // Sicherungscodes („KK1:…“) und der Abgleich passen in beide Richtungen.
 import { NODES, UNITS, LEVELS } from './curriculum/index.js';
+import { questDays } from './quests.js';
 import { dayStr, addDays, dayNumber, validDay, shuffle } from './util.js';
 
 export const KEY = 'kopfkapital.v1';
@@ -465,6 +466,7 @@ export const ACHIEVEMENTS = [
   { id: 'streak3', title: 'Dranbleiber', desc: '3 Tage in Folge gelernt', icon: 'flame', test: (s) => bestStreak(s) >= 3 },
   { id: 'streak7', title: 'Wochenserie', desc: '7 Tage in Folge gelernt', icon: 'flame', test: (s) => bestStreak(s) >= 7 },
   { id: 'streak30', title: 'Monatsserie', desc: '30 Tage in Folge gelernt', icon: 'flame', test: (s) => bestStreak(s) >= 30 },
+  { id: 'quests7', title: 'Dreierpack', desc: 'An 7 Tagen alle Tagesaufgaben geschafft', icon: 'target', test: (s) => questDays(s) >= 7 },
   { id: 'perfect10', title: 'Perfektionist', desc: '10 fehlerfreie Lektionen', icon: 'star', test: (s) => s.perfect >= 10 },
   { id: 'xp500', title: 'Fleißig', desc: '500 XP gesammelt', icon: 'coin', test: (s) => totalXP(s) >= 500 },
   { id: 'xp2000', title: 'Ehrgeizig', desc: '2.000 XP gesammelt', icon: 'coin', test: (s) => totalXP(s) >= 2000 },

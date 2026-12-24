@@ -2,6 +2,7 @@
 // Schwächen, Tageszeiten, Kalender und Rekorde. Wie in der iPhone-App (ios/KopfkapitalCore/Stats.swift).
 import { NODES, UNITS, LEVELS } from './curriculum/index.js';
 import { HISTORY, dayActive, historyWindow, currentAcc, skillLv, unitDone, unitProgress, bestStreak } from './state.js';
+import { questDays } from './quests.js';
 import { addDays, dayStr, dayCount, monday, weekday, shortDate, monthDate, WEEKDAYS, MONTHS_SHORT } from './util.js';
 
 export const RANGES = [
@@ -208,7 +209,7 @@ export function records(s) {
       if (avg < (r.fastestDay?.value ?? Infinity)) r.fastestDay = { day, value: avg };
     }
   }
-  return { ...r, bestStreak: bestStreak(s), comboBest: s.comboBest, blitzBest: s.blitzBest, perfect: s.perfect };
+  return { ...r, bestStreak: bestStreak(s), comboBest: s.comboBest, blitzBest: s.blitzBest, perfect: s.perfect, examBest: s.examBest, questDays: questDays(s) };
 }
 
 const PARTS = [

@@ -4,6 +4,7 @@
 import { UNITS, SKILLS, LEVELS } from './curriculum/index.js';
 import * as E from './engine.js';
 import * as St from './state.js';
+import { quests } from './quests.js';
 import { pick, dayStr, dayNumber, fmtTyping } from './util.js';
 
 export const PRAISE = ['Richtig!', 'Stark!', 'Genau!', 'Sauber gerechnet!', 'Perfekt!', 'Klasse!', 'Treffer!'];
@@ -234,6 +235,7 @@ export class Lesson {
     const fixed = this.#updateMistakes(S);
     const before = St.todayXP(S, today);
     const goal = S.settings.goal;
+    const questsBefore = quests(S, today);
     let xp = 10;
     let record = false;
     if (kind === 'skill') {
@@ -264,12 +266,16 @@ export class Lesson {
     S.comboBest = Math.max(S.comboBest, this.best);
     S.hours[new Date(now).getHours()]++;
     const after = St.todayXP(S, today);
+    const questsNow = quests(S, today);
+    const questsNew = questsNow.filter((q, i) => q.done && !questsBefore[i].done);
     const achievements = St.newAchievements(S, today);
     S.updatedAt = now;
     return {
       kind, xp, perfect, right, answered: log.length, ms, lv: this.lv, skill: this.skill, unit: this.unit, target: this.target,
       failed: this.failed, score: this.score, record, blitzBest: S.blitzBest, examBest: S.examBest, slots, missed: this.missed,
       streakStarted: before === 0 && after > 0, goalReached: before < goal && after >= goal, fixed, achievements,
+      // Tagesaufgaben: in dieser Lektion geschafft, und ob damit alle drei fertig sind
+      quests: questsNew, questsDone: questsNew.length > 0 && questsNow.every((q) => q.done),
       accuracy: log.length ? Math.round((100 * right) / log.length) : 0, today,
     };
   }

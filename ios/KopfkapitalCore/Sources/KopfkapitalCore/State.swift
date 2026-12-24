@@ -643,6 +643,7 @@ public struct Achievement: Identifiable {
         Achievement(id: "streak3", title: "Dranbleiber", desc: "3 Tage in Folge gelernt", icon: "flame") { $0.bestStreak >= 3 },
         Achievement(id: "streak7", title: "Wochenserie", desc: "7 Tage in Folge gelernt", icon: "flame") { $0.bestStreak >= 7 },
         Achievement(id: "streak30", title: "Monatsserie", desc: "30 Tage in Folge gelernt", icon: "flame") { $0.bestStreak >= 30 },
+        Achievement(id: "quests7", title: "Dreierpack", desc: "An 7 Tagen alle Tagesaufgaben geschafft", icon: "target") { $0.questDays >= 7 },
         Achievement(id: "perfect10", title: "Perfektionist", desc: "10 fehlerfreie Lektionen", icon: "star") { $0.perfect >= 10 },
         Achievement(id: "xp500", title: "Fleißig", desc: "500 XP gesammelt", icon: "coin") { $0.totalXP >= 500 },
         Achievement(id: "xp2000", title: "Ehrgeizig", desc: "2.000 XP gesammelt", icon: "coin") { $0.totalXP >= 2000 },
