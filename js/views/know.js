@@ -124,7 +124,7 @@ export function knowView(page) {
     });
   });
   // Beim Scrollen verschwindet die Tastatur und gibt die Treffer frei
-  page.addEventListener('touchmove', () => document.activeElement === input && input.blur(), { passive: true });
+  page.addEventListener('touchmove', (e) => e.target !== input && input.blur(), { passive: true });
 
   /** Der Lernstand hat sich geändert: Nur die Lernkarten hängen davon ab, Suchfeld und Treffer bleiben stehen */
   function render() {

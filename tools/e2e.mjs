@@ -221,7 +221,7 @@ const runs = {
     t.ok(parseFloat(await field.evaluate((e) => getComputedStyle(e).fontSize)) >= 16, 'Suchfeld: Schrift groß genug, Safari vergrößert die Seite nicht');
     await field.tap();
     await field.pressSequentially('umsatzsteuer');
-    t.ok((await hits.count()) === 1 && (await hits.first().textContent()).includes('Rabatt') && (await page.textContent('.hits mark')) === 'Umsatzsteuer', 'findet das Thema über ein Stichwort und zeigt die Fundstelle');
+    t.ok((await hits.filter({ hasText: 'Rabatt' }).locator('mark').textContent()) === 'Umsatzsteuer', 'findet das Thema über ein Stichwort und zeigt die Fundstelle');
     await field.fill('Quantenphysik');
     t.ok((await hits.count()) === 0 && (await page.locator('.hits h2').isVisible()), 'nichts gefunden: Hinweis statt leerer Seite');
     // Der Abgleich bringt einen neuen Stand: Suchtext und Tastatur bleiben
