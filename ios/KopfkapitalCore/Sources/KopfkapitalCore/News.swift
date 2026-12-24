@@ -18,6 +18,15 @@ public enum News {
     }
 
     public static let releases: [Release] = [
+        Release(version: "2.2", date: "2026-12-24", items: [
+            Item(icon: "pie", tint: .ok, title: "Einheit 12: Bankpraxis", text: "Rechne mit Fonds, Abgeltungsteuer, Skonto und Bilanzkennzahlen, wie in Beratung und Prüfung."),
+            Item(icon: "target", tint: .gold, title: "Tagesaufgaben", text: "Erledige jeden Tag drei kleine Aufgaben. Den Stand siehst du oben im Lernpfad."),
+            Item(icon: "bulb", tint: .pri, title: "Tipps beim Rechnen", text: "Steckst du fest? Die Glühbirne zeigt dir den nächsten Schritt, aber nie die Lösung."),
+            Item(icon: "refresh", tint: .ok, title: "Weitermachen", text: "Unterbrochen? Deine angefangene Lektion wartet im Lernpfad, bis du weitermachst."),
+            Item(icon: "sliders", tint: .pri, title: "Eigenes Training", text: "Bestimme Themen, Länge und Schwierigkeit selbst. Du findest es im Tab „Training“."),
+            Item(icon: "calendar", tint: .flame, title: "Wochenrückblick", text: "Montags siehst du, wie deine letzte Woche lief, verglichen mit der Woche davor."),
+            Item(icon: "search", tint: .gold, title: "Suche und Formelsammlung", text: "Finde im Tab „Wissen“ jedes Thema per Suche und alle Formeln auf einen Blick."),
+        ]),
         Release(version: "2.1", date: "2026-12-24", items: [
             Item(icon: "sparkles", tint: .pri, title: "Alles Neue auf einen Blick", text: "Nach jedem Update zeigt dir Kopfkapital hier einmal, was dazugekommen ist."),
             Item(icon: "grad", tint: .gold, title: "Probeprüfung", text: "20 gemischte Aufgaben aus allem, was du gelernt hast – am Ende mit Punkten und Note."),

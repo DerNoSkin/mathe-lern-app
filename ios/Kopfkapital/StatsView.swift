@@ -44,6 +44,8 @@ private final class StatsData {
     let weeks: [[CalendarDay]]
     let parts: [DayPart]
     let records: Records
+    /// Letzte Woche mit Lerntagen (ihr Montag)
+    let week: String?
     private let state: AppState
     private var periods: [StatsRange: StatsPeriod] = [:]
 
@@ -62,6 +64,7 @@ private final class StatsData {
         weeks = s.activityCalendar(weeks: 16, today: today)
         parts = s.dayParts
         records = s.records
+        week = s.lastWeek(today: today)
     }
 
     func period(_ r: StatsRange) -> StatsPeriod {
@@ -146,6 +149,10 @@ private struct StatsPage: View, Equatable {
 
         StatsKPIs(range: range, sum: p.sum, today: d.today)
             .entrance(appeared, index: 0)
+        if let from = d.week {
+            WeekRow(store: store, from: from)
+                .entrance(appeared, index: 1)
+        }
         StatsTimeChart(range: range, points: p.points, today: d.today)
             .equatable()
             .entrance(appeared, index: 1)
@@ -299,7 +306,7 @@ private struct StatsSelection {
 }
 
 /// Veränderung gegenüber dem Zeitraum davor
-private struct StatsDelta: Equatable {
+struct StatsDelta: Equatable {
     let text: String
     let spoken: String
     /// 1 = mehr, −1 = weniger, 0 = gleich
@@ -487,7 +494,7 @@ private struct StatsKPIs: View {
     }
 }
 
-private struct StatsTile: View {
+struct StatsTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let label: String
     let icon: String
@@ -1035,7 +1042,7 @@ private struct StatsCompare: View {
     }
 }
 
-private struct StatsTrendRow: View {
+struct StatsTrendRow: View {
     let t: SkillTrend
 
     /// Gesamteindruck aus Trefferquote und Tempo
@@ -1109,7 +1116,7 @@ private struct StatsSkills: View {
     }
 }
 
-private struct StatsSkillRow: View {
+struct StatsSkillRow: View {
     let s: SkillStat
     let action: (() -> Void)?
 
@@ -1371,6 +1378,10 @@ private struct StatsRecords: View {
                 StatsRecordTile(icon: "checkmark.seal.fill", tint: K.pri, label: "Richtig in Folge", value: r.comboBest > 0 ? fmt(Double(r.comboBest)) : "–", day: nil, today: today)
                 StatsRecordTile(icon: "bolt.fill", tint: K.gold, label: "Blitz-Rekord", value: r.blitzBest > 0 ? plural(r.blitzBest, "Punkt", "Punkte") : "–", day: nil, today: today)
                 StatsRecordTile(icon: "sparkles", tint: K.gold, label: "Fehlerfrei", value: plural(r.perfect, "Lektion", "Lektionen"), day: nil, today: today)
+                StatsRecordTile(icon: "graduationcap.fill", tint: K.pri, label: "Probeprüfung", value: r.examBest > 0 ? plural(r.examBest, "Punkt", "Punkte") : "–", day: nil, today: today,
+                                sub: r.examBest > 0 ? "Note \(ExamGrade(points: r.examBest).n)" : " ")
+                StatsRecordTile(icon: "checkmark.circle.fill", tint: K.ok, label: "Tagesaufgaben", value: plural(r.questDays, "Tag", "Tage"), day: nil, today: today,
+                                sub: "alle drei geschafft")
             }
             Text("Insgesamt \(duration(r.totalMs)) Lernzeit und \(plural(r.totalAnswers, "Aufgabe", "Aufgaben")) an \(plural(r.activeDays, "Lerntag", "Lerntagen")).")
                 .font(.system(size: 13))
@@ -1387,9 +1398,11 @@ private struct StatsRecordTile: View {
     let value: String
     let day: String?
     let today: String
+    /// Zeile unter dem Wert, wenn es kein Datum gibt
+    var sub = " "
 
     var body: some View {
-        let when: String = day.map { "am \(shortDay($0, today))" } ?? " "
+        let when: String = day.map { "am \(shortDay($0, today))" } ?? sub
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
                 Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundColor(tint)
@@ -1403,6 +1416,6 @@ private struct StatsRecordTile: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(K.line, lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label): \(value)" + (day.map { ", am \(Day.long($0))" } ?? ""))
+        .accessibilityLabel("\(label): \(value)" + (day.map { ", am \(Day.long($0))" } ?? (sub == " " ? "" : ", \(sub)")))
     }
 }

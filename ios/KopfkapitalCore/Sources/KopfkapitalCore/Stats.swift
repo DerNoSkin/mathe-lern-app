@@ -46,7 +46,7 @@ public struct PeriodStats: Equatable, Sendable {
 
 extension DayStat {
     /// Wurde an diesem Tag gelernt?
-    static func active(_ d: DayStat) -> Bool { d.n > 0 || d.xp > 0 || d.t > 0 }
+    public static func active(_ d: DayStat) -> Bool { d.n > 0 || d.xp > 0 || d.t > 0 }
 }
 
 /// Gewählter Zeitraum in der Statistik
@@ -201,6 +201,10 @@ public struct Records: Equatable {
     public let comboBest: Int
     public let blitzBest: Int
     public let perfect: Int
+    /// Bestes Ergebnis der Probeprüfung in Punkten
+    public let examBest: Int
+    /// Tage, an denen alle Tagesaufgaben geschafft waren
+    public let questDays: Int
     public let totalMs: Int
     public let totalAnswers: Int
     public let activeDays: Int
@@ -465,7 +469,7 @@ extension AppState {
             }
         }
         return Records(bestStreak: bestStreak, bestXP: bestXP, mostAnswers: most, longestTime: longest, fastestDay: fastest,
-                       comboBest: comboBest, blitzBest: blitzBest, perfect: perfect, totalMs: totalMs,
+                       comboBest: comboBest, blitzBest: blitzBest, perfect: perfect, examBest: examBest, questDays: questDays, totalMs: totalMs,
                        totalAnswers: totalAnswers, activeDays: active)
     }
 

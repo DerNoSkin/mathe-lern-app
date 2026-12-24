@@ -393,7 +393,7 @@ export function lessonView() {
     if (asking || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key === '.' ? ',' : e.key === 'Backspace' ? 'del' : e.key;
     if (k === 'Enter') {
-      if (e.target.closest?.('button:not(.next):not(.check):not([data-k])')) return;
+      if (e.target.closest?.('button:not(.next):not(.check):not([data-k]):not(.picked)')) return;
       e.preventDefault();
       l.phase === 'feedback' ? next() : submit();
     } else if (KEYS.includes(k)) {

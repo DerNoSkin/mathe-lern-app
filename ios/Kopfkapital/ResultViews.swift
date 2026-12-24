@@ -2,7 +2,7 @@ import KopfkapitalCore
 import SwiftUI
 import UIKit
 
-// Bildschirme nach einer Lektion: Ergebnis, Lernserie, Tagesziel, neuer Erfolg.
+// Bildschirme nach einer Lektion: Ergebnis, Lernserie, Tagesziel, Tagesaufgaben, neuer Erfolg.
 // Jeder Bildschirm hat einen kurzen eigenen Auftritt; „Weiter“/„Super“ sind sofort antippbar.
 
 struct ResultFlowView: View {
@@ -17,6 +17,7 @@ struct ResultFlowView: View {
                 case let .result(r)?: ResultScreen(r: r)
                 case .streak?: StreakScreen()
                 case .goal?: GoalScreen()
+                case .quests?: QuestsScreen()
                 case let .achievement(a)?: AchievementScreen(a: a)
                 case nil: K.bg
                 }
@@ -209,6 +210,19 @@ struct ResultScreen: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .entrance(go, index: 2)
+            }
+            if let q = r.quests.first {
+                Label(r.quests.count > 1 ? "\(r.quests.count) Tagesaufgaben geschafft" : "Tagesaufgabe geschafft: \(store.state.text(q))",
+                      systemImage: "checkmark.circle.fill")
+                    .font(rounded(14))
+                    .foregroundColor(K.okInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(K.okSoft))
+                    .scaleEffect(badgeScale)
+                    .opacity(go ? 1 : 0)
+                    .animation(Motion.pick(Motion.bouncy, reduceMotion).delay(0.55), value: go)
             }
             HStack(spacing: 10) {
                 ResultTile(label: "XP", spoken: "+\(r.xp)", gold: true, index: 0, go: go) {
@@ -649,6 +663,79 @@ struct GoalScreen: View {
             Haptics.success()
             go = true
         }
+    }
+}
+
+// MARK: Tagesaufgaben
+
+/// Alle drei Tagesaufgaben geschafft: Der Ring schließt sich in drei Teilen, einer je Aufgabe
+struct QuestsScreen: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var go = false
+
+    var body: some View {
+        let s = store.state
+        let n = s.questDays
+        // Kurzer Jubel, sobald der Ring voll ist
+        let cheer: CGFloat = go && !reduceMotion ? 1 : 0
+        ResultFrame(gold: true, onNext: { store.nextFlow() }) {
+            ZStack {
+                ForEach(0 ..< 3, id: \.self) { i in part(i) }
+                ResultBurst(progress: cheer)
+                    .fill(K.gold)
+                    .animation(Motion.keyframes(0.6).delay(1.1), value: go)
+                Taler(mood: .cheer, size: 112)
+                    .modifier(ResultHop(amount: 11, animatableData: cheer))
+                    .animation(Motion.keyframes(0.45).delay(1.1), value: go)
+            }
+            .frame(width: 176, height: 176)
+            .entrance(go)
+            .accessibilityHidden(true)
+            Text("Alles erledigt!")
+                .font(rounded(30))
+                .foregroundColor(K.ink)
+                .accessibilityAddTraits(.isHeader)
+                .entrance(go, index: 1)
+            Text("Alle drei Tagesaufgaben an einem Tag\(n > 1 ? ", schon zum \(n). Mal" : "")!")
+                .font(.system(size: 17))
+                .foregroundColor(K.ink2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .entrance(go, index: 2)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(s.quests(s.lessonDay)) { q in
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 18, weight: .semibold)).foregroundColor(K.ok)
+                        Text(s.text(q)).font(rounded(16, .semibold)).foregroundColor(K.ink)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
+            .entrance(go, index: 3)
+        }
+        .onAppear {
+            SoundPlayer.shared.play(.goal)
+            Haptics.success()
+            go = true
+        }
+    }
+
+    /// Ein Drittel des Rings: graue Bahn, darauf wächst das Gold
+    private func part(_ i: Int) -> some View {
+        let from: CGFloat = CGFloat(i) / 3 + 0.025
+        let to: CGFloat = from + 1 / 3 - 0.05
+        let end: CGFloat = go || reduceMotion ? to : from
+        let style = StrokeStyle(lineWidth: 14, lineCap: .round)
+        let grow: Animation? = reduceMotion ? nil : Motion.smooth.delay(0.2 + 0.3 * Double(i))
+        return ZStack {
+            Circle().trim(from: from, to: to).stroke(K.bg3, style: style)
+            Circle().trim(from: from, to: end).stroke(K.gold, style: style).animation(grow, value: go)
+        }
+        .rotationEffect(.degrees(-90))
     }
 }
 

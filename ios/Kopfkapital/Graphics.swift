@@ -468,6 +468,9 @@ func sf(_ name: String) -> String {
     case "sparkles": return "sparkles"
     case "bulb": return "lightbulb.fill"
     case "shield": return "shield.fill"
+    case "sliders": return "slider.horizontal.3"
+    case "calendar": return "calendar"
+    case "search": return "magnifyingglass"
     default: return "circle.fill"
     }
 }

@@ -18,19 +18,24 @@ Beide laufen unabhängig voneinander. Wer mag, gleicht den Lernstand automatisch
 
 ## Was die App kann
 
-- **Lernpfad** mit 11 Einheiten und 41 Fertigkeiten. Jede Fertigkeit hat 3 Stufen, die Aufgaben werden langsam schwieriger. Am Ende jeder Einheit wartet ein **Tresor** mit gemischter Wiederholung.
+- **Lernpfad** mit 12 Einheiten und 45 Fertigkeiten. Jede Fertigkeit hat 3 Stufen, die Aufgaben werden langsam schwieriger. Am Ende jeder Einheit wartet ein **Tresor** mit gemischter Wiederholung.
 - **Lernkarten**: Vor jeder neuen Fertigkeit erklärt eine Karte den Rechenweg mit Beispiel und Profi-Trick.
 - **Lösungswege**: Nach jeder Antwort lässt sich der Rechenweg aufklappen; bei Fehlern wird er automatisch gezeigt.
+- **Tipps**: Die Glühbirne in der Lektion zeigt den Lösungsweg Schritt für Schritt, aber nie das Ergebnis. Mit Tipp gibt es keinen Bonus für Fehlerfreiheit.
+- **Weitermachen**: Eine unterbrochene Lektion wartet im Lernpfad und lässt sich dort fortsetzen (am selben Tag, über Mitternacht hinweg bis zu 3 Stunden).
 - **Fehler werden wiederholt**: Eine falsch gelöste Aufgabe kommt am Ende der Lektion als neue, ähnliche Aufgabe zurück.
 - **Aufgabentypen**: Ergebnis eintippen (eigene Zifferntastatur mit Komma), Auswahl aus vier Antworten, „Stimmt das?“.
-- **Motivation**: XP, Tagesziel (10/20/30/50 XP), Lernserie über Tage, 14 Erfolge, Serie „richtig in Folge“.
+- **Motivation**: XP, Tagesziel (10/20/30/50 XP), Lernserie über Tage, 18 Erfolge, Serie „richtig in Folge“.
+- **Tagesaufgaben**: Jeden Tag drei kleine Ziele (leicht, mittel, fordernd). Der Stand steht oben im Lernpfad.
+- **Wochenrückblick**: Zum Wochenbeginn der Vergleich der letzten Woche mit der Woche davor, jederzeit auch in der Statistik.
 - **Training**: Tagestraining (Schwächen kommen öfter dran), Blitzrunde (60 Sekunden), gezieltes Üben jeder Fertigkeit mit Trefferquote. Dafür zählen die letzten Antworten: Wer besser wird, sieht das sofort.
+- **Eigenes Training**: Themen, Länge (10/20/30 Aufgaben) und Schwierigkeit selbst wählen, mit einem Tipp noch einmal starten.
 - **Serienschutz**: Je 7 Lerntage in Folge bringen einen Schutz (höchstens 2). Ein verpasster Tag verbraucht ihn, statt die Serie zu beenden.
 - **Probeprüfung** (Training, ab 4 begonnenen Themen): 20 gemischte Aufgaben ohne Rückmeldung zwischendurch, am Ende Punkte und Note nach dem IHK-Schlüssel.
 - **Fehler ansehen**: Nach jeder Lektion lassen sich alle falsch gelösten Aufgaben mit Lösungsweg nachlesen, auch nach Blitzrunde und Probeprüfung.
 - **Fehler wiederholen** (Training): neue Aufgaben genau von der Art, die zuletzt falsch war. Was sitzt, verschwindet aus der Liste.
 - **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
-- **Wissen**: Spickzettel mit den wichtigsten Formeln und alle Lernkarten zum Nachschlagen.
+- **Wissen**: alle Lernkarten zum Nachschlagen, mit Suche (auch über Begriffe wie „MwSt“ oder „Dispo“) und einer Formelsammlung.
 - **Einstufungstest**: Wer Vorkenntnisse hat, springt direkt zu einer späteren Einheit (höchstens 2 Fehler).
 - **Fortschritt wird gespeichert** auf dem Gerät. Mit dem **Abgleich** bleiben iPhone-App und Web-App auf demselben Stand, mit dem **Sicherungscode** lässt er sich von Hand übertragen.
 - **Was ist neu?**: Nach jedem Update zeigt die App beim ersten Start einmal, was dazugekommen ist. Im Profil lässt es sich nachlesen.
@@ -51,6 +56,7 @@ Beide laufen unabhängig voneinander. Wer mag, gleicht den Lernstand automatisch
 | 9 Sparen & Anlegen | Zinseszins, 72er-Regel & Realzins, Aktien, Anleihen |
 | 10 Devisen | Euro ↔ Fremdwährung, Geld- und Briefkurs |
 | 11 Kredite | Raten & Sparpläne, Annuitätendarlehen, Beleihung & Eigenkapital |
+| 12 Bankpraxis | Investmentfonds, Abgeltungsteuer, Skonto & Lieferantenkredit, Bilanz & Kennzahlen |
 
 ## iPhone-App installieren
 
@@ -98,7 +104,7 @@ Was die iPhone-App zusätzlich kann:
 
 | Teil | Inhalt |
 | --- | --- |
-| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 41 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Erinnerungsplan, Sicherungscode, Abgleich. Läuft auch unter Linux. |
+| `ios/KopfkapitalCore` | Swift-Paket ohne Oberfläche: alle 45 Aufgabengeneratoren, Prüfung der Antworten, Lektionsablauf, Fortschritt, Antwortzeiten und Auswertungen für die Statistik, Serie, Erfolge, Erinnerungsplan, Sicherungscode, Abgleich. Läuft auch unter Linux. |
 | `ios/Kopfkapital` | SwiftUI-Oberfläche: Lernpfad, Lektion, Ergebnis, Lernkarten, Training, Wissen, Statistik, Profil, Einstieg; Töne, Vibration, Erinnerungen. |
 | `ios/install-iphone.sh` | Baut die App und spielt sie auf ein per Kabel verbundenes iPhone (siehe oben). |
 | `ios/project.yml` | Projektbeschreibung für [XcodeGen](https://github.com/yonaskolb/XcodeGen); das erzeugte `Kopfkapital.xcodeproj` liegt bereits bei. |

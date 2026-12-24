@@ -26,11 +26,13 @@ struct LearnView: View {
     @State private var plan = PathPlan()
 
     enum PathSheet: Identifiable {
-        case node(Int), jump(Int)
+        case node(Int), jump(Int), quests, week(String)
         var id: String {
             switch self {
             case let .node(k): return "n\(k)"
             case let .jump(u): return "j\(u)"
+            case .quests: return "q"
+            case let .week(from): return from
             }
         }
     }
@@ -69,6 +71,7 @@ struct LearnView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
                     TopBar(title: title)
+                    QuestBar(state: frozen ?? store.state, onQuests: { sheet = .quests }, onWeek: { from in sheet = .week(from) })
                     ResumeCard()
                 }
             }
@@ -103,6 +106,8 @@ struct LearnView: View {
                 switch k {
                 case let .node(n): NodeSheet(k: n, run: { f in run(f) })
                 case let .jump(u): JumpSheet(target: u, run: { f in run(f) })
+                case .quests: QuestSheet(state: store.state)
+                case let .week(from): WeekSheet(state: store.state, from: from)
                 }
             }
             .environmentObject(store)
@@ -645,7 +650,7 @@ private struct Finale: View {
 // MARK: Blätter
 
 /// Rahmen eines Blatts: nur so hoch wie sein Inhalt (wie bei Apple), auf kleinen iPhones scrollbar
-private struct FittedSheet<Content: View>: View {
+struct FittedSheet<Content: View>: View {
     /// Gemessene Höhe des Inhalts; der Startwert passt schon fast, damit sich beim Öffnen nichts sichtbar anpasst
     @State var height: CGFloat = 290
     @ViewBuilder let content: Content

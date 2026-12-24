@@ -18,6 +18,8 @@ private struct Progress: Decodable {
     struct Streak: Decodable { let pattern: String; let out: String }
     let plans: [Plan]
     let streaks: [Streak]
+    struct Habit: Decodable { let state: AppState; let quests: [String]; let days: Int; let weeks: [String] }
+    let habits: [Habit]
 
     static func load() throws -> Progress {
         let url = Bundle.module.url(forResource: "progress", withExtension: "json", subdirectory: "Fixtures")!
@@ -84,10 +86,11 @@ final class WebParityTests: XCTestCase {
         Rand.setSeed(nil)
         return "\(r.kind.rawValue) \(r.xp) \(r.perfect ? 1 : 0) \(r.right)/\(r.answered) \(r.ms) \(r.failed ? 1 : 0) \(r.score) "
             + "\(r.streakStarted ? 1 : 0) \(r.goalReached ? 1 : 0) \(r.fixed) \(r.accuracy) \(r.examBest) "
-            + "\(r.missed.map { $0.given.replacingOccurrences(of: " ", with: "_") }.joined(separator: "|")) \(r.achievements.map(\.id).joined(separator: ","))"
+            + "\(r.missed.map { $0.given.replacingOccurrences(of: " ", with: "_") }.joined(separator: "|")) \(r.achievements.map(\.id).joined(separator: ",")) "
+            + "\(r.quests.map { "\($0.kind.rawValue)\($0.goal)" }.joined(separator: ",")) \(r.questsDone ? 1 : 0)"
     }
 
-    private func f(_ x: Double?) -> String { x.map { String(format: "%.4f", $0) } ?? "-" }
+    private func f(_ x: Double?) -> String { x.map { String(format: "%.9f", $0) } ?? "-" }
 
     private func shield(_ s: AppState, _ today: String) -> String {
         let i = s.streakInfo(today)
@@ -96,6 +99,24 @@ final class WebParityTests: XCTestCase {
 
     private func per(_ p: PeriodStats) -> String {
         "\(p.xp) \(p.lessons) \(p.answers) \(p.correct) \(p.ms) \(p.rt) \(p.rn) \(p.path) \(p.activeDays) \(p.days) \(f(p.accuracy)) \(f(p.avgAnswerMs))"
+    }
+
+    private func questLine(_ s: AppState, _ day: String) -> String {
+        "\(day) " + s.quests(day).enumerated().map { i, q in
+            "\(q.text(finished: i % 2 == 1)) \(q.kind.rawValue) \(q.value)/\(q.goal) \(q.done ? 1 : 0)"
+        }.joined(separator: " ; ")
+    }
+
+    private func weekLine(_ s: AppState, _ today: String) -> String {
+        guard let from = s.lastWeek(today: today) else { return "\(today) -" }
+        let w = s.weekReview(from)
+        let about: String
+        switch w.topic {
+        case nil: about = "-"
+        case let .better(t)?: about = "besser \(t.id) \(t.title) \(t.unit) \(f(t.early.acc)) \(f(t.recent.acc)) \(f(t.early.ms)) \(f(t.recent.ms))"
+        case let .strong(t)?: about = "stark \(t.id) \(t.title) \(t.unit) \(f(t.acc)) \(t.answers)"
+        }
+        return "\(today) \(WeekReview.isFresh(from, today: today) ? 1 : 0) \(from) \(w.to) | \(per(w.now)) | \(w.before.map { per($0) } ?? "-") | \(about) | \(w.title) \(w.text)"
     }
 
     private func report(_ s: AppState, _ today: String) -> [String] {
@@ -119,7 +140,9 @@ final class WebParityTests: XCTestCase {
         } else { out.append("forecast -") }
         let r = s.records
         let rec = { (x: DayRecord?) -> String in x.map { "\($0.day) \($0.value)" } ?? "-" }
-        out.append("records \(r.bestStreak) \(rec(r.bestXP)) \(rec(r.mostAnswers)) \(rec(r.longestTime)) \(rec(r.fastestDay)) \(r.comboBest) \(r.blitzBest) \(r.perfect) \(r.totalMs) \(r.totalAnswers) \(r.activeDays)")
+        out.append("records \(r.bestStreak) \(rec(r.bestXP)) \(rec(r.mostAnswers)) \(rec(r.longestTime)) \(rec(r.fastestDay)) \(r.comboBest) \(r.blitzBest) \(r.perfect) \(r.totalMs) \(r.totalAnswers) \(r.activeDays) \(r.examBest) \(r.questDays)")
+        out.append("quests " + questLine(s, today))
+        out.append("week " + weekLine(s, today))
         out.append("parts " + s.dayParts.map { "\($0.lessons)" }.joined(separator: " "))
         out.append("calendar " + s.activityCalendar(weeks: 16, today: today).flatMap { $0 }.map { "\($0.id) \($0.xp) \($0.level) \($0.future ? 1 : 0)" }.joined(separator: " ; "))
         out.append("basics \(s.totalXP) \(s.lessonsDone) \(f(s.accuracy)) \(s.streak(today)) \(s.bestStreak) \(s.currentNode) \(s.currentUnit) \(s.openMistakes) \(s.examBest)")
@@ -148,6 +171,15 @@ final class WebParityTests: XCTestCase {
             var s = AppState(today: "2026-03-02")
             for (i, c) in x.pattern.enumerated() where c == "x" { s.addDay(xp: 10, n: 1, today: Day.add("2026-03-02", i)) }
             XCTAssertEqual(shield(s, Day.add("2026-03-02", x.pattern.count - 1)), x.out, x.pattern)
+        }
+    }
+
+    /// Tagesaufgaben und Wochenrückblicke über viele Tage: dieselbe Auswahl, derselbe Stand, derselbe Satz
+    func testSameQuestsAndWeeks() throws {
+        for (k, x) in try Progress.load().habits.enumerated() {
+            for line in x.quests { XCTAssertEqual(questLine(x.state, String(line.prefix(10))), line, "Stand \(k)") }
+            XCTAssertEqual(x.state.questDays, x.days, "Stand \(k)")
+            for line in x.weeks { XCTAssertEqual(weekLine(x.state, String(line.prefix(10))), line, "Stand \(k)") }
         }
     }
 

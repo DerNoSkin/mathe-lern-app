@@ -1,5 +1,6 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, einheit12, weiter, klein, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, einheit12, weiter, aufgaben, klein, offline,
+// abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -505,6 +506,78 @@ const runs = {
     };
     const old = JSON.stringify({ ...JSON.parse(raw), at: Date.now() - 86400000 });
     t.ok((await offered(raw)) === 1 && !(await offered(raw.slice(0, 200))) && !(await offered('{"v":1,"at":1,"lesson":{}}')) && !(await offered(old)) && (await page.locator('.node').count()) > 0, 'kaputte und alte Daten stören den Start nicht');
+  },
+
+  /** Tagesaufgaben und Wochenrückblick an einem Montag mit fester Uhr */
+  async aufgaben(t) {
+    const clock = () => {
+      const Real = Date;
+      let ahead = new Real(2026, 11, 21, 9).getTime() - Real.now();
+      window.__later = (ms) => (ahead += ms);
+      window.Date = class extends Real {
+        constructor(...a) {
+          a.length ? super(...a) : super(Real.now() + ahead);
+        }
+        static now() {
+          return Real.now() + ahead;
+        }
+      };
+    };
+    const page = await t.open(HOME + '?test&still', { init: clock });
+    // Ohne Lerntage: Aufgaben gibt es schon, einen Rückblick noch nicht
+    await page.evaluate(() => {
+      const s = kk.St.defaultState();
+      s.onboarded = true;
+      kk.St.saveLocal(s);
+    });
+    await page.reload();
+    const bar = () => page.textContent('.qbar');
+    t.ok((await bar()) === 'Tagesaufgaben0/3' && !(await page.locator('.wbar').count()), 'erster Tag: drei Aufgaben, kein Rückblick');
+    await page.evaluate(() => {
+      const { St } = kk;
+      const s = St.defaultState('2026-12-07');
+      s.onboarded = true;
+      St.setSkillLevel(s, 'add', 1);
+      s.skills.add.seen = true;
+      const day = { xp: 20, n: 2, c: 16, t: 20, ms: 200000, rt: 100000, rn: 20, p: 1 };
+      for (const d of ['07', '08']) St.addDay(s, day, `2026-12-${d}`);
+      for (const d of ['14', '16', '20']) St.addDay(s, day, `2026-12-${d}`);
+      // Heute (1 Training, 2 im Lernpfad, 6 Minuten) fehlt noch eine Lektion im Lernpfad
+      St.addDay(s, { ...day, ms: 359900 }, '2026-12-21');
+      St.saveLocal(s);
+    });
+    await page.reload();
+    t.ok((await bar()) === 'Tagesaufgaben1/3' && (await page.locator('.wbar').count()) === 1, 'Montag: Stand der Aufgaben und Hinweis auf den Rückblick');
+    await page.tap('.qbar');
+    t.ok((await page.locator('dialog .quests li').count()) === 3 && (await page.locator('dialog .quests .done').count()) === 1, 'Blatt zeigt drei Aufgaben, eine geschafft');
+    await page.tap('dialog [data-a="close"]');
+    await page.tap('.wbar [data-a="week"]');
+    const week = await page.textContent('dialog');
+    t.ok(week.includes('14.12.–20.12.') && week.includes('Mehr geschafft als davor!') && week.includes('3 von 7') && week.includes('+20'), 'Rückblick vergleicht mit der Woche davor');
+    await page.tap('dialog [data-a="close"]');
+    await page.reload();
+    t.ok(!(await page.locator('.wbar').count()), 'angesehen: Der Hinweis kommt nicht wieder');
+    await tab(page, 'stats');
+    t.ok(!(await page.locator('.qbar').isVisible()) && (await page.locator('#p-stats .tile.small').count()) % 2 === 0, 'Leiste nur im Lernpfad, Rekorde ohne Lücke');
+    await page.tap('.weekcard');
+    t.ok((await page.textContent('dialog')).includes('Deine Woche'), 'in der Statistik bleibt der Rückblick abrufbar');
+    await page.tap('dialog [data-a="close"]');
+    await tab(page, 'learn');
+    await page.tap('.node.cur button');
+    await page.tap('dialog [data-a="start"]');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    await lesson(page);
+    t.ok((await page.textContent('.bonus.quest')).includes('2 Tagesaufgaben geschafft'), 'Ergebnis nennt die geschafften Aufgaben');
+    const titles = await results(page);
+    t.ok(titles.includes('Alles erledigt!'), 'alle drei geschafft: eigener Bildschirm (' + titles.join(' · ') + ')');
+    await page.waitForFunction(() => document.querySelector('.qbar').textContent === 'Tagesaufgaben geschafft3/3');
+    // Nächster Tag, die App lag solange im Hintergrund
+    await page.evaluate(() => {
+      window.__later(864e5);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    t.ok((await bar()) === 'Tagesaufgaben0/3', 'neuer Tag, neue Aufgaben');
+    t.ok(!(await wide(page)), 'nichts ragt über den Rand');
   },
 
   async klein(t) {

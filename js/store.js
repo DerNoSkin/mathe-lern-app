@@ -260,6 +260,7 @@ export function finishLesson() {
     { type: 'result', r },
     ...(r.streakStarted ? [{ type: 'streak', r }] : []),
     ...(r.goalReached ? [{ type: 'goal', r }] : []),
+    ...(r.questsDone ? [{ type: 'quests', r }] : []),
     ...r.achievements.map((a) => ({ type: 'achievement', a })),
   ];
   show({ name: 'results' });

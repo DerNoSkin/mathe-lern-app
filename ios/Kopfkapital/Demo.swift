@@ -150,6 +150,11 @@ enum Demo {
                 }
             }
         case "news": store.screen = .news(News.since(nil))
+        case "quests":
+            store.state.addDay(xp: 60, n: 8, c: 60, t: 64, ms: 900_000, rt: 500_000, rn: 64, p: 4)
+            store.commit()
+            store.flow = [.quests]
+            store.screen = .results
         case "exam", "grade", "missed":
             // Probeprüfung: mittendrin (noch zwei Aufgaben) oder fertig mit drei Fehlern
             if var l = LessonSession.exam(state: store.state) {
