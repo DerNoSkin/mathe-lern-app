@@ -29,7 +29,7 @@ test('Ein Thema ohne Stichwörter wird über Titel, Formeln, Beispiele und Tipps
 });
 
 test('Gängige Begriffe, die so nicht auf der Karte stehen', () => {
-  const want = { MwSt: 'bn', Mehrwertsteuer: 'bn', umsatzsteuer: 'bn', USt: 'bn', Rabatt: 'bn', Skonto: 'bn', Dispo: 'ztz', Dispozinsen: 'ztz', Effektivzins: 'zp', Wechselkurs: 'fx1', Kontokorrent: 'zzz', 'p.a.': 'zj', Hypothek: 'ann', Anuität: 'ann', Plus: 'add', 36000: 'ztz' };
+  const want = { MwSt: 'bn', Mehrwertsteuer: 'bn', umsatzsteuer: 'bn', USt: 'bn', Rabatt: 'bn', Skonto: 'bn', Dispo: 'ztz', Dispozinsen: 'ztz', Effektivzins: 'zp', Wechselkurs: 'fx1', Kontokorrent: 'zzz', 'p.a.': 'zj', Hypothek: 'ann', Anuität: 'ann', Zinsdivisor: 'zzz', Plus: 'add', 36000: 'ztz' };
   // Neue Einheiten dürfen dazwischenrutschen, aber nicht das passende Thema nach hinten drängen
   for (const [q, id] of Object.entries(want)) assert.ok(ids(q).slice(0, 3).includes(id), q);
 });

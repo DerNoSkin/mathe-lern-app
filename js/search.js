@@ -29,7 +29,7 @@ export const WORDS = {
   zm: ['Quartal', 'Festgeld', 'Zinsformel', 'Teiler 1.200'],
   zt: ['Datum', 'Tageberechnung', 'act/360'],
   ztz: ['Dispokredit', 'Dispozinsen', 'Überziehungszinsen', 'Sollzinsen', 'Verzugszinsen', 'Tagesgeld', 'Zinsformel', 'Teiler 36.000'],
-  zzz: ['Dispokredit', 'Dispozinsen', 'Überziehungszinsen', 'Sollzinsen', 'Kontoabschluss', 'Kaufmännische Zinsformel'],
+  zzz: ['Zinsdivisor', 'Dispokredit', 'Dispozinsen', 'Überziehungszinsen', 'Sollzinsen', 'Kontoabschluss', 'Kaufmännische Zinsformel'],
   zp: ['Zinssätze', 'Effektivzins', 'Zinsfuß', 'Verzinsung', 'Rendite'],
   zk: ['Startkapital', 'Anfangskapital', 'Anlagebetrag'],
   zd: ['Dauer', 'Zeitraum', 'Anlagedauer'],
