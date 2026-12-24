@@ -265,6 +265,11 @@ struct ResultScreen: View {
             return ("Training beendet!", "Regelmäßiges Wiederholen hält dein Kopfkapital frisch.", .cheer)
         case .mistakes:
             return mistakeTexts(fixed: r.fixed, open: store.state.openMistakes)
+        case .custom:
+            let what = "\(plural(r.slots, "Aufgabe", "Aufgaben")) aus \(r.topics == 1 ? "einem Thema" : "\(r.topics) Themen")"
+            return ("Eigenes Training geschafft!",
+                    r.fixed > 0 ? "\(what), dabei \(plural(r.fixed, "offenen Fehler", "offene Fehler")) erledigt."
+                        : "\(what). Im Tab „Training“ startest du es mit einem Tipp noch einmal.", .cheer)
         case .practice:
             return ("Gut geübt!", "„\(sk?.title ?? "")“ sitzt immer besser.", .cheer)
         case .blitz:

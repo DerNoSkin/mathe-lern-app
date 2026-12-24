@@ -56,6 +56,10 @@ final class Store: ObservableObject {
     /// Kurzer Hinweis unten (z. B. „Sicherungscode kopiert“)
     @Published var toast: Toast?
     private var toastTask: DispatchWorkItem?
+    /// Zuletzt gestartetes eigenes Training (vor dem Benutzen mit `checked` prüfen). Bleibt auf diesem iPhone:
+    /// Der Lernstand soll davon nicht wachsen.
+    @Published private(set) var customChoice: TrainingChoice?
+    private var customURL: URL { url.deletingLastPathComponent().appendingPathComponent("kopfkapital-training.json") }
     /// Lernkarte: Was passiert nach „Los geht’s“
     private var afterCard: (() -> Void)?
 
@@ -99,6 +103,7 @@ final class Store: ObservableObject {
                 return
             }
             state = start.state
+            customChoice = (try? Data(contentsOf: customURL)).flatMap { try? JSONDecoder().decode(TrainingChoice.self, from: $0) }
             // Datei da, aber nicht zu gebrauchen (beschädigt, aus einer neueren Version oder leer neben einer guten Kopie):
             // nicht beim nächsten Speichern überschreiben, sondern unter neuem Namen beiseitelegen.
             if start.source != .file, (try? url.checkResourceIsReachable()) == true {
@@ -245,6 +250,14 @@ final class Store: ObservableObject {
 
     func startMistakes() {
         if let s = LessonSession.mistakes(state: state) { open(s) }
+    }
+
+    /// Eigenes Training starten und die Auswahl für „Nochmal starten“ merken
+    func startCustom(_ c: TrainingChoice) {
+        guard screen == nil, let s = LessonSession.custom(c, state: state) else { return }
+        customChoice = c
+        if persist { try? JSONEncoder().encode(c).write(to: customURL, options: .atomic) }
+        open(s)
     }
 
     /// Schnellstart (App-Symbol, Siri)
