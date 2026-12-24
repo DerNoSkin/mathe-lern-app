@@ -3,8 +3,8 @@ import Foundation
 // Eigenes Training: was man auswählt (Themen, Länge, Schwierigkeit) und was sich daraus ergibt.
 // Dieselben Regeln wie in der Web-App (js/custom.js).
 
-public struct TrainingChoice: Codable, Equatable {
-    public enum Mode: String, Codable, CaseIterable {
+public struct TrainingChoice: Codable, Equatable, Sendable {
+    public enum Mode: String, Codable, CaseIterable, Sendable {
         case easy, reached, hard
 
         public var title: String {

@@ -34,14 +34,16 @@ function own(S) {
 }
 
 export function trainView(page) {
-  /** Aufgeklappte Einheiten unter „Gezielt üben“ (null: noch nie gezeigt) */
-  let open = null;
+  /** Aufgeklappte Einheiten unter „Gezielt üben“; bis zum ersten Antippen (picked) entscheidet, wie viele es sind */
+  let open = new Set();
+  let picked = false;
   page.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.skill) return practice(b.dataset.skill);
     if (b.dataset.fold) {
       const ui = Number(b.dataset.fold);
+      picked = true;
       open.has(ui) ? open.delete(ui) : open.add(ui);
       return setFold(b.parentNode, open.has(ui), page, 110);
     }
@@ -55,7 +57,7 @@ export function trainView(page) {
       const S = store.S;
       const ids = St.startedSkills(S);
       if (!ids.length) {
-        open = null;
+        picked = false;
         page.innerHTML = `<h1 class="e">Training</h1><div class="empty e" style="--i:1">${taler('think', 120)}<h2>Noch nichts zu trainieren</h2><p>Schließe deine erste Lektion ab – dann kannst du hier gemischt wiederholen und dich in der Blitzrunde messen.</p><button class="btn" data-a="learn">Zur ersten Lektion</button></div>`;
         return;
       }
@@ -64,7 +66,7 @@ export function trainView(page) {
       const exam = ids.length >= EXAM_TOPICS;
       const units = UNITS.map((u, ui) => ({ u, ui, list: u.skills.filter((s) => ids.includes(s.id)) })).filter((x) => x.list.length);
       // Bei ein, zwei Einheiten lohnt sich das Zuklappen nicht
-      open ??= new Set(units.length <= 2 ? units.map((x) => x.ui) : []);
+      if (!picked) open = new Set(units.length <= 2 ? units.map((x) => x.ui) : []);
       page.innerHTML = `<h1 class="e">Training</h1>
         ${card('daily', 'target', 'Tagestraining', '10 gemischte Aufgaben. Was dir schwerfällt, kommt öfter dran.', '+10 XP', '--c:var(--pri);--e:var(--pri2)', 1, 'main')}
         ${wrong ? card('mistakes', 'undo', 'Fehler wiederholen', 'Neue Aufgaben derselben Art', `${wrong} offen`, `${UNIT_VARS[3]};--c:var(--u);--e:var(--ue)`, 2, 'slim') : ''}

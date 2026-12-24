@@ -6,7 +6,7 @@ struct CustomTrainingView: View {
     /// Angefangene Auswahl: bleibt erhalten, wenn das Blatt ohne Start zugeht
     private static var draft: TrainingChoice?
 
-    private struct Group: Identifiable {
+    private struct Started: Identifiable {
         /// Nummer der Einheit
         let id: Int
         /// Begonnene Themen
@@ -14,7 +14,7 @@ struct CustomTrainingView: View {
     }
 
     private let s: AppState
-    private let groups: [Group]
+    private let groups: [Started]
     private let presets: [TrainingChoice.Preset]
     private let onStart: (TrainingChoice) -> Void
     @State private var choice: TrainingChoice
@@ -26,7 +26,7 @@ struct CustomTrainingView: View {
         let state = store.state
         let started = Set(state.startedSkills)
         s = state
-        groups = Curriculum.units.map { u in Group(id: u.index, ids: u.skills.map(\.id).filter { started.contains($0) }) }.filter { !$0.ids.isEmpty }
+        groups = Curriculum.units.map { u in Started(id: u.index, ids: u.skills.map(\.id).filter { started.contains($0) }) }.filter { !$0.ids.isEmpty }
         presets = started.count > 1 ? TrainingChoice.presets(state) : []
         self.onStart = onStart
         _choice = State(initialValue: Self.draft?.checked(state) ?? store.customChoice?.checked(state) ?? TrainingChoice.first(state))
@@ -52,6 +52,7 @@ struct CustomTrainingView: View {
             }
         }
         .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 
     // MARK: Länge und Schwierigkeit
@@ -131,7 +132,7 @@ struct CustomTrainingView: View {
     }
 
     /// Eine Einheit: Antippen wählt sie ganz, der Pfeil zeigt die einzelnen Themen
-    private func unit(_ g: Group, isOpen: Bool, onFold: @escaping () -> Void) -> some View {
+    private func unit(_ g: Started, isOpen: Bool, onFold: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         let title: String = Curriculum.units[g.id].title
         let n: Int = g.ids.filter { choice.skills.contains($0) }.count
