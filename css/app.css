@@ -568,7 +568,7 @@ textarea::placeholder { color: var(--ink3); }
 .tcard.slim > span:nth-child(2), .tcard.half > span:nth-child(2) { font-size: 14px; }
 .tcard.slim b, .tcard.half b { font-size: 17px; margin-bottom: 1px; }
 .duo { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px; }
-.tcard.half { display: grid; grid-template-columns: auto 1fr; align-content: start; gap: 8px; padding: 12px; }
+.tcard.half { display: grid; grid-template-columns: auto 1fr; align-content: start; gap: 8px 4px; padding: 12px; }
 .tcard.half em { justify-self: end; }
 .tcard.half > span:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
 @media (max-width: 374px) {
@@ -576,6 +576,7 @@ textarea::placeholder { color: var(--ink3); }
   .tcard.main > .o { width: 42px; height: 42px; font-size: 23px; }
   .tcard.main b { font-size: 19px; }
   .tcard.half { padding: 11px; }
+  .tcard.half > .o { width: 34px; height: 34px; font-size: 19px; }
   .tcard.half b { font-size: 16px; }
   .tcard:is(.slim, .half) em { padding: 3px 7px; font-size: 11px; }
   .tcard.slim > span:nth-child(2) > span { display: none; }

@@ -261,10 +261,16 @@ final class FlowTests: XCTestCase {
         tap(button(containing: "Eigenes Training"), "Karte „Eigenes Training“", scrolls: true)
         wait(app.buttons["Wähle mindestens ein Thema"], "Blatt ohne Auswahl")
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Grundlagen' AND NOT label CONTAINS 'einzelne'")).firstMatch, "Einheit Grundlagen")
-        tap(button(containing: "10 Aufgaben starten"), "Starten")
+        tap(app.buttons["Leicht"], "Schwierigkeit „Leicht“")
+        // Grundlagen sind im Vorführstand gemeistert: Leichte Aufgaben zählen halb
+        tap(button(containing: "+5 XP"), "Starten")
         playLesson(firstWrong: true, result: app.staticTexts["Eigenes Training geschafft!"])
-        tap(app.buttons["Weiter"].firstMatch, "Weiter (Ergebnis)")
-        tap(button(containing: "Nochmal starten"), "Nochmal starten", scrolls: true)
+        // Danach können noch Tagesziel oder Erfolge kommen
+        let again = button(containing: "Nochmal starten")
+        for _ in 0 ..< 4 where !again.waitForExistence(timeout: 1.5) {
+            tap(app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Super'")).firstMatch, "Weiter (Ergebnis)")
+        }
+        tap(again, "Nochmal starten", scrolls: true)
         wait(app.staticTexts["kk.solution"], "Lektion mit derselben Auswahl")
         quitLesson()
         wait(button(containing: "Tagestraining"), "zurück im Training")
