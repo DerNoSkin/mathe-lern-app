@@ -8,8 +8,20 @@ import { setSound, setHaptics } from './sound.js';
 import { shutSheets, toast, TEST } from './ui.js';
 import { dayStr } from './util.js';
 
+/** Auswahl fürs eigene Training: bleibt auf diesem Gerät, der Lernstand soll davon nicht wachsen */
+const CUSTOM = 'kopfkapital.training';
+function loadCustom() {
+  try {
+    return JSON.parse(localStorage.getItem(CUSTOM));
+  } catch {
+    return null;
+  }
+}
+
 export const store = {
   S: St.loadLocal(),
+  /** Zuletzt gestartetes eigenes Training (vor dem Benutzen mit readChoice prüfen) */
+  custom: loadCustom(),
   tab: 'learn',
   /** null | {name:'onboarding'} | {name:'card', id, intro} | {name:'lesson'} | {name:'results'} */
   screen: null,
@@ -139,6 +151,20 @@ const blitzMs = TEST ? Number(new URLSearchParams(location.search).get('blitz'))
 export const startBlitz = () => open(L.blitzLesson(store.S, { ms: blitzMs }));
 export const startExam = () => open(L.examLesson(store.S));
 export const startMistakes = () => open(L.mistakesLesson(store.S));
+
+/** Eigenes Training starten und die Auswahl für „Nochmal starten“ merken */
+export function startCustom(choice) {
+  const l = L.customLesson(store.S, choice);
+  if (!l || at('lesson')) return;
+  store.custom = choice;
+  store.rev++; // der Tab zeigt die Auswahl, auch wenn die Lektion abgebrochen wird
+  try {
+    localStorage.setItem(CUSTOM, JSON.stringify(choice));
+  } catch {
+    /* gilt dann bis zum Neuladen */
+  }
+  open(l);
+}
 
 /** Schnellstart über die Kurzbefehle am App-Symbol (?start=…) */
 export function quickStart(what) {

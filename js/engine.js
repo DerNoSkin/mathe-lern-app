@@ -207,4 +207,18 @@ export function examLesson(pool, count = 20) {
   }, count);
 }
 
+/** Eigenes Training: Themen [{id, lv}] reihum, jedes gleich oft. Gibt eines nichts Neues mehr her, springen die anderen ein. */
+export function customLesson(pool, count) {
+  const queue = shuffle(pool);
+  const list = [];
+  while (queue.length && list.length < count) {
+    const p = queue.shift();
+    const q = newQuestion(p.id, p.lv, list);
+    if (!q) continue;
+    list.push(q);
+    queue.push(p);
+  }
+  return list;
+}
+
 export { SKILLS, UNITS, LEVELS };

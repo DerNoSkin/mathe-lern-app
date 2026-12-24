@@ -57,6 +57,19 @@ export function setMeter(el, part) {
 export const xpTag = (n) => `<span class="xp">+${n} XP</span>`;
 export const section = (title, trailing = '') => `<div class="sec e"><h2>${title}</h2>${trailing ? `<span>${trailing}</span>` : ''}</div>`;
 
+/** Auf- oder zuklappen (.fold in el). Ragt der Inhalt danach unter den Rand (foot: was dort darüberliegt), rückt scroller nach. */
+export function setFold(el, on, scroller, foot) {
+  el.classList.toggle('open', on);
+  $('[aria-expanded]', el).setAttribute('aria-expanded', on);
+  $('.fold', el).toggleAttribute('inert', !on);
+  if (on) after(300, () => {
+    const r = el.getBoundingClientRect();
+    const p = scroller.getBoundingClientRect();
+    const over = Math.min(r.bottom - (p.bottom - foot), r.top - p.top - 8);
+    if (over > 0) scroller.scrollBy({ top: over, behavior: reduced() ? 'instant' : 'smooth' });
+  });
+}
+
 /** Kreisbogen als Teil des Umfangs (0…1), beginnt oben */
 export const arc = (r, c, part, cls = '', from = 0) =>
   `<circle class="${cls}" cx="${c}" cy="${c}" r="${r}" pathLength="1" transform="rotate(${-90 + from * 360} ${c} ${c})" style="stroke-dasharray:${part} 1${part > 0 ? '' : ';opacity:0'}"/>`;
