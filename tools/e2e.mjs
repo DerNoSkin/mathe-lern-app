@@ -306,13 +306,15 @@ const runs = {
           const dock = box('.dock');
           const el = v.el.querySelector('.q');
           const hidden = q.type === 'input' ? box('.answer').bottom > (dock.left > 50 ? innerHeight : dock.top) + 1 || box('.answer').top < box('.stage').top : el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY !== 'auto';
-          if (hidden || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv} ${q.prompt}`);
+          // Eingabefeld über dem Aufgabentext? Es klebt unten, wenn der Text zu lang ist
+          const covered = q.type === 'input' && q.story && box('.say').bottom > box('.answer').top + 2 && box('.answer').left < box('.say').right;
+          if (hidden || covered || dock.bottom > innerHeight + 1 || el.scrollWidth > el.clientWidth) out.push(`${id}/${lv} ${q.prompt}`);
           v.stop();
           v.el.remove();
         }
         return out;
       });
-      t.ok(!bad.length, `${width} × ${height}: bei jeder Aufgabe ist das Antwortfeld zu sehen${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
+      t.ok(!bad.length, `${width} × ${height}: bei jeder Aufgabe sind Text und Antwortfeld zu sehen${bad.length ? ': ' + bad.slice(0, 3).join(' | ') : ''}`);
     }
   },
 

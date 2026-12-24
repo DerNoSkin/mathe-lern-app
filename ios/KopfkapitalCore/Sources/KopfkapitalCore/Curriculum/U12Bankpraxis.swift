@@ -97,7 +97,7 @@ enum U12 {
             let x = pick([1.5, 2, 2.5, 3, 4])
             let g = clean(d + x)
             return Raw(q: "Wie hoch ist ihr Ertrag (vor Steuern)?",
-                       story: "Eine Kundin hat \(js(n)) Fondsanteile zum Ausgabepreis von \(eur(A)) gekauft. Heute beträgt der Rücknahmepreis \(eur(A + d)). Dazu kamen \(eur(x)) Ausschüttung je Anteil.",
+                       story: "Eine Kundin hat \(js(n)) Fondsanteile zu je \(eur(A)) gekauft. Rücknahmepreis heute: \(eur(A + d)), Ausschüttung: \(eur(x)) je Anteil.",
                        a: clean(n * g), unit: "€",
                        steps: ["Kursgewinn je Anteil: \(eur(A + d)) − \(eur(A)) = \(eur(d))", "Mit Ausschüttung: \(eur(d)) + \(eur(x)) = \(eur(g))"] + U09.countSteps(n, g),
                        // Ausschüttung vergessen, nur die Ausschüttung, Kommafehler
@@ -123,7 +123,7 @@ enum U12 {
             t += 1
         } while (!isInt(g) || g <= x) && t < 200
         return Raw(q: "Wie viel Prozent Ertrag sind das auf den Kaufpreis?",
-                   story: "Ein Fondsanteil wurde für \(eur(A)) gekauft. Ein Jahr später beträgt der Rücknahmepreis \(eur(A + g - x)), dazu kamen \(eur(x)) Ausschüttung.",
+                   story: "Ein Fondsanteil hat \(eur(A)) gekostet. Nach einem Jahr: Rücknahmepreis \(eur(A + g - x)), dazu \(eur(x)) Ausschüttung.",
                    a: r, unit: "%",
                    steps: ["Ertrag: \(eur(A + g - x)) + \(eur(x)) − \(eur(A)) = \(eur(g))"] + share(g, A),
                    // Ausschüttung vergessen, doppelt, zwei Prozent daneben
@@ -134,7 +134,7 @@ enum U12 {
 
     private static func payer(_ E: Double, _ F: Double) -> String {
         F == 2000
-            ? "Ein Ehepaar bekommt \(eur(E)) Zinsen. Der gemeinsame Freistellungsauftrag lautet über \(eur(F))."
+            ? "Ein Ehepaar bekommt \(eur(E)) Zinsen. Gemeinsamer Freistellungsauftrag: \(eur(F))."
             : "Eine Kundin bekommt \(eur(E)) Zinsen. Ihr Freistellungsauftrag lautet über \(eur(F))."
     }
 
@@ -162,7 +162,7 @@ enum U12 {
         }
         if k == "tax" {
             let E = 40 * ri(2, 50)
-            return Raw(q: "Wie hoch ist die Abgeltungsteuer (25 %, ohne Soli)?", story: "Ein Anleger bekommt \(eur(E)) Dividende. Sein Freistellungsauftrag ist schon aufgebraucht.", a: E / 4, unit: "€",
+            return Raw(q: "Wie hoch ist die Abgeltungsteuer (ohne Soli)?", story: "Ein Anleger bekommt \(eur(E)) Dividende. Sein Freistellungsauftrag ist aufgebraucht.", a: E / 4, unit: "€",
                        steps: pctSteps(25, E, "€"),
                        // Rest statt Steuer, 20 % oder 2,5 % gerechnet, nur einmal halbiert
                        wrong: [(E * 3) / 4, E / 5, E / 40, E / 2])
@@ -194,7 +194,7 @@ enum U12 {
             let T = d / 4
             let s = clean((T * 5.5) / 100)
             let E = F + d
-            return Raw(q: "Wie viel wird gutgeschrieben (nach Abgeltungsteuer und Soli)?", story: payer(E, F), a: clean(E - T - s), unit: "€",
+            return Raw(q: "Wie hoch ist die Gutschrift nach Steuer und Soli?", story: payer(E, F), a: clean(E - T - s), unit: "€",
                        steps: ["Steuerpflichtig: \(eur(E)) − \(eur(F)) = \(eur(d))", "Abgeltungsteuer: \(eur(d)) : 4 = \(eur(T))", "Soli: 5,5 % von \(eur(T)) = \(eur(s))",
                                "Abzug: \(eur(T)) + \(eur(s)) = \(eur(T + s))", "Gutschrift: \(eur(E)) − \(eur(T + s)) = \(eur(E - T - s))"],
                        // Soli vergessen, Soli vom Ertrag, nur der Abzug, Freistellungsauftrag vergessen
@@ -211,7 +211,7 @@ enum U12 {
             // Halbe Prozente zuerst verdoppeln: 2,5 % = 1.000 €, also 5 % = 2.000 €
             let f: Double = isInt(p) ? 1 : 2
             let one = F / p
-            return Raw(q: "Wie viel kann er höchstens für ein Jahr anlegen, damit alle Zinsen steuerfrei bleiben?",
+            return Raw(q: "Wie viel kann er für ein Jahr höchstens steuerfrei anlegen?",
                        story: "Im Freistellungsauftrag eines Kunden sind noch \(eur(F)) frei. Festgeld bringt \(pa(p))", a: clean(one * 100), unit: "€",
                        steps: ["\(pc(p)) = \(eur(F))\(f == 2 ? ", also \(pc(2 * p)) = \(eur(2 * F))" : "")", "1 % = \(eur(f * F)) : \(fmt(f * p)) = \(eur(one))", "100 % = 100 · \(eur(one)) = \(eur(one * 100))"],
                        wrong: [clean(F * p), F * 10, clean(one * 200), clean(one * 10)])
@@ -306,9 +306,8 @@ enum U12 {
         let c = kk / n
         let S = (G * s) / 100
         let Z = clean(((G - S) * c) / 100)
-        let bill = terms(s, f, z).replacingOccurrences(of: "Z", with: "z")
-        return Raw(q: "Wie viel spart sie nach Abzug der Kreditzinsen?",
-                   story: "Rechnung über \(eur(G)): \(bill) Eine Firma zahlt am letzten Skontotag und nutzt dafür bis zum Zahlungsziel ihren Kontokorrentkredit zu \(pa(kk))",
+        return Raw(q: "Wie viel spart man mit Skonto nach Abzug der Zinsen?",
+                   story: "Rechnung über \(eur(G)): in \(js(f)) Tagen mit \(pc(s)) Skonto, in \(js(z)) Tagen netto. Kredit bis zum Zahlungsziel: \(pa(kk))",
                    a: clean(S - Z), unit: "€",
                    steps: ["Skonto: \(pc(s)) von \(eur(G)) = \(eur(S))", "Kreditbetrag: \(eur(G)) − \(eur(S)) = \(eur(G - S))", "Kreditdauer: \(js(z)) − \(js(f)) = \(js(z - f)) Tage, das ist 1/\(js(n)) Jahr",
                            "Zinssatz dafür: \(pc(kk)) : \(js(n)) = \(pc(c))", "Zinsen: \(pc(c)) von \(eur(G - S)) = \(eur(Z))", "Ersparnis: \(eur(S)) − \(eur(Z)) = \(eur(S - Z))"],
@@ -390,7 +389,7 @@ enum U12 {
             let p = pick([20.0, 25, 30])
             let need = (B * p) / 100
             let gap = (B * pick([2.0, 3, 4, 5, 8])) / 100
-            return Raw(q: "Wie viel Eigenkapital fehlt ihr (bei gleicher Bilanzsumme)?", story: "Die Bank erwartet eine Eigenkapitalquote von \(pc(p)). Eine Firma hat bei \(eur(B)) Bilanzsumme \(eur(need - gap)) Eigenkapital.", a: gap, unit: "€",
+            return Raw(q: "Wie viel Eigenkapital fehlt bei gleicher Bilanzsumme?", story: "Die Bank erwartet \(pc(p)) Eigenkapitalquote. Eine Firma hat bei \(eur(B)) Bilanzsumme \(eur(need - gap)) Eigenkapital.", a: gap, unit: "€",
                        steps: pctSteps(p, B, "€") + ["\(eur(need)) − \(eur(need - gap)) = \(eur(gap))"], wrong: [need, need - gap, gap * 2, gap / 2])
         }
         let e = pick([1.5, 2, 2.5, 3, 4, 5])

@@ -114,7 +114,7 @@ const fon = {
       const x = pick([1.5, 2, 2.5, 3, 4]);
       const g = clean(d + x);
       return {
-        story: `Eine Kundin hat ${n} Fondsanteile zum Ausgabepreis von ${eur(A)} gekauft. Heute beträgt der Rücknahmepreis ${eur(A + d)}. Dazu kamen ${eur(x)} Ausschüttung je Anteil.`,
+        story: `Eine Kundin hat ${n} Fondsanteile zu je ${eur(A)} gekauft. Rücknahmepreis heute: ${eur(A + d)}, Ausschüttung: ${eur(x)} je Anteil.`,
         q: 'Wie hoch ist ihr Ertrag (vor Steuern)?',
         a: clean(n * g),
         unit: '€',
@@ -147,7 +147,7 @@ const fon = {
       t++;
     } while ((!Number.isInteger(g) || g <= x) && t < 200);
     return {
-      story: `Ein Fondsanteil wurde für ${eur(A)} gekauft. Ein Jahr später beträgt der Rücknahmepreis ${eur(A + g - x)}, dazu kamen ${eur(x)} Ausschüttung.`,
+      story: `Ein Fondsanteil hat ${eur(A)} gekostet. Nach einem Jahr: Rücknahmepreis ${eur(A + g - x)}, dazu ${eur(x)} Ausschüttung.`,
       q: 'Wie viel Prozent Ertrag sind das auf den Kaufpreis?',
       a: r,
       unit: '%',
@@ -161,7 +161,7 @@ const fon = {
 // ---------- Abgeltungsteuer ----------
 const payer = (E, F) =>
   F === 2000
-    ? `Ein Ehepaar bekommt ${eur(E)} Zinsen. Der gemeinsame Freistellungsauftrag lautet über ${eur(F)}.`
+    ? `Ein Ehepaar bekommt ${eur(E)} Zinsen. Gemeinsamer Freistellungsauftrag: ${eur(F)}.`
     : `Eine Kundin bekommt ${eur(E)} Zinsen. Ihr Freistellungsauftrag lautet über ${eur(F)}.`;
 
 const abg = {
@@ -195,8 +195,8 @@ const abg = {
     if (k === 'tax') {
       const E = 40 * ri(2, 50);
       return {
-        story: `Ein Anleger bekommt ${eur(E)} Dividende. Sein Freistellungsauftrag ist schon aufgebraucht.`,
-        q: 'Wie hoch ist die Abgeltungsteuer (25 %, ohne Soli)?',
+        story: `Ein Anleger bekommt ${eur(E)} Dividende. Sein Freistellungsauftrag ist aufgebraucht.`,
+        q: 'Wie hoch ist die Abgeltungsteuer (ohne Soli)?',
         a: E / 4,
         unit: '€',
         steps: pctSteps(25, E, '€'),
@@ -249,7 +249,7 @@ const abg = {
       const E = F + d;
       return {
         story: payer(E, F),
-        q: 'Wie viel wird gutgeschrieben (nach Abgeltungsteuer und Soli)?',
+        q: 'Wie hoch ist die Gutschrift nach Steuer und Soli?',
         a: clean(E - T - s),
         unit: '€',
         steps: [`Steuerpflichtig: ${eur(E)} − ${eur(F)} = ${eur(d)}`, `Abgeltungsteuer: ${eur(d)} : 4 = ${eur(T)}`, `Soli: 5,5 % von ${eur(T)} = ${eur(s)}`, `Abzug: ${eur(T)} + ${eur(s)} = ${eur(T + s)}`, `Gutschrift: ${eur(E)} − ${eur(T + s)} = ${eur(E - T - s)}`],
@@ -270,7 +270,7 @@ const abg = {
       const one = F / p;
       return {
         story: `Im Freistellungsauftrag eines Kunden sind noch ${eur(F)} frei. Festgeld bringt ${pa(p)}`,
-        q: 'Wie viel kann er höchstens für ein Jahr anlegen, damit alle Zinsen steuerfrei bleiben?',
+        q: 'Wie viel kann er für ein Jahr höchstens steuerfrei anlegen?',
         a: clean(one * 100),
         unit: '€',
         steps: [`${pc(p)} = ${eur(F)}${f === 2 ? `, also ${pc(2 * p)} = ${eur(2 * F)}` : ''}`, `1 % = ${eur(f * F)} : ${fmt(f * p)} = ${eur(one)}`, `100 % = 100 · ${eur(one)} = ${eur(one * 100)}`],
@@ -381,8 +381,8 @@ const skt = {
     const S = (G * s) / 100;
     const Z = clean(((G - S) * c) / 100);
     return {
-      story: `Rechnung über ${eur(G)}: ${terms(s, f, z).replace('Z', 'z')} Eine Firma zahlt am letzten Skontotag und nutzt dafür bis zum Zahlungsziel ihren Kontokorrentkredit zu ${pa(kk)}`,
-      q: 'Wie viel spart sie nach Abzug der Kreditzinsen?',
+      story: `Rechnung über ${eur(G)}: in ${f} Tagen mit ${pc(s)} Skonto, in ${z} Tagen netto. Kredit bis zum Zahlungsziel: ${pa(kk)}`,
+      q: 'Wie viel spart man mit Skonto nach Abzug der Zinsen?',
       a: clean(S - Z),
       unit: '€',
       steps: [`Skonto: ${pc(s)} von ${eur(G)} = ${eur(S)}`, `Kreditbetrag: ${eur(G)} − ${eur(S)} = ${eur(G - S)}`, `Kreditdauer: ${z} − ${f} = ${z - f} Tage, das ist 1/${n} Jahr`, `Zinssatz dafür: ${pc(kk)} : ${n} = ${pc(c)}`, `Zinsen: ${pc(c)} von ${eur(G - S)} = ${eur(Z)}`, `Ersparnis: ${eur(S)} − ${eur(Z)} = ${eur(S - Z)}`],
@@ -491,8 +491,8 @@ const kez = {
       const need = (B * p) / 100;
       const gap = (B * pick([2, 3, 4, 5, 8])) / 100;
       return {
-        story: `Die Bank erwartet eine Eigenkapitalquote von ${pc(p)}. Eine Firma hat bei ${eur(B)} Bilanzsumme ${eur(need - gap)} Eigenkapital.`,
-        q: 'Wie viel Eigenkapital fehlt ihr (bei gleicher Bilanzsumme)?',
+        story: `Die Bank erwartet ${pc(p)} Eigenkapitalquote. Eine Firma hat bei ${eur(B)} Bilanzsumme ${eur(need - gap)} Eigenkapital.`,
+        q: 'Wie viel Eigenkapital fehlt bei gleicher Bilanzsumme?',
         a: gap,
         unit: '€',
         steps: [...pctSteps(p, B, '€'), `${eur(need)} − ${eur(need - gap)} = ${eur(gap)}`],
