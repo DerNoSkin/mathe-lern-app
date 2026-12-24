@@ -4,7 +4,7 @@ import Foundation
 // Combo, Blitzrunde, Abschluss mit XP, Serie, Tagesziel und Erfolgen.
 
 public enum LessonKind: String, Codable {
-    case skill, review, practice, train, blitz, jump, mistakes, exam
+    case skill, review, practice, train, blitz, jump, mistakes, exam, custom
 }
 
 /// Note nach dem 100-Punkte-Schlüssel der IHK
@@ -158,6 +158,12 @@ public struct LessonSession {
         guard ids.count >= examTopics else { return nil }
         let pool = ids.map { Engine.PoolItem(id: $0, lv: min(Curriculum.levels, state.skillLv($0)), w: 1) }
         return LessonSession(kind: .exam, questions: Engine.examLesson(pool, examLength), now: now)
+    }
+
+    /// Eigenes Training mit der gewählten Mischung (nil: nichts davon ist begonnen)
+    public static func custom(_ choice: TrainingChoice, state: AppState, now: Date = Date()) -> LessonSession? {
+        guard let c = choice.checked(state) else { return nil }
+        return LessonSession(kind: .custom, questions: Engine.customLesson(c.pool(state), c.count), now: now)
     }
 
     public static func blitz(state: AppState, today: String = Day.str(), seconds: TimeInterval = blitzSeconds, now: Date = Date()) -> LessonSession? {
@@ -377,6 +383,10 @@ public struct LessonSession {
         public let blitzBest: Int
         /// Bestes Ergebnis der Probeprüfung in Punkten
         public let examBest: Int
+        /// Aufgaben ohne Wiederholungen
+        public let slots: Int
+        /// Verschiedene Themen
+        public let topics: Int
         /// Erste Lektion des Tages → Serien-Bildschirm
         public let streakStarted: Bool
         /// Tagesziel gerade erreicht
@@ -397,7 +407,8 @@ public struct LessonSession {
         var fixed = 0
         // Erst erledigen, dann neue zählen: Was in dieser Lektion falsch war, bleibt offen. In Lektionen zu einem einzigen
         // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
-        if kind == .mistakes || kind == .train || kind == .review || kind == .exam {
+        let mixed = kind == .custom && first.contains { $0.skill != first[0].skill }
+        if mixed || kind == .mistakes || kind == .train || kind == .review || kind == .exam {
             for a in first where a.ok && S.fixMistake(MistakeKind(skill: a.skill, lv: a.lv)) { fixed += 1 }
         }
         // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
@@ -433,6 +444,8 @@ public struct LessonSession {
             xp = 10
         case .mistakes:
             xp = slots < Self.fullLength ? 2 * slots : 10
+        case .custom:
+            xp = TrainingChoice.xp(S, items.map { MistakeKind(skill: $0.q.skill, lv: $0.q.level) }, slots)
         case .blitz:
             xp = min(20, score)
             record = score > S.blitzBest
@@ -463,6 +476,7 @@ public struct LessonSession {
         S.updatedAt = Int(now.timeIntervalSince1970 * 1000)
         return Result(kind: kind, xp: xp, perfect: perfect, right: rightN, answered: answered, ms: ms, lv: lv, skill: skill, unit: unit,
                       target: target, failed: failed, score: score, record: record, blitzBest: S.blitzBest, examBest: S.examBest,
+                      slots: slots, topics: Set(log.map(\.skill)).count,
                       streakStarted: before == 0 && after > 0, goalReached: before < goal && after >= goal, fixed: fixed, achievements: ach,
                       missed: missed)
     }

@@ -255,6 +255,27 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(card.waitForExistence(timeout: 1), "Kachel ist noch da, obwohl alle Fehler erledigt sind")
     }
 
+    /// Eigenes Training: Einheit wählen, spielen, danach mit einem Tipp dasselbe noch einmal.
+    func testCustomTraining() {
+        launch("train")
+        tap(button(containing: "Eigenes Training"), "Karte „Eigenes Training“", scrolls: true)
+        wait(app.buttons["Wähle mindestens ein Thema"], "Blatt ohne Auswahl")
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Grundlagen' AND NOT label CONTAINS 'einzelne'")).firstMatch, "Einheit Grundlagen")
+        tap(app.buttons["Leicht"], "Schwierigkeit „Leicht“")
+        // Grundlagen sind im Vorführstand gemeistert: Leichte Aufgaben zählen halb
+        tap(button(containing: "+5 XP"), "Starten")
+        playLesson(firstWrong: true, result: app.staticTexts["Eigenes Training geschafft!"])
+        // Danach können noch Tagesziel oder Erfolge kommen
+        let again = button(containing: "Nochmal starten")
+        for _ in 0 ..< 4 where !again.waitForExistence(timeout: 1.5) {
+            tap(app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Super'")).firstMatch, "Weiter (Ergebnis)")
+        }
+        tap(again, "Nochmal starten", scrolls: true)
+        wait(app.staticTexts["kk.solution"], "Lektion mit derselben Auswahl")
+        quitLesson()
+        wait(button(containing: "Tagestraining"), "zurück im Training")
+    }
+
     /// Akku: Auf einem ruhenden Bildschirm rechnet die App so gut wie nichts (gemessen von `DemoProbe`).
     func testRestingScreensAreIdle() {
         for scene in ["path", "lesson"] {

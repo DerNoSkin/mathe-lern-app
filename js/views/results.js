@@ -20,6 +20,10 @@ export function headline(r, S) {
       return ['Tresor geknackt!', UNITS[r.unit + 1] ? `Einheit ${r.unit + 1} ist abgeschlossen. Weiter geht’s mit „${UNITS[r.unit + 1].title}“.` : 'Du hast den letzten Tresor geknackt!', 'cheer'];
     case 'train':
       return ['Training beendet!', 'Regelmäßiges Wiederholen hält dein Kopfkapital frisch.', 'cheer'];
+    case 'custom': {
+      const what = `${plural(r.slots, 'Aufgabe', 'Aufgaben')} aus ${r.topics === 1 ? 'einem Thema' : `${r.topics} Themen`}`;
+      return ['Eigenes Training geschafft!', r.fixed ? `${what}, dabei ${plural(r.fixed, 'offenen Fehler', 'offene Fehler')} erledigt.` : `${what}. Im Tab „Training“ startest du es mit einem Tipp noch einmal.`, 'cheer'];
+    }
     case 'practice':
       return ['Gut geübt!', `„${name}“ sitzt immer besser.`, 'cheer'];
     case 'blitz': {

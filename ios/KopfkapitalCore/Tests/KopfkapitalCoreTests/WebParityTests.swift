@@ -39,6 +39,13 @@ final class WebParityTests: XCTestCase {
         case "mistakes": made = .mistakes(state: s, now: now)
         case "blitz": made = .blitz(state: s, today: step.day, now: now)
         case "exam": made = .exam(state: s, now: now)
+        case "custom":
+            let list = TrainingChoice.presets(s, today: step.day)
+            if !list.isEmpty {
+                let c = TrainingChoice(s, Set(list[step.seed % list.count].skills), count: TrainingChoice.counts[step.seed % 3],
+                                       mode: TrainingChoice.Mode.allCases[(step.seed >> 1) % 3])
+                made = .custom(c, state: s, now: now)
+            }
         case "practice": made = s.startedSkills.first.map { .practice($0, state: s, now: now) }
         default: break
         }
@@ -116,6 +123,10 @@ final class WebParityTests: XCTestCase {
         out.append("calendar " + s.activityCalendar(weeks: 16, today: today).flatMap { $0 }.map { "\($0.id) \($0.xp) \($0.level) \($0.future ? 1 : 0)" }.joined(separator: " ; "))
         out.append("basics \(s.totalXP) \(s.lessonsDone) \(f(s.accuracy)) \(s.streak(today)) \(s.bestStreak) \(s.currentNode) \(s.currentUnit) \(s.openMistakes) \(s.examBest)")
         out.append(shield(s, today))
+        out.append("custom " + TrainingChoice.presets(s, today: today).map { x -> String in
+            let c = TrainingChoice(s, Set(x.skills), count: 20, mode: .easy)
+            return "\(x.id) \(x.skills.joined(separator: ",")) \(c.name(s)) \(c.xp(s))"
+        }.joined(separator: " ; ") + " | " + TrainingChoice.first(s).skills.joined(separator: ","))
         return out
     }
 

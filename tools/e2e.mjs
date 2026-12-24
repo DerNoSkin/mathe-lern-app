@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, pruefung, klein, offline, abgleich, sicherung, konto)
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, pruefung, eigenes, klein, offline, abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
 
@@ -242,6 +242,81 @@ const runs = {
     t.ok((await state(page)).examBest === 90 && (await page.textContent('[data-a="exam"] em')) === 'Rekord 90', 'bestes Ergebnis gespeichert');
     await tab(page, 'profile');
     t.ok((await page.textContent('.shield')).includes('Dein Vorrat ist voll'), 'Profil zeigt den Serienschutz');
+  },
+
+  async eigenes(t) {
+    const page = await t.open(HOME + '?test');
+    await seed(page);
+    await tab(page, 'train');
+    t.ok(!(await page.locator('[data-a=again]').count()), 'ohne gemerkte Auswahl gibt es kein „Nochmal starten“');
+    const go = page.locator('dialog [data-a=start]');
+    const topics = () => page.locator('dialog .sec span').textContent();
+    await page.tap('[data-a=choose]');
+    t.ok((await go.isDisabled()) && (await topics()) === '0 gewählt', 'Blatt offen, ohne Thema kein Start');
+    // Ganze Einheit wählen, ein Thema wieder abwählen
+    await page.tap('dialog [data-a=unit][data-v="0"]');
+    await page.tap('dialog [data-a=fold] >> nth=0');
+    await page.tap('dialog [data-a=skill][data-v=add]');
+    t.ok((await topics()) === '3 gewählt' && (await page.getAttribute('dialog [data-a=unit][data-v="0"]', 'aria-checked')) === 'mixed', 'Einheit gewählt, ein Thema abgewählt');
+    await page.tap('dialog [data-a=mode][data-v=easy]');
+    t.ok((await go.textContent()).includes('+5 XP') && (await page.textContent('dialog .pickmode p')).includes('halben XP'), '„Leicht“ gibt die Hälfte und sagt es');
+    await page.tap('dialog [data-a=count][data-v="20"]');
+    await page.tap('dialog [data-a=mode][data-v=hard]');
+    await page.tap('dialog [data-a=close]');
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    await page.tap('[data-a=choose]');
+    t.ok((await topics()) === '3 gewählt' && (await go.textContent()) === '20 Aufgaben starten+20 XP', 'angefangene Auswahl bleibt nach dem Schließen');
+    await page.tap('dialog [data-a=count][data-v="10"]');
+    await go.evaluate((b) => (b.click(), b.click()));
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    const plan = () => page.evaluate(() => {
+      const l = kk.store.lesson;
+      return `${l.kind} ${l.slots} ${[...new Set(l.items.map((x) => x.q.skill))].sort()} ${Math.min(...l.items.map((x) => x.q.level))}`;
+    });
+    const first = await plan();
+    t.ok(first === 'custom 10 div,mul,sub 3', `Training mit genau dieser Auswahl (${first})`);
+    const was = await page.evaluate(() => kk.St.todayXP(kk.store.S));
+    const n = await lesson(page, [2]);
+    const text = await page.textContent('.result');
+    const titles = await results(page);
+    t.ok(n === 11 && titles[0] === 'Eigenes Training geschafft!' && /10\sAufgaben aus 3 Themen/.test(text), `Ergebnis: ${titles[0]} (${n} Antworten)`);
+    t.ok((await page.evaluate(() => kk.St.todayXP(kk.store.S))) === was + 10, '10 XP');
+    await page.reload();
+    await tab(page, 'train');
+    t.ok((await page.textContent('.own')).includes('Subtrahieren, Multiplizieren, Dividieren') && (await page.textContent('.own small')) === '10 Aufgaben · schwer', 'Auswahl ist nach dem Neuladen noch gemerkt');
+    await page.tap('[data-a=again]');
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    t.ok((await plan()) === first, 'mit einem Tipp dasselbe Training noch einmal');
+    await page.tap('[aria-label="Lektion beenden"]');
+    await page.tap('dialog [data-v="1"]');
+    await page.waitForFunction(() => !kk.store.screen);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.tap('[data-a=choose]');
+    await page.waitForTimeout(700);
+    const fits = await page.evaluate(() => {
+      const box = document.querySelector('dialog > div');
+      const b = document.querySelector('dialog [data-a=start]').getBoundingClientRect();
+      return box.scrollWidth <= box.clientWidth && b.top > 0 && b.bottom <= innerHeight;
+    });
+    t.ok(fits && !(await wide(page)), 'Blatt passt auf 320 Pixel, der Startknopf ist immer zu sehen');
+    await page.tap('dialog [data-a=close]');
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+    // Zurückgesetzt und neu begonnen: Die alte Auswahl gehört zu einem anderen Lernstand
+    await tab(page, 'profile');
+    await page.tap('[data-a=reset]');
+    await page.tap('dialog [data-v="1"]');
+    await page.waitForFunction(() => kk.store.screen?.name === 'onboarding');
+    await page.evaluate(() => {
+      const { store, St } = kk;
+      store.S.onboarded = true;
+      St.setSkillLevel(store.S, 'mul', 1);
+      St.saveLocal(store.S);
+    });
+    await page.reload();
+    await tab(page, 'train');
+    t.ok(!(await page.locator('[data-a=again]').count()), 'nach dem Zurücksetzen ist die Auswahl vergessen');
+    await page.tap('[data-a=choose]');
+    t.ok((await topics()) === '1 gewählt' && !(await go.isDisabled()), 'nur ein Thema begonnen: Es ist schon gewählt');
   },
 
   async klein(t) {

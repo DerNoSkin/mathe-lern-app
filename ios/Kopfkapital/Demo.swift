@@ -98,7 +98,7 @@ enum Demo {
         guard let scene else { return }
         let u1 = Curriculum.units[1].skills.map(\.id)
         switch scene {
-        case "train": store.tab = .train
+        case "train", "custom": store.tab = .train
         case "know":
             store.tab = .know
             store.knowOpen = 6

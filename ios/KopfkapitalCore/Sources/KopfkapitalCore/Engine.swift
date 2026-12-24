@@ -256,4 +256,17 @@ public enum Engine {
         let order = shuffle(pool)
         return uniqueList(count) { i in makeQuestion(order[i % order.count].id, order[i % order.count].lv, forceInput: true) }
     }
+
+    /// Eigenes Training: Themen reihum, jedes gleich oft. Gibt eines nichts Neues mehr her, springen die anderen ein.
+    public static func customLesson(_ pool: [PoolItem], _ count: Int) -> [Question] {
+        var queue = shuffle(pool)
+        var list: [Question] = []
+        while !queue.isEmpty, list.count < count {
+            let p = queue.removeFirst()
+            guard let q = newQuestion(p.id, p.lv, besides: list) else { continue }
+            list.append(q)
+            queue.append(p)
+        }
+        return list
+    }
 }

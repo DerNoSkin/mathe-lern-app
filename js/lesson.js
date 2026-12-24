@@ -4,6 +4,7 @@
 import { UNITS, SKILLS, LEVELS } from './curriculum/index.js';
 import * as E from './engine.js';
 import * as St from './state.js';
+import { readChoice, choicePool, customXP } from './custom.js';
 import { pick, dayStr, dayNumber, fmtTyping } from './util.js';
 
 export const PRAISE = ['Richtig!', 'Stark!', 'Genau!', 'Sauber gerechnet!', 'Perfekt!', 'Klasse!', 'Treffer!'];
@@ -216,7 +217,8 @@ export class Lesson {
     let fixed = 0;
     // Erst erledigen, dann neue zählen: Was in dieser Lektion falsch war, bleibt offen. In Lektionen zu einem einzigen
     // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
-    if (['mistakes', 'train', 'review', 'exam'].includes(this.kind)) {
+    const mixed = this.kind === 'custom' && first.some((a) => a.skill !== first[0].skill);
+    if (mixed || ['mistakes', 'train', 'review', 'exam'].includes(this.kind)) {
       for (const a of first) if (a.ok && St.fixMistake(S, a.skill, a.lv)) fixed++;
     }
     // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
@@ -243,6 +245,7 @@ export class Lesson {
       S.reviews[UNITS[this.unit].id] = today;
       xp = 15;
     } else if (kind === 'mistakes') xp = slots < FULL_LENGTH ? 2 * slots : 10;
+    else if (kind === 'custom') xp = customXP(S, this.items.map(({ q }) => ({ id: q.skill, lv: q.level })), slots);
     else if (kind === 'blitz') {
       xp = Math.min(20, this.score);
       record = this.score > S.blitzBest;
@@ -269,6 +272,7 @@ export class Lesson {
     return {
       kind, xp, perfect, right, answered: log.length, ms, lv: this.lv, skill: this.skill, unit: this.unit, target: this.target,
       failed: this.failed, score: this.score, record, blitzBest: S.blitzBest, examBest: S.examBest, slots, missed: this.missed,
+      topics: new Set(log.map((e) => e.skill)).size,
       streakStarted: before === 0 && after > 0, goalReached: before < goal && after >= goal, fixed, achievements,
       accuracy: log.length ? Math.round((100 * right) / log.length) : 0, today,
     };
@@ -315,6 +319,12 @@ export function examLesson(s, opts = {}) {
 export function mistakesLesson(s, opts = {}) {
   const qs = E.mistakeLesson(St.mistakeKinds(s), 10);
   return qs.length ? new Lesson('mistakes', qs, opts) : null;
+}
+
+/** Eigenes Training mit einer Auswahl aus custom.js (null: nichts davon ist begonnen) */
+export function customLesson(s, choice, opts = {}) {
+  const c = readChoice(choice, s);
+  return c && new Lesson('custom', E.customLesson(choicePool(s, c), c.count), opts);
 }
 
 /** Gewichteter Pool fürs Training: Schwächen und lange nicht Geübtes kommen öfter dran. */
