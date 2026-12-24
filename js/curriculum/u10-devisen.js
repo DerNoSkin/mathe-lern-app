@@ -162,6 +162,8 @@ const fx3 = {
   desc: 'Welcher Kurs gilt für den Kunden?',
   card: [
     { p: 'Für **Devisen** (Guthaben in Fremdwährung) nennen Banken zwei Kurse: den **Geldkurs** und den **Briefkurs**. Bei der Mengennotierung ist der Geldkurs der niedrigere.' },
+    { f: 'Kunde kauft Devisen → Geldkurs' },
+    { f: 'Kunde verkauft Devisen → Briefkurs' },
     { p: '**Kunde kauft Devisen** (er überweist z. B. eine Rechnung in US-Dollar): Die Bank rechnet mit dem **Geldkurs** – der Kunde bekommt weniger Dollar je Euro.' },
     { p: '**Kunde verkauft Devisen** (er erhält z. B. eine Zahlung in US-Dollar und lässt sie in Euro gutschreiben): Die Bank rechnet mit dem **Briefkurs** – er braucht mehr Dollar für jeden Euro.' },
     { ex: 'Geld 1,08 / Brief 1,12: Kunde kauft für 500 € Dollar', steps: ['Kunde kauft → Geldkurs 1,08', '500 · 1,08 = 540 USD'] },
