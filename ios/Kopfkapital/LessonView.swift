@@ -31,6 +31,10 @@ private struct LessonStage: View {
     @State private var clock = LessonClock()
     /// Der Ziffernblock blendet nach der Rückmeldung gerade wieder ein (siehe `settle`)
     @State private var settling = false
+    /// Der nächste Tipp erst nach kurzer Pause: Ein Doppeltipp deckt nicht gleich zwei Schritte auf
+    @State private var hintFrom: TimeInterval = 0
+    /// Seit wann die App im Hintergrund ist
+    @State private var left: Date?
     /// VoiceOver: Aufgabe, zu der der Fokus nach dem Fragewechsel springt
     @AccessibilityFocusState private var spoken: UUID?
 
@@ -91,8 +95,12 @@ private struct LessonStage: View {
         }
         .onChange(of: l.current.id) { _ in StayAwake.poke() }
         .onChange(of: l.start) { _ in armClock(model.session) }
-        // Zurück aus dem Hintergrund: Ist die Blitzrunde inzwischen abgelaufen, sofort das Ergebnis zeigen
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in left = Date() }
+        // Zurück aus dem Hintergrund: Die Zeit dort zählt nicht zur Antwort. Ist die Blitzrunde inzwischen abgelaufen, sofort
+        // das Ergebnis zeigen.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            if let left { model.session?.skip(Date().timeIntervalSince(left)) }
+            left = nil
             armClock(model.session)
         }
         .onDisappear {
@@ -132,12 +140,31 @@ private struct LessonStage: View {
                     ComboBadge(combo: l.combo)
                         .transition(comboTransition)
                 }
+                if l.hasHints { hintButton(l) }
             }
         }
         .padding(.leading, 6)
         .padding(.trailing, 16)
         .padding(.vertical, 4)
         .animation(comboAnimation(l.combo >= 3), value: l.combo >= 3)
+    }
+
+    /// Glühbirne ganz rechts, neben dem Fortschritt: immer da, aber nicht im Weg
+    private func hintButton(_ l: LessonSession) -> some View {
+        let ready = l.canHint
+        return Button { hint() } label: {
+            Image(systemName: "lightbulb.fill")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundColor(ready ? K.gold2 : K.ink3)
+                .opacity(ready ? 1 : 0.45)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .disabled(!ready)
+        .animation(Motion.fade, value: ready)
+        .padding(.leading, -8)
+        .padding(.trailing, -10)
+        .accessibilityLabel(l.hints > 0 ? "Nächsten Schritt zeigen" : "Tipp zeigen")
     }
 
     // MARK: Ziffernblock und Prüfen-Knopf
@@ -257,6 +284,21 @@ private struct LessonStage: View {
         }
     }
 
+    /// Nächster Schritt des Lösungswegs
+    private func hint() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now >= hintFrom, model.session?.canHint == true else { return }
+        hintFrom = now + 0.4
+        var text: String?
+        withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { text = model.session?.hint() }
+        guard let text else { return }
+        SoundPlayer.shared.play(.tap)
+        Haptics.tap()
+        StayAwake.poke()
+        UIAccessibility.post(notification: .announcement, argument: "Tipp: " + text)
+        store.keepLesson()
+    }
+
     private func submit() {
         // Doppeltipp: Die zweite Prüfung findet keine offene Antwort mehr (canSubmit ist dann falsch).
         guard let l = model.session, l.canSubmit, !timeIsUp(l) else { return }
@@ -267,13 +309,15 @@ private struct LessonStage: View {
         switch out {
         case let .feedback(ok):
             if ok {
-                let c = model.session?.combo ?? 0
+                // Mit Tipp zählt die Aufgabe nicht in Folge, also auch kein Combo-Ton
+                let c = model.session?.hints == 0 ? model.session?.combo ?? 0 : 0
                 SoundPlayer.shared.play(c >= 3 && c % 3 == 0 ? .combo : .ok)
                 Haptics.success()
             } else {
                 SoundPlayer.shared.play(.bad)
                 Haptics.error()
             }
+            store.keepLesson()
         case let .blitz(ok, text):
             SoundPlayer.shared.play(ok ? .ok : .bad)
             if ok { Haptics.tap() } else { Haptics.error() }
@@ -282,7 +326,9 @@ private struct LessonStage: View {
             // Klingt und fühlt sich bei jeder Antwort gleich an: Ob es richtig war, sagt erst die Note
             SoundPlayer.shared.play(.tap)
             Haptics.tap()
-            if end { store.finishLesson() } else { focusQuestion() }
+            if end { return store.finishLesson() }
+            store.keepLesson()
+            focusQuestion()
         }
     }
 
@@ -548,6 +594,12 @@ private struct QuestionPage: View {
             .onChange(of: l.input) { _ in
                 withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { proxy.scrollTo(QuestionBody.answerID) }
             }
+            // Ebenso nach einem Tipp: Er steht direkt über dem Antwortfeld. Einen Durchlauf später, dann ist er im Layout.
+            .onChange(of: l.hints) { _ in
+                DispatchQueue.main.async {
+                    withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { proxy.scrollTo(QuestionBody.answerID) }
+                }
+            }
         }
     }
 }
@@ -618,6 +670,10 @@ private struct QuestionBody: View {
                     .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(K.bg2))
                     .frame(maxWidth: .infinity)
             }
+            if l.hints > 0 {
+                HintBox(steps: l.shownHints)
+                    .transition(.opacity)
+            }
             Group {
                 switch q.type {
                 case .input: AnswerBox(l: l)
@@ -627,6 +683,24 @@ private struct QuestionBody: View {
             }
             .id(Self.answerID)
         }
+    }
+}
+
+/// Aufgedeckte Schritte des Lösungswegs, zwischen Aufgabe und Antwort
+private struct HintBox: View {
+    let steps: [String]
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "lightbulb.fill")
+                .font(.system(size: 17))
+                .foregroundColor(K.gold2)
+                .accessibilityHidden(true)
+            StepList(steps: steps)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.goldSoft))
     }
 }
 

@@ -202,6 +202,14 @@ struct ResultScreen: View {
                     .opacity(go ? 1 : 0)
                     .animation(Motion.pick(Motion.bouncy, reduceMotion).delay(0.4), value: go)
             }
+            if r.tips > 0 {
+                Text("Alles richtig, davon \(plural(r.tips, "Aufgabe", "Aufgaben")) mit Tipp. Ohne Tipp gibt es 5 XP mehr.")
+                    .font(.system(size: 17))
+                    .foregroundColor(K.ink2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .entrance(go, index: 2)
+            }
             HStack(spacing: 10) {
                 ResultTile(label: "XP", spoken: "+\(r.xp)", gold: true, index: 0, go: go) {
                     HStack(spacing: 4) {

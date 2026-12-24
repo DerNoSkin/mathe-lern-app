@@ -67,7 +67,10 @@ struct LearnView: View {
             .entrance(shown)
             .background(K.bg)
             .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(title: title)
+                VStack(spacing: 0) {
+                    TopBar(title: title)
+                    ResumeCard()
+                }
             }
             .onAppear { appear(proxy) }
             .onChange(of: store.screen) { scr in

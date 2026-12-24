@@ -244,6 +244,41 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Note 3: befriedigend!"].waitForExistence(timeout: 1), "Ergebnis geht nicht weg")
     }
 
+    /// Tipp: zeigt den ersten Schritt, die Antwort bleibt möglich, die nächste Aufgabe beginnt ohne Tipp.
+    func testHint() {
+        launch("lesson")
+        XCTAssertFalse(app.staticTexts["1."].exists, "Tipp ist schon offen")
+        tap(app.buttons["Tipp zeigen"], "Tipp zeigen")
+        wait(app.staticTexts["1."], "erster Schritt")
+        wait(app.buttons["Nächsten Schritt zeigen"], "Knopf für den nächsten Schritt")
+        // Die Lösung ist im Vorführmodus schon eingetippt
+        tap(app.buttons["Prüfen"], "Prüfen")
+        tap(app.buttons["Weiter"].firstMatch, "Weiter nach der Rückmeldung")
+        wait(app.buttons["Tipp zeigen"], "nächste Aufgabe ohne Tipp")
+        XCTAssertFalse(app.staticTexts["1."].exists, "Tipp steht noch da")
+        quitLesson()
+    }
+
+    /// Unterbrochene Lektion: Der Lernpfad bietet sie an, sie geht an derselben Stelle weiter; verwerfen geht auch.
+    func testResumeLesson() {
+        launch("resume")
+        let card = button(containing: "Weitermachen")
+        wait(card, "Karte „Weitermachen?“")
+        XCTAssertTrue(card.label.contains("2 von 8 Aufgaben"), card.label)
+        tap(card, "Karte „Weitermachen?“")
+        playLesson(firstWrong: false, result: app.staticTexts["Gut geübt!"])
+        let on = app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Super'")).firstMatch
+        for _ in 0 ..< 5 where on.waitForExistence(timeout: 2) { tap(on, "Weiter nach dem Ergebnis") }
+        XCTAssertFalse(card.waitForExistence(timeout: 1), "Karte ist noch da, obwohl die Lektion fertig ist")
+
+        launch("resume")
+        tap(app.buttons["Lektion verwerfen"], "Lektion verwerfen")
+        tap(app.alerts.buttons["Behalten"], "Behalten im Dialog")
+        tap(app.buttons["Lektion verwerfen"], "Lektion verwerfen")
+        tap(app.alerts.buttons["Verwerfen"], "Verwerfen im Dialog")
+        XCTAssertFalse(card.waitForExistence(timeout: 1), "Karte ist noch da, obwohl die Lektion verworfen ist")
+    }
+
     /// Fehler-Training: vier offene Fehler richtig lösen, danach ist die Kachel weg.
     func testMistakes() {
         launch("train")
