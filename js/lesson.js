@@ -4,6 +4,7 @@
 import { UNITS, SKILLS, LEVELS } from './curriculum/index.js';
 import * as E from './engine.js';
 import * as St from './state.js';
+import { hints } from './hints.js';
 import { pick, dayStr, dayNumber, fmtTyping } from './util.js';
 
 export const PRAISE = ['Richtig!', 'Stark!', 'Genau!', 'Sauber gerechnet!', 'Perfekt!', 'Klasse!', 'Treffer!'];
@@ -16,6 +17,8 @@ export const FULL_LENGTH = 5;
 /** Probeprüfung: Aufgaben, und ab so vielen begonnenen Themen gibt es sie */
 export const EXAM_LENGTH = 20;
 export const EXAM_TOPICS = 4;
+/** Lektionen ohne Tipps: Hier zählt, was man allein kann */
+const NO_HINTS = ['blitz', 'exam', 'jump'];
 
 /** Note nach dem 100-Punkte-Schlüssel der IHK */
 export function grade(points) {
@@ -37,13 +40,14 @@ export class Lesson {
     this.retries = 0;
     this.combo = 0;
     this.best = 0;
-    this.log = []; // { skill, lv, ok, ms, retry }
+    this.log = []; // { skill, lv, ok, ms, retry, hint }
     this.missed = []; // { q, given } – zum Nachlesen am Ende
     this.phase = 'ask'; // ask | feedback | over (nur Probeprüfung: alles beantwortet)
     this.input = '';
     this.pick = null;
     this.ok = null;
     this.praise = '';
+    this.hints = 0; // so viele Schritte des Lösungswegs sind als Tipp aufgedeckt
     this.start = now;
     this.maxErr = kind === 'jump' ? 2 : 0;
     this.failed = false;
@@ -99,6 +103,30 @@ export class Lesson {
     if (this.phase === 'ask') this.pick = p;
   }
 
+  /** Gibt es in dieser Lektion Tipps? */
+  get hasHints() {
+    return !NO_HINTS.includes(this.kind);
+  }
+  /** Schritte, die es zu dieser Aufgabe als Tipp gibt */
+  get #hintSteps() {
+    return this.hasHints ? hints(this.question) : [];
+  }
+  get shownHints() {
+    return this.#hintSteps.slice(0, this.hints);
+  }
+  get canHint() {
+    return this.phase === 'ask' && this.#hintSteps.length > this.hints;
+  }
+  /**
+   * Nächsten Schritt als Tipp zeigen (null: kein weiterer). Mit Tipp gibt es keinen Bonus für Fehlerfreiheit, die Aufgabe
+   * zählt nicht für „richtig in Folge“, erledigt keinen offenen Fehler und geht nicht in Tempo und Verlauf ein.
+   */
+  hint() {
+    if (!this.canHint) return null;
+    this.hints++;
+    return this.shownHints.at(-1);
+  }
+
   /** Die gegebene Antwort, wie sie auf dem Bildschirm stand */
   get givenText() {
     const q = this.question;
@@ -116,7 +144,7 @@ export class Lesson {
     const ok = E.check(q, q.type === 'input' ? this.input : this.pick);
     const ms = span(this.askedAt, now, ANSWER_CAP);
     this.activeMs += ms;
-    this.log.push({ skill: q.skill, lv: q.level, ok, ms, retry: this.isRetry });
+    this.log.push({ skill: q.skill, lv: q.level, ok, ms, retry: this.isRetry, hint: this.hints > 0 });
     this.answeredAt = now;
     if (!ok) this.missed.push({ q, given: this.givenText });
     if (this.kind === 'exam') return this.#exam(ok, now);
@@ -129,7 +157,7 @@ export class Lesson {
     if (ok) {
       this.right++;
       this.done++;
-      this.combo++;
+      if (!this.hints) this.combo++;
       this.best = Math.max(this.best, this.combo);
       this.praise = pick(PRAISE);
     } else {
@@ -188,8 +216,16 @@ export class Lesson {
     this.input = '';
     this.pick = null;
     this.ok = null;
+    this.hints = 0;
     this.askedAt = now;
     return false;
+  }
+
+  /** Eine Pause von ms Dauer herausrechnen (App im Hintergrund, Lektion später fortgesetzt). Die Blitzrunde läuft weiter. */
+  skip(ms) {
+    if (this.kind === 'blitz') return;
+    this.askedAt += ms;
+    if (this.answeredAt !== null) this.answeredAt += ms;
   }
 
   /** Aktive Lernzeit bis now. Blitzrunde: die gespielte Zeit. */
@@ -204,7 +240,7 @@ export class Lesson {
     let sub = '';
     if (q.type === 'tf') sub = this.ok && q.correct === true ? '' : q.answerText;
     else if (!this.ok) sub = `Richtig ist: ${q.answerText}`;
-    if (this.ok && this.combo >= 3) sub = `${this.combo} richtig in Folge!${sub ? ' ' + sub : ''}`;
+    if (this.ok && !this.hints && this.combo >= 3) sub = `${this.combo} richtig in Folge!${sub ? ' ' + sub : ''}`;
     return sub;
   }
 
@@ -217,7 +253,7 @@ export class Lesson {
     // Erst erledigen, dann neue zählen: Was in dieser Lektion falsch war, bleibt offen. In Lektionen zu einem einzigen
     // Thema wird nichts erledigt – dort sind alle Aufgaben von derselben Art, der Fehler wäre gleich wieder vergessen.
     if (['mistakes', 'train', 'review', 'exam'].includes(this.kind)) {
-      for (const a of first) if (a.ok && St.fixMistake(S, a.skill, a.lv)) fixed++;
+      for (const a of first) if (a.ok && !a.hint && St.fixMistake(S, a.skill, a.lv)) fixed++;
     }
     // Im Fehler-Training ist ein falsch gelöster Fehler schon gezählt
     if (this.kind !== 'mistakes') for (const a of first) if (!a.ok) St.addMistake(S, a.skill, a.lv);
@@ -229,8 +265,11 @@ export class Lesson {
     const { kind, slots, log } = this;
     const ms = this.activeTime(now);
     const right = log.filter((e) => e.ok).length;
-    const perfect = this.wrong === 0 && slots >= FULL_LENGTH && kind !== 'blitz' && kind !== 'jump';
-    for (const e of log) St.recordAnswer(S, e.skill, e.ok, e.ms, today);
+    const timed = log.filter((e) => !e.hint);
+    const clean = this.wrong === 0 && slots >= FULL_LENGTH && kind !== 'blitz' && kind !== 'jump';
+    const hinted = log.length - timed.length;
+    const perfect = clean && !hinted;
+    for (const e of log) St.recordAnswer(S, e.skill, e.ok, e.hint ? null : e.ms, today);
     const fixed = this.#updateMistakes(S);
     const before = St.todayXP(S, today);
     const goal = S.settings.goal;
@@ -260,7 +299,7 @@ export class Lesson {
       xp += 5;
       S.perfect++;
     }
-    St.addDay(S, { xp, n: 1, c: right, t: log.length, ms, rt: log.reduce((s, e) => s + e.ms, 0), rn: log.length, p: this.isPath ? 1 : 0 }, today);
+    St.addDay(S, { xp, n: 1, c: right, t: log.length, ms, rt: timed.reduce((s, e) => s + e.ms, 0), rn: timed.length, p: this.isPath ? 1 : 0 }, today);
     S.comboBest = Math.max(S.comboBest, this.best);
     S.hours[new Date(now).getHours()]++;
     const after = St.todayXP(S, today);
@@ -268,7 +307,7 @@ export class Lesson {
     S.updatedAt = now;
     return {
       kind, xp, perfect, right, answered: log.length, ms, lv: this.lv, skill: this.skill, unit: this.unit, target: this.target,
-      failed: this.failed, score: this.score, record, blitzBest: S.blitzBest, examBest: S.examBest, slots, missed: this.missed,
+      failed: this.failed, score: this.score, record, blitzBest: S.blitzBest, examBest: S.examBest, slots, missed: this.missed, tips: clean ? hinted : 0,
       streakStarted: before === 0 && after > 0, goalReached: before < goal && after >= goal, fixed, achievements,
       accuracy: log.length ? Math.round((100 * right) / log.length) : 0, today,
     };

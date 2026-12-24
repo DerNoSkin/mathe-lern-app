@@ -97,6 +97,7 @@ function result(r) {
     `<div class="bounce"><div class="jumping">${taler(mood, 150)}</div></div>
      <h1 class="e" tabindex="-1">${esc(title)}</h1><p class="e">${esc(sub)}</p>
      ${r.perfect ? `<span class="bonus">${icon('star')}Fehlerfrei: +5 Bonus-XP</span>` : ''}
+     ${r.tips ? `<p class="e">Alles richtig, davon ${plural(r.tips, 'Aufgabe', 'Aufgaben')} mit Tipp. Ohne Tipp gibt es 5 XP mehr.</p>` : ''}
      <div class="three">${tiles.map(([l, v, f, ic], i) => `<div class="e${i ? '' : ' g'}" style="--i:${i + 3}" role="img" aria-label="${l}: ${f(v)}"><small aria-hidden="true">${l}</small><b aria-hidden="true">${ic}<span>${f(v)}</span></b></div>`).join('')}</div>
      ${r.perfect ? '<canvas id="confetti" aria-hidden="true"></canvas>' : ''}`,
     {
