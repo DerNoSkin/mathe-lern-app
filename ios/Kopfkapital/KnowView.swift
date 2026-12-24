@@ -1,58 +1,55 @@
 import KopfkapitalCore
 import SwiftUI
 
-// Wissen: Spickzettel mit den wichtigsten Formeln und alle Lernkarten zum Nachschlagen.
+// Wissen: Suche, alle Lernkarten und die Formelsammlung zum Nachschlagen.
 
-private let CHEAT: [(String, String)] = [
-    ("Prozentwert", "Grundwert · Prozentsatz : 100"),
-    ("Grundwert", "Prozentwert · 100 : Prozentsatz"),
-    ("Prozentsatz", "Prozentwert : Grundwert · 100"),
-    ("Jahreszinsen", "K · p : 100"),
-    ("Monatszinsen", "K · p · Monate : 1.200"),
-    ("Tageszinsen (30/360)", "K · p · Tage : 36.000"),
-    ("Zinsen über die Zinszahl", "(K · Tage : 100) : (360 : p)"),
-    ("Brutto bei 19 % MwSt.", "Netto · 1,19"),
-    ("Regel 72", "Verdopplung ≈ 72 : Zinssatz (Jahre)"),
-    ("Annuität pro Jahr", "Darlehen · (Zins + Tilgung) : 100"),
-    ("Devisen (Mengennotierung)", "Fremdwährung = Euro · Kurs"),
-    ("Geld- oder Briefkurs?", "Kunde kauft Devisen → Geldkurs, verkauft → Briefkurs"),
-]
+private enum KnowPart: String, CaseIterable {
+    case cards = "Lernkarten", formulas = "Formeln"
+}
+
+/// Was der Tab vom Lernstand braucht, fertig gerechnet
+private struct KnowData {
+    /// Die schwächsten Themen (dieselben wie unter „Schwächen“ in der Statistik)
+    let weak: [SkillStat]
+    /// Einheiten, in denen noch etwas offen ist
+    let unfinished: Set<Int>
+}
 
 struct KnowView: View {
     @EnvironmentObject var store: Store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var memo = TabMemo<KnowData>()
     @State private var open: Set<Int> = []
     /// Abschnitte sind eingeblendet (nur beim ersten Erscheinen)
     @State private var shown = false
+    @State private var part: KnowPart = Demo.scene == "formulas" ? .formulas : .cards
+    @State private var query = Demo.scene == "search" ? "Zins" : ""
+    /// Suchfeld hat die Tastatur
+    @FocusState private var typing: Bool
 
     var body: some View {
-        // In einem Durchgang über den Lernpfad: Einheiten, in denen noch etwas offen ist
-        let s = store.state
-        let unfinished = Set(Curriculum.nodes.filter { !s.nodeDone($0) }.map(\.unit))
+        let d: KnowData? = memo.refresh(store, .know) { s, _ in
+            KnowData(weak: s.weaknesses(2), unfinished: Set(Curriculum.nodes.filter { !s.nodeDone($0) }.map(\.unit)))
+        }
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Wissen").font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
                         .entrance(shown)
-                    Text("Die wichtigsten Formeln und alle Lernkarten zum Nachschlagen.")
-                        .font(.system(size: 16))
-                        .foregroundColor(K.ink2)
+                    KnowSearchField(query: $query, typing: $typing)
                         .entrance(shown)
-                    SectionTitle(text: "Spickzettel")
+                    if query.contains(where: { !$0.isWhitespace }) {
+                        KnowHits(query: query, onCard: card).equatable()
+                    } else {
+                        Picker("Ansicht", selection: $part.animation(Motion.fade)) {
+                            ForEach(KnowPart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
                         .entrance(shown, index: 1)
-                    // Ändert sich nie: eigene Ansicht ohne Store, wird bei Store-Änderungen übersprungen
-                    KnowCheatSheet()
-                        .entrance(shown, index: 2)
-                    SectionTitle(text: "Lernkarten")
-                        .entrance(shown, index: 3)
-                    ForEach(Curriculum.units.indices, id: \.self) { i in
-                        KnowUnitCards(i: i, done: !unfinished.contains(i), isOpen: open.contains(i),
-                                      onToggle: { toggle(i, proxy) },
-                                      // Zweiter Tipp, während die Karte schon aufgeht: nichts tun
-                                      onCard: { id in if store.screen == nil { store.showCard(id) } })
-                            .equatable()
-                            .entrance(shown, index: 4 + i)
-                            .id("ku-\(i)")
+                        switch part {
+                        case .cards: if let d { cards(d, proxy).transition(Self.swap) }
+                        case .formulas: KnowFormulas(onCard: card).equatable().transition(Self.swap)
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -60,17 +57,57 @@ struct KnowView: View {
                 .padding(.bottom, 28)
             }
             .background(K.bg)
+            .scrollDismissesKeyboard(.immediately)
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .onAppear {
                 shown = true
                 jump(proxy)
             }
             .onChange(of: store.knowOpen) { _ in jump(proxy) }
+            .onChange(of: part) { _ in typing = false }
         }
+    }
+
+    /// Beim Umschalten blendet der neue Teil ein, der alte ist sofort weg
+    private static let swap = AnyTransition.asymmetric(insertion: .opacity, removal: .identity)
+
+    // Nicht „lazy“: Geschätzte Höhen würden das Scrollziel (siehe `jump`) verschieben
+    private func cards(_ d: KnowData, _ proxy: ScrollViewProxy) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !d.weak.isEmpty {
+                SectionTitle(text: "Nochmal ansehen")
+                    .entrance(shown, index: 2)
+                VStack(spacing: 0) {
+                    ForEach(d.weak, id: \.id) { w in
+                        KnowRow(id: w.id, detail: AttributedString("zuletzt \(wholePercent(w.acc))\(NB)% richtig"), first: w.id == d.weak[0].id, onCard: card)
+                    }
+                }
+                .modifier(KnowBox())
+                .entrance(shown, index: 2)
+                SectionTitle(text: "Alle Einheiten")
+                    .entrance(shown, index: 3)
+            }
+            ForEach(Curriculum.units.indices, id: \.self) { i in
+                KnowUnitCards(i: i, done: !d.unfinished.contains(i), isOpen: open.contains(i),
+                              onToggle: { toggle(i, proxy) }, onCard: card)
+                    .equatable()
+                    .entrance(shown, index: 3 + i)
+                    .id("ku-\(i)")
+            }
+        }
+    }
+
+    private func card(_ id: String) {
+        // Zweiter Tipp, während die Karte schon aufgeht: nichts tun
+        guard store.screen == nil else { return }
+        typing = false
+        store.showCard(id)
     }
 
     /// Auf- oder zuklappen (die Animation setzt die Karte selbst, siehe KnowUnitCards)
     private func toggle(_ i: Int, _ proxy: ScrollViewProxy) {
+        typing = false
         if open.contains(i) {
             _ = open.remove(i)
             return
@@ -89,6 +126,9 @@ struct KnowView: View {
         guard let i = store.knowOpen else { return }
         store.knowOpen = nil
         guard Curriculum.units.indices.contains(i) else { return }
+        typing = false
+        query = ""
+        part = .cards
         _ = open.insert(i)
         // Erst nach dem Layout scrollen, damit das Ziel an der richtigen Stelle steht
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
@@ -98,46 +138,6 @@ struct KnowView: View {
                 withAnimation(Motion.smooth) { proxy.scrollTo("ku-\(i)", anchor: .top) }
             }
         }
-    }
-}
-
-// MARK: Spickzettel
-
-private struct KnowCheatSheet: View {
-    var body: some View {
-        // Nicht „lazy“: Geschätzte Höhen würden das Scrollziel der Lernkarten darunter verschieben
-        VStack(spacing: 10) {
-            ForEach(CHEAT.indices, id: \.self) { i in
-                KnowCheatCard(title: CHEAT[i].0, formula: CHEAT[i].1)
-            }
-        }
-    }
-}
-
-private struct KnowCheatCard: View {
-    let title: String
-    let formula: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            // Etwas dunkler als zuvor: besser lesbar (auch im Dunkelmodus)
-            Text(title).font(rounded(13, .semibold)).foregroundColor(K.ink2)
-            Text(formula)
-                .font(rounded(18).monospacedDigit())
-                .foregroundColor(K.ink)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 13)
-        .padding(.leading, 18)
-        .padding(.trailing, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2).fill(K.gold).frame(width: 4).padding(.vertical, 12)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title + ": " + knowSpoken(formula))
     }
 }
 
@@ -158,7 +158,6 @@ private struct KnowUnitCards: View, Equatable {
 
     var body: some View {
         let u = Curriculum.units[i]
-        let uc = K.unit(i)
         // Inhalt blendet ein und rutscht dabei ein kleines Stück nach unten; die Karte schneidet ihn zu.
         // Beim Zuklappen ist er schnell weg, während die Karte sich schließt.
         let insert: AnyTransition = reduceMotion
@@ -169,12 +168,8 @@ private struct KnowUnitCards: View, Equatable {
                 withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { onToggle() }
             } label: {
                 HStack(spacing: 12) {
-                    Text("\(i + 1)")
-                        .font(rounded(16, .heavy))
-                        .foregroundColor(.white)
-                        .frame(width: 34, height: 34)
-                        .background(Circle().fill(uc))
-                    Text(u.title).font(rounded(17)).foregroundColor(K.ink).multilineTextAlignment(.leading)
+                    KnowNumber(i: i)
+                    Text(u.title).reading(17, .bold, .rounded).foregroundColor(K.ink).multilineTextAlignment(.leading)
                     Spacer()
                     if done {
                         Image(systemName: "checkmark.circle.fill").foregroundColor(K.ok)
@@ -196,48 +191,249 @@ private struct KnowUnitCards: View, Equatable {
             if isOpen {
                 VStack(spacing: 0) {
                     ForEach(u.skills, id: \.id) { sk in
-                        Button { onCard(sk.id) } label: {
-                            HStack(spacing: 12) {
-                                CoinBadge(skill: sk, size: 40, color: uc)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(sk.title).font(rounded(16)).foregroundColor(K.ink)
-                                    Text(sk.desc).font(.system(size: 14)).foregroundColor(K.ink2).lineLimit(2)
-                                }
-                                .multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .bold))
-                                    .foregroundColor(K.ink3)
-                                    .accessibilityHidden(true)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressableStyle())
-                        .overlay(alignment: .top) { K.line.frame(height: 1).padding(.leading, 66) }
+                        KnowRow(id: sk.id, detail: AttributedString(sk.desc), onCard: onCard)
                     }
                 }
                 .transition(.asymmetric(insertion: insert, removal: AnyTransition.opacity.animation(Motion.fade)))
             }
         }
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
-        // Rand innen (wird vom Zuschneiden nicht halbiert); Zuschneiden hält den Inhalt beim Auf- und Zuklappen in der Karte
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(K.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .modifier(KnowBox())
     }
 }
 
-// MARK: VoiceOver
+// MARK: Suche
 
-/// Rechenzeichen für VoiceOver aussprechbar machen („·“ → „mal“, „:“ → „geteilt durch“ …)
-private func knowSpoken(_ s: String) -> String {
-    var t = " " + s + " "
-    let pairs: [(String, String)] = [
-        (" · ", " mal "), (" : ", " geteilt durch "), (" − ", " minus "), (" ≈ ", " ungefähr "), (" → ", ", also "),
-    ]
-    for p in pairs {
-        t = t.replacingOccurrences(of: p.0, with: p.1)
+private struct KnowSearchField: View {
+    @Binding var query: String
+    let typing: FocusState<Bool>.Binding
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(K.ink2)
+                .accessibilityHidden(true)
+            TextField("Lernkarten durchsuchen", text: $query, prompt: Text("Thema, Formel oder Begriff").foregroundColor(K.ink2))
+                .reading(17)
+                .foregroundColor(K.ink)
+                .focused(typing)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .frame(maxWidth: .infinity, minHeight: 45)
+                .accessibilityLabel("Lernkarten durchsuchen")
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                    typing.wrappedValue = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 18))
+                        .foregroundColor(K.ink3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Suche löschen")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 2)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(typing.wrappedValue ? K.pri : K.line, lineWidth: 1.5))
+        .contentShape(Rectangle())
+        .onTapGesture { typing.wrappedValue = true }
     }
-    return t.trimmingCharacters(in: .whitespaces)
+}
+
+/// Treffer zum Suchtext. Gesucht wird nur, wenn sich der Text ändert (Equatable).
+private struct KnowHits: View, Equatable {
+    let query: String
+    let onCard: (String) -> Void
+
+    nonisolated static func == (a: KnowHits, b: KnowHits) -> Bool { a.query == b.query }
+
+    var body: some View {
+        let hits = CardSearch.find(query)
+        if hits.isEmpty {
+            VStack(spacing: 10) {
+                Taler(mood: .think, size: 88)
+                Text("Nichts gefunden").font(rounded(22)).foregroundColor(K.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Versuch es mit einem kürzeren Wort, zum Beispiel „Zins“ oder „Rabatt“.")
+                    .reading(16)
+                    .foregroundColor(K.ink2)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.top, 30)
+            .frame(maxWidth: .infinity)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(hits) { h in
+                    KnowRow(id: h.id, title: marked(h.title), detail: marked(h.text), formula: h.kind == .f, first: h.id == hits[0].id, onCard: onCard)
+                }
+            }
+            .modifier(KnowBox())
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(hits.count) Treffer")
+        }
+    }
+
+    /// Fundstellen hervorheben
+    private func marked(_ pieces: [SearchHit.Piece]) -> AttributedString {
+        var out = AttributedString()
+        for p in pieces {
+            var t = AttributedString(p.text)
+            if p.hit {
+                t.backgroundColor = K.goldSoft
+                t.foregroundColor = K.goldInk
+            }
+            out += t
+        }
+        return out
+    }
+}
+
+// MARK: Formelsammlung
+
+/// Alle Formeln auf einen Blick. Ändert sich nie: wird bei Store-Änderungen übersprungen.
+private struct KnowFormulas: View, Equatable {
+    let onCard: (String) -> Void
+
+    nonisolated static func == (a: KnowFormulas, b: KnowFormulas) -> Bool { true }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(FormulaGroup.all) { g in
+                VStack(spacing: 0) {
+                    HStack(spacing: 12) {
+                        KnowNumber(i: g.unit)
+                        Text(Curriculum.units[g.unit].title).reading(17, .bold, .rounded).foregroundColor(K.ink)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    ForEach(g.topics) { t in topic(t, first: t.id == g.topics[0].id) }
+                }
+                .modifier(KnowBox())
+            }
+        }
+    }
+
+    private func topic(_ t: FormulaGroup.Topic, first: Bool) -> some View {
+        let title = Curriculum.skill(t.id).title
+        return Button { onCard(t.id) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).reading(13, .semibold, .rounded).foregroundColor(K.ink2)
+                    ForEach(t.formulas, id: \.self) { KnowFormula(text: AttributedString($0)).reading(16, .bold, .rounded, digits: true) }
+                }
+                .foregroundColor(K.ink)
+                Spacer(minLength: 0)
+                KnowArrow()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .overlay(alignment: .top) { K.line.frame(height: 1).padding(.leading, first ? 0 : 14) }
+        .accessibilityLabel(title + ": " + t.formulas.map(spoken).joined(separator: "; "))
+    }
+}
+
+/// Formel: Passt sie nicht in eine Zeile, bricht sie nach dem ersten =, ≈ oder → um
+private struct KnowFormula: View {
+    let text: AttributedString
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text)
+            Text(broken).fixedSize(horizontal: false, vertical: true)
+        }
+        .multilineTextAlignment(.leading)
+    }
+
+    private var broken: AttributedString {
+        var t = text
+        let signs = [" = ", " ≈ ", " → "].compactMap { t.range(of: $0) }
+        guard let r = signs.min(by: { $0.lowerBound < $1.lowerBound }) else { return t }
+        t.characters.replaceSubrange(t.characters.index(before: r.upperBound) ..< r.upperBound, with: "\n")
+        return t
+    }
+}
+
+// MARK: Bausteine
+
+/// Zeile, die eine Lernkarte öffnet
+private struct KnowRow: View {
+    let id: String
+    var title: AttributedString?
+    let detail: AttributedString
+    var formula = false
+    /// Erste Zeile ihrer Karte: keine Linie darüber
+    var first = false
+    let onCard: (String) -> Void
+
+    var body: some View {
+        let sk = Curriculum.skill(id)
+        let said = String(detail.characters)
+        Button { onCard(id) } label: {
+            HStack(spacing: 12) {
+                CoinBadge(skill: sk, size: 40, color: K.unit(sk.unit))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title ?? AttributedString(sk.title)).reading(16, .bold, .rounded).foregroundColor(K.ink)
+                    if formula {
+                        KnowFormula(text: detail).reading(15, .bold, .rounded, digits: true).foregroundColor(K.ink)
+                    } else {
+                        Text(detail).reading(14).foregroundColor(K.ink2)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                KnowArrow()
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .overlay(alignment: .top) { if !first { K.line.frame(height: 1).padding(.leading, 66) } }
+        .accessibilityLabel(sk.title + ", " + (formula ? spoken(said) : said))
+    }
+}
+
+private struct KnowArrow: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 14, weight: .bold))
+            .foregroundColor(K.ink3)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Nummer einer Einheit
+private struct KnowNumber: View {
+    let i: Int
+
+    var body: some View {
+        Text("\(i + 1)")
+            .font(rounded(16, .heavy))
+            .foregroundColor(.white)
+            .frame(width: 34, height: 34)
+            .background(Circle().fill(K.unit(i)))
+    }
+}
+
+private struct KnowBox: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(K.bg2))
+            // Rand innen (wird vom Zuschneiden nicht halbiert); Zuschneiden hält den Inhalt beim Auf- und Zuklappen in der Karte
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(K.line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
 }

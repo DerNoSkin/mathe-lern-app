@@ -1,7 +1,7 @@
 import Foundation
 
 // Nachschlagen: Suche in den Lernkarten und Formelsammlung.
-// Gegenstück: js/search.js – beide liefern dieselben Treffer (`testSameSearch` in WebParityTests).
+// Gegenstück: js/search.js – beide liefern dieselben Treffer (`testSameSearch` in SearchTests).
 
 /// Ein gefundenes Thema: Titel und die passendste Stelle seiner Lernkarte, zerlegt in Stücke
 public struct SearchHit: Equatable, Identifiable {

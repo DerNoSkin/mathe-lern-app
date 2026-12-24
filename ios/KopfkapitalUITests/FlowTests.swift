@@ -171,7 +171,7 @@ final class FlowTests: XCTestCase {
         quitLesson()
 
         tap(app.tabBars.buttons["Wissen"], "Tab Wissen")
-        wait(app.staticTexts["Spickzettel"], "Spickzettel")
+        wait(app.textFields["Lernkarten durchsuchen"], "Suchfeld")
         tap(button(containing: "Grundlagen"), "Einheit Grundlagen aufklappen")
         tap(button(containing: "Addieren"), "Lernkarte Addieren")
         wait(app.staticTexts["Lernkarte"], "Lernkarte")
@@ -190,6 +190,28 @@ final class FlowTests: XCTestCase {
         wait(app.staticTexts["Pfeile: Vergleich mit den 30 Tagen davor."], "Vergleich mit dem Monat davor")
         tap(app.segmentedControls.buttons["Gesamt"], "Zeitraum Gesamt")
         wait(element(beginningWith: "Lerntage:"), "Kachel Lerntage")
+    }
+
+    /// Wissen: suchen, Lernkarte öffnen, üben; danach stehen die Treffer noch da. Formelsammlung führt zur Karte.
+    func testSearch() {
+        launch("path")
+        tap(app.tabBars.buttons["Wissen"], "Tab Wissen")
+        let field = app.textFields["Lernkarten durchsuchen"]
+        tap(field, "Suchfeld")
+        field.typeText("kopfrechn")
+        tap(app.buttons["Suche löschen"], "Suche löschen")
+        field.typeText("einmaleins\n")
+        tap(button(containing: "Multiplizieren"), "Treffer „Multiplizieren“")
+        wait(app.staticTexts["Lernkarte"], "Lernkarte")
+        tap(button(containing: "Jetzt üben"), "Jetzt üben")
+        wait(app.staticTexts["kk.solution"], "Lektion")
+        quitLesson()
+        wait(button(containing: "Multiplizieren"), "Treffer nach dem Üben")
+
+        tap(app.buttons["Suche löschen"], "Suche löschen")
+        tap(app.segmentedControls.buttons["Formeln"], "Formelsammlung")
+        tap(button(containing: "Mal 5, 25 und 50: "), "Formeln „Mal 5, 25 und 50“")
+        wait(app.staticTexts["Lernkarte"], "Lernkarte")
     }
 
     /// Blitzrunde: drei richtige Antworten zählen als drei Punkte. (Lange Runde: Der Simulator tippt langsam.)

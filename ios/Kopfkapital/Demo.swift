@@ -102,6 +102,7 @@ enum Demo {
         case "know":
             store.tab = .know
             store.knowOpen = 6
+        case "search", "formulas": store.tab = .know
         case "profile", "expiry", "sync", "sync-setup", "sync-on": store.tab = .profile
         case "stats", "stats-charts", "stats-progress", "stats-skills", "stats-more", "stats-records": store.tab = .stats
         case "card": store.showCard("zj")

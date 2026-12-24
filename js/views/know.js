@@ -102,8 +102,8 @@ export function knowView(page) {
       clear();
       return input.focus();
     }
+    input.blur();
     if (b.dataset.card) {
-      input.blur();
       // Zweiter Tipp, während die Karte schon aufgeht: nichts tun
       if (!store.screen) showCard(b.dataset.card);
       return;

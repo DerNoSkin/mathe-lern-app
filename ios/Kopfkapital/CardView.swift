@@ -16,6 +16,8 @@ struct CardView: View {
         let u = Curriculum.units[skill.unit]
         let uc = K.unit(skill.unit)
         let edge = K.unitEdge(skill.unit)
+        // Sehr lange Wörter („Verteilungsrechnung“) passen neben der Münze nur etwas kleiner in eine Zeile
+        let long = skill.title.split(separator: " ").contains { $0.count >= 18 }
         let started = store.state.skillLv(skill.id) >= 1
         VStack(spacing: 0) {
             HStack(spacing: 2) {
@@ -40,10 +42,10 @@ struct CardView: View {
                     HStack(alignment: .top, spacing: 14) {
                         CoinBadge(skill: skill, size: 72, color: uc)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Einheit \(skill.unit + 1) · \(u.title)").font(rounded(13, .semibold)).foregroundColor(K.ink3)
-                            Text(skill.title).font(rounded(28)).foregroundColor(K.ink).fixedSize(horizontal: false, vertical: true)
+                            Text("Einheit \(skill.unit + 1) · \(u.title)").reading(13, .semibold, .rounded).foregroundColor(K.ink3)
+                            Text(skill.title).font(rounded(long ? 25 : 28)).foregroundColor(K.ink).fixedSize(horizontal: false, vertical: true)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(skill.desc).font(.system(size: 16)).foregroundColor(K.ink2).fixedSize(horizontal: false, vertical: true)
+                            Text(skill.desc).reading(16).foregroundColor(K.ink2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.bottom, 4)
@@ -78,6 +80,7 @@ struct CardView: View {
             .background(K.bg.ignoresSafeArea(edges: .bottom).overlay(alignment: .top) { K.line.frame(height: 1) })
         }
         .background(K.bg.ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .onAppear { shown = true }
         // VoiceOver: Zwei-Finger-Geste „Zurück“ schließt die Karte
         .accessibilityAction(.escape) { act { store.closeCard() } }
@@ -102,11 +105,11 @@ struct CardBlockView: View {
         switch block {
         case let .p(t):
             Text(rich(t))
-                .font(.system(size: 17))
+                .reading(17)
                 .foregroundColor(K.ink)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(cardViewSpoken(t))
+                .accessibilityLabel(spoken(t))
         case let .f(t):
             CardViewFormula(text: t, color: color)
         case let .ex(q, steps):
@@ -118,7 +121,7 @@ struct CardBlockView: View {
                     .font(.system(size: 18))
                     .accessibilityHidden(true)
                 Text(rich(t))
-                    .font(.system(size: 16))
+                    .reading(16)
                     .foregroundColor(K.ink)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -127,7 +130,7 @@ struct CardBlockView: View {
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.goldSoft))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tipp: " + cardViewSpoken(t))
+            .accessibilityLabel("Tipp: " + spoken(t))
         case let .table(rows):
             CardViewTable(rows: rows)
         }
@@ -151,7 +154,7 @@ private struct CardViewFormula: View {
                         .fixedSize(horizontal: true, vertical: false)
                     VStack(spacing: 3) {
                         Text(rich(parts.lhs))
-                            .font(rounded(16, .semibold).monospacedDigit())
+                            .reading(16, .semibold, .rounded, digits: true)
                             .foregroundColor(K.ink2)
                         Text(rich(parts.rhs))
                             .fixedSize(horizontal: false, vertical: true)
@@ -162,7 +165,7 @@ private struct CardViewFormula: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(rounded(19).monospacedDigit())
+        .reading(19, .bold, .rounded, digits: true)
         .foregroundColor(K.ink)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -171,7 +174,7 @@ private struct CardViewFormula: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(color.opacity(0.1)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color.opacity(0.45), lineWidth: 2))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Formel: " + cardViewSpoken(text))
+        .accessibilityLabel("Formel: " + spoken(text))
     }
 }
 
@@ -212,10 +215,10 @@ private struct CardViewExample: View {
                 .foregroundColor(color)
                 .accessibilityHidden(true)
             Text(question)
-                .font(rounded(17, .semibold).monospacedDigit())
+                .reading(17, .semibold, .rounded, digits: true)
                 .foregroundColor(K.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Beispiel: " + cardViewSpoken(question))
+                .accessibilityLabel("Beispiel: " + spoken(question))
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(steps.indices, id: \.self) { i in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -225,12 +228,12 @@ private struct CardViewExample: View {
                             .frame(width: 22, height: 22)
                             .background(Circle().fill(color.opacity(0.15)))
                         Text(steps[i])
-                            .font(.system(size: 16).monospacedDigit())
+                            .reading(16, digits: true)
                             .foregroundColor(K.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Schritt \(i + 1): " + cardViewSpoken(steps[i]))
+                    .accessibilityLabel("Schritt \(i + 1): " + spoken(steps[i]))
                 }
             }
         }
@@ -255,7 +258,7 @@ private struct CardViewTable: View {
         Grid(alignment: Alignment(horizontal: .leading, vertical: .firstTextBaseline), horizontalSpacing: 16, verticalSpacing: 0) {
             ForEach(rows.indices, id: \.self) { r in
                 let row = rows[r]
-                let spoken: String = row.map { cardViewSpoken($0) }.joined(separator: ": ")
+                let line: String = row.map(spoken).joined(separator: ": ")
                 if r > 0 {
                     K.line
                         .frame(height: 1)
@@ -263,7 +266,7 @@ private struct CardViewTable: View {
                 }
                 GridRow {
                     ForEach(row.indices, id: \.self) { c in
-                        CardViewTableCell(text: row[c], first: c == 0, last: c == row.count - 1, spoken: c == 0 ? spoken : nil)
+                        CardViewTableCell(text: row[c], first: c == 0, last: c == row.count - 1, spoken: c == 0 ? line : nil)
                     }
                 }
             }
@@ -283,10 +286,9 @@ private struct CardViewTableCell: View {
     let spoken: String?
 
     var body: some View {
-        let font: Font = first ? rounded(15, .bold).monospacedDigit() : Font.system(size: 15).monospacedDigit()
         let maxW: CGFloat? = last ? CGFloat.infinity : nil
         Text(text)
-            .font(font)
+            .reading(15, first ? .bold : .regular, first ? .rounded : .default, digits: true)
             .foregroundColor(K.ink)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: maxW, alignment: .leading)
@@ -294,19 +296,4 @@ private struct CardViewTableCell: View {
             .accessibilityHidden(spoken == nil)
             .accessibilityLabel(spoken ?? text)
     }
-}
-
-// MARK: VoiceOver
-
-/// Rechenzeichen für VoiceOver aussprechbar machen („·“ → „mal“, „:“ → „geteilt durch“ …), **fett** entfernen.
-private func cardViewSpoken(_ s: String) -> String {
-    var t = " " + s.replacingOccurrences(of: "**", with: "") + " "
-    let pairs: [(String, String)] = [
-        (" · ", " mal "), (" : ", " geteilt durch "), (" − ", " minus "), (" ≈ ", " ungefähr "),
-        (" → ", ", also "), ("ⁿ", " hoch n"), ("₁", " 1"), ("₂", " 2"),
-    ]
-    for p in pairs {
-        t = t.replacingOccurrences(of: p.0, with: p.1)
-    }
-    return t.trimmingCharacters(in: .whitespaces)
 }

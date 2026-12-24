@@ -104,6 +104,33 @@ func rounded(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
     .system(size: size, weight: weight, design: .rounded)
 }
 
+/// Lesetext, der mit der in iOS eingestellten Textgröße wächst (bei „Standard“ genau `size`)
+struct ReadingText: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+    let digits: Bool
+
+    init(size: CGFloat, weight: Font.Weight, design: Font.Design, digits: Bool) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .body)
+        self.weight = weight
+        self.design = design
+        self.digits = digits
+    }
+
+    func body(content: Content) -> some View {
+        let font: Font = .system(size: size, weight: weight, design: design)
+        content.font(digits ? font.monospacedDigit() : font)
+    }
+}
+
+extension View {
+    /// `digits`: Ziffern gleich breit
+    func reading(_ size: CGFloat, _ weight: Font.Weight = .regular, _ design: Font.Design = .default, digits: Bool = false) -> some View {
+        modifier(ReadingText(size: size, weight: weight, design: design, digits: digits))
+    }
+}
+
 // MARK: Bewegung
 
 /// Gemeinsame Bewegungen im Stil von iOS: Federn ohne Nachwippen für Wechsel und Übergänge,
