@@ -154,9 +154,11 @@ final class SavedLessonTests: XCTestCase {
         XCTAssertNil(try broken { o, _ in o["v"] = 0 })
         let bad: [(String, Any)] = [("items", [Any]()), ("i", 99), ("i", -1), ("slots", 0), ("slots", 99), ("log", [Any]()), ("phase", "over"), ("phase", "feedback"),
                                     ("input", "abc"), ("kind", "blitz"), ("kind", "skill"), ("kind", "review"), ("kind", "jump"), ("kind", "gibtsnicht"), ("unit", 99),
-                                    ("done", "zwei"), ("hints", -1)]
+                                    ("done", "zwei"), ("hints", -1), ("slots", -1), ("slots", Int.min), ("blitzEnd", 0)]
+            // Riesige Werte liefen beim Weiterzählen über
+            + ["done", "right", "wrong", "retries", "combo", "best", "score", "hints", "activeMs"].map { ($0, Int.max) }
         for (key, value) in bad { XCTAssertNil(try broken { _, x in x[key] = value }, "\(key) \(value)") }
-        let question: [(String, Any)] = [("skill", "gibtsnicht"), ("level", 9), ("steps", [String]()), ("type", "neu")]
+        let question: [(String, Any)] = [("skill", "gibtsnicht"), ("level", 9), ("level", 0), ("steps", [String]()), ("type", "neu")]
         for (key, value) in question {
             XCTAssertNil(try broken { _, x in
                 var items = x["items"] as! [[String: Any]]
@@ -164,6 +166,13 @@ final class SavedLessonTests: XCTestCase {
                 q[key] = value
                 items[0]["q"] = q
                 x["items"] = items
+            }, key)
+        }
+        for (key, value) in [("ms", Int.max), ("ms", -1), ("lv", 0)] {
+            XCTAssertNil(try broken { _, x in
+                var log = x["log"] as! [[String: Any]]
+                log[0][key] = value
+                x["log"] = log
             }, key)
         }
     }

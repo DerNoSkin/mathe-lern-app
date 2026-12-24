@@ -157,6 +157,9 @@ test('Beschädigte oder ältere Daten ergeben nichts, aber nie einen Fehler', ()
     (x) => (x.slots = 99), (x) => (x.log = []), (x) => (x.log[0].ms = null), (x) => (x.log[0].skill = 7), (x) => (x.phase = 'over'), (x) => (x.phase = 'feedback'),
     (x) => (x.askedAt = null), (x) => (x.input = '<b>'), (x) => (x.done = 'zwei'), (x) => (x.kind = 'blitz'), (x) => (x.kind = 'skill'), (x) => (x.kind = 'review'), (x) => (x.kind = 'jump'),
     (x) => (x.unit = 99), (x) => (x.missed = [{}]), (_, o) => (o.at = 'gestern'),
+    // Damit ließe sich nicht mehr tippen, oder der Lernstand bekäme unmögliche Werte
+    (x) => (x.input = 12), (x) => (x.input = []), (x) => (x.blitzEnd = 0), (x) => (x.activeMs = 1.5), (x) => (x.activeMs = -1), (x) => (x.activeMs = 1e300),
+    (x) => (x.right = 1e300), (x) => (x.slots = -1), (x) => (x.log[0].lv = 0), (x) => (x.log[0].ms = 1e300), (x) => (x.items[0].q.level = 0),
   ]) assert.equal(broken(change), null, String(change));
   // Jedes einzelne Feld gelöscht: Entweder passt der Anfangswert oder es gibt nichts zum Fortsetzen
   for (const k of Object.keys(JSON.parse(good).lesson)) assert.doesNotThrow(() => broken((x) => delete x[k]), k);
