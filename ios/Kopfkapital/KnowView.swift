@@ -18,7 +18,7 @@ private let CHEAT: [(String, String)] = [
     ("Geld- oder Briefkurs?", "Kunde kauft Devisen → Geldkurs, verkauft → Briefkurs"),
     ("Skonto als Jahreszins (Überschlag)", "Skontosatz · 360 : (Zahlungsziel − Skontofrist)"),
     ("Ausgabepreis (Fonds)", "Rücknahmepreis + Ausgabeaufschlag"),
-    ("Abgeltungsteuer", "(Ertrag − Freistellungsauftrag) : 4, dazu 5,5 % Soli auf die Steuer"),
+    ("Abgeltungsteuer (ohne Soli)", "(Ertrag − Freistellungsauftrag) : 4"),
     ("Eigenkapitalquote", "Eigenkapital : Bilanzsumme · 100"),
 ]
 
