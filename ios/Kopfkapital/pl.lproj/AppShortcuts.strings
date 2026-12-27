@@ -1,0 +1,10 @@
+/* Sätze für Siri, siehe KopfkapitalShortcuts in QuickStart.swift */
+"Weiterlernen mit ${applicationName}" = "Ucz się dalej z ${applicationName}";
+"Mit ${applicationName} weiterlernen" = "Kontynuuj naukę z ${applicationName}";
+"Nächste Lektion in ${applicationName}" = "Następna lekcja w ${applicationName}";
+"Tagestraining in ${applicationName}" = "Trening dnia w ${applicationName}";
+"Starte das Tagestraining in ${applicationName}" = "Zacznij trening dnia w ${applicationName}";
+"Blitzrunde in ${applicationName}" = "Szybka runda w ${applicationName}";
+"Starte eine Blitzrunde in ${applicationName}" = "Zacznij szybką rundę w ${applicationName}";
+"Fehler wiederholen in ${applicationName}" = "Powtórka błędów w ${applicationName}";
+"Fehler üben mit ${applicationName}" = "Ćwicz błędy z ${applicationName}";
