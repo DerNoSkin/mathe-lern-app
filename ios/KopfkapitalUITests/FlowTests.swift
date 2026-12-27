@@ -404,16 +404,19 @@ final class FlowTests: XCTestCase {
         tap(app.tabBars.buttons["Lernen"], "Tab Lernen")
     }
 
-    /// Sprachen: Auf der ersten Seite Englisch wählen und die erste Lektion spielen, im Profil auf Polnisch umstellen,
+    /// Sprachen: Tagesziel wählen, zurück, auf der ersten Seite Englisch wählen und die erste Lektion spielen, im Profil auf Polnisch umstellen,
     /// alle Tabs ansehen und trainieren. Kein gezeigter Text darf ohne Übersetzung sein.
     func testEnglishAndPolish() {
         launch("onboarding", options: ["-kkGaps"])
+        // Erst umstellen, wenn das Tagesziel schon gewählt ist: Es bleibt (siehe Kopfzeile unten)
+        tap(app.buttons["Los geht’s"], "Los geht’s (Begrüßung)")
+        tap(button(containing: "Ernsthaft"), "Tagesziel 30")
+        tap(app.buttons["Zurück"], "Zurück zur Begrüßung")
         tap(app.buttons["English"], "English (erste Seite)")
         words = ["Komma": "Decimal point", "Prüfen": "Check", "Weiter": "Continue", "Verstanden": "Got it", "Stimmt": "True", "Stimmt nicht": "False",
                  "Nicht ganz": "Not quite", "Lektion geschafft!": "Lesson complete!", "Lektion beenden": "Quit lesson", "Beenden": "Quit"]
         tap(app.buttons["Let’s go"], "Let’s go (Begrüßung)")
         wait(app.staticTexts["How much would you like to practise each day?"], "Tagesziel auf Englisch")
-        tap(button(containing: "Serious"), "Tagesziel 30")
         tap(app.buttons["Continue"], "Continue (Tagesziel)")
         tap(button(containing: "From the beginning"), "Ganz von vorne")
         wait(app.staticTexts["New skill"], "Lernkarte auf Englisch")

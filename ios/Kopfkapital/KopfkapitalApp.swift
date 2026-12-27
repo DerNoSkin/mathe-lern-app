@@ -134,8 +134,8 @@ struct OverlayHost: View {
                 ResultFlowView()
                     .transition(page)
             case .onboarding?:
+                // Ohne `id(store.lang)`: Das gewählte Tagesziel bleibt bei einer neuen Sprache stehen
                 OnboardingView()
-                    .id(store.lang)
                     .transition(page)
             case let .news(list)?:
                 NewsView(releases: list)

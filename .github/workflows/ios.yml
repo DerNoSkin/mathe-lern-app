@@ -30,7 +30,7 @@ jobs:
     # Xcode 26.6 wie auf dem Mac, der die App installiert. Für Xcode 27 hat GitHub oft keinen freien Mac
     # („not acquired by Runner“), deshalb nur auf Wunsch
     runs-on: ${{ contains(github.event.head_commit.message, '[xcode27]') && 'xcode-27' || 'macos-26' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
         with:
@@ -115,6 +115,12 @@ jobs:
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build-device \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
+          # Sprachen: In der fertigen App müssen alle Siri-Texte und Wörterbücher liegen
+          app=build-device/Build/Products/Release-iphoneos/Kopfkapital.app
+          for l in de en pl; do for f in Localizable AppShortcuts; do
+            [ -s "$app/$l.lproj/$f.strings" ] || { echo "::error title=Sprachen::$l.lproj/$f.strings fehlt in der App"; exit 1; }
+          done; done
+          echo "::notice title=Sprachen::$(cd "$app" && find . -path '*lproj*' -name '*.strings*' -o -name 'en.json' -o -name 'pl.json' | sort | tr '\n' ' ')"
 
       # Das Installationsskript mit dem Bash und den Werkzeugen eines echten Macs: einmal ohne iPhone und einmal
       # mit einem vorgetäuschten iPhone samt fast abgelaufenem Signierprofil. Das Bauen muss dann am Gerät

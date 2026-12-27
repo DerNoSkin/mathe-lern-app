@@ -98,7 +98,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 }
 
 // MARK: Siri, Spotlight, Kurzbefehle, Aktionstaste
-// iOS übersetzt diese Texte selbst: Localizable.strings und AppShortcuts.strings in en.lproj und pl.lproj
+// iOS übersetzt diese Texte selbst: Localizable.strings und AppShortcuts.strings je Sprache (de, en, pl)
 
 struct NextLessonIntent: AppIntent {
     static let title: LocalizedStringResource = "Weiterlernen"

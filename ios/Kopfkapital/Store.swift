@@ -116,7 +116,9 @@ final class Store: ObservableObject {
                 return
             }
             state = start.state
-            speak(Language.start(german: state.onboarded))
+            let copied = start.source == .copy
+            // Fortschritt ohne vermerkte Sprache ist aus der Zeit vor 2.3, also deutsch
+            speak(Language.start(kept: state.onboarded ? (copied ? Vault.lang() : nil) ?? .de : nil))
             customChoice = (try? Data(contentsOf: customURL)).flatMap { try? JSONDecoder().decode(TrainingChoice.self, from: $0) }
             interrupted = lessonFile.read()
             // Datei da, aber nicht zu gebrauchen (beschädigt, aus einer neueren Version oder leer neben einer guten Kopie):
@@ -126,7 +128,6 @@ final class Store: ObservableObject {
                     .appendingPathComponent("kopfkapital-progress-\(Int(Date().timeIntervalSince1970)).json")
                 try? FileManager.default.moveItem(at: url, to: aside)
             }
-            let copied = start.source == .copy
             if copied { save() } else { saved = state }
             // Kurz warten, bis die App zu sehen ist
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -153,7 +154,7 @@ final class Store: ObservableObject {
             applySettings()
             onSave?()
         }
-        vault.keep(state)
+        vault.keep(state, lang)
     }
 
     /// Stand vom Abgleich mit der Web-App übernehmen (schon zusammengeführt)
@@ -404,6 +405,7 @@ final class Store: ObservableObject {
         speak(l)
         if persist { Language.keep(l) }
         applySettings()
+        save()
     }
 
     private func speak(_ l: Lang) {

@@ -8,8 +8,8 @@ import Security
 /// beim nächsten Sichern wird es neu versucht.
 final class Vault {
     private let queue = DispatchQueue(label: "kopfkapital.vault", qos: .utility)
-    /// Zuletzt gesicherter Stand – nil nach jedem Start, damit die Kopie dann einmal sicher geschrieben wird
-    private var kept: AppState?
+    /// Zuletzt gesicherter Stand mit Sprache – nil nach jedem Start, damit die Kopie dann einmal sicher geschrieben wird
+    private var kept: (state: AppState, lang: Lang)?
 
     private static let item: [CFString: Any] = [
         kSecClass: kSecClassGenericPassword,
@@ -17,17 +17,17 @@ final class Vault {
         kSecAttrAccount: "progress",
     ]
 
-    /// Stand im Hintergrund sichern, falls er sich geändert hat
-    func keep(_ s: AppState) {
+    /// Stand und Sprache im Hintergrund sichern, falls sich etwas geändert hat
+    func keep(_ s: AppState, _ lang: Lang) {
         queue.async { [self] in
-            guard s != kept else { return }
+            if let kept, kept.lang == lang, kept.state == s { return }
             let done: Bool
             switch VaultPlan.action(for: s) {
-            case .write: done = Vault.write(s.json())
+            case .write: done = Vault.write(s.json(), lang)
             case .delete: done = Vault.delete()
             case .keep: done = true
             }
-            if done { kept = s }
+            if done { kept = (s, lang) }
         }
     }
 
@@ -46,16 +46,30 @@ final class Vault {
         return .found(s)
     }
 
+    /// Sprache, in der zuletzt gelernt wurde. Sie hängt als Merkmal am Eintrag (nil: Kopie von vor 2.3).
+    static func lang() -> Lang? {
+        var query = item
+        query[kSecReturnAttributes] = true
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
+              let mark = (found as? NSDictionary)?[kSecAttrGeneric] as? Data else { return nil }
+        return Lang(rawValue: String(decoding: mark, as: UTF8.self))
+    }
+
     /// Fortschrittsdatei lesen: Was da ist, sich aber nicht lesen lässt, gilt als gesperrt
     static func readFile(_ url: URL) -> VaultPlan.Stored<Data> {
         if let data = try? Data(contentsOf: url) { return .found(data) }
         return FileManager.default.fileExists(atPath: url.path) ? .locked : .missing
     }
 
-    private static func write(_ json: Data) -> Bool {
+    private static func write(_ json: Data, _ lang: Lang) -> Bool {
         let small = try? (json as NSData).compressed(using: .zlib) as Data
         // „AfterFirstUnlock“: zieht mit einem verschlüsselten Backup auch auf ein neues iPhone um
-        let value: [CFString: Any] = [kSecValueData: small ?? json, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock]
+        let value: [CFString: Any] = [
+            kSecValueData: small ?? json,
+            kSecAttrGeneric: Data(lang.rawValue.utf8),
+            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
+        ]
         let status = SecItemUpdate(item as CFDictionary, value as CFDictionary)
         guard status == errSecItemNotFound else { return status == errSecSuccess }
         return SecItemAdd(item.merging(value) { $1 } as CFDictionary, nil) == errSecSuccess

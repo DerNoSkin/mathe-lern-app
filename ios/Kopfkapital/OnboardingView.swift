@@ -14,8 +14,8 @@ struct OnboardingView: View {
     @State private var pendingCode: String?
     /// Einstieg schon abgeschlossen (gegen schnelle Doppeltipps auf die letzte Auswahl)
     @State private var finished = false
-    /// Auftritt der Begrüßung – nur beim ersten Erscheinen, nicht beim Zurückblättern oder nach einem Sprachwechsel
-    @State private var shown = LangPicker.switched
+    /// Auftritt der Begrüßung – nur beim ersten Erscheinen, nicht beim Zurückblättern
+    @State private var shown = false
     /// Zeitpunkt des letzten Umblätterns
     @State private var turned = Date.distantPast
 
@@ -44,10 +44,7 @@ struct OnboardingView: View {
             // VoiceOver liest den Kopf trotzdem zuerst
             if step != .hello { header.accessibilitySortPriority(1).transition(.opacity) }
         }
-        .onAppear {
-            shown = true
-            LangPicker.switched = false
-        }
+        .onAppear { shown = true }
         .sheet(isPresented: $showRestore, onDismiss: {
             guard let c = pendingCode else { return }
             pendingCode = nil

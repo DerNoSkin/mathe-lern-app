@@ -136,8 +136,8 @@ final class LangTests: XCTestCase {
     }
 
     func testStartLanguage() {
-        func start(_ shown: String?, _ spoken: [String], known: Bool = false, german: Bool = false) -> String {
-            let s = Lang.start(shown: shown, spoken: spoken, known: known, german: german)
+        func start(_ shown: String?, _ spoken: [String], known: Bool = false, kept: Lang? = nil) -> String {
+            let s = Lang.start(shown: shown, spoken: spoken, known: known, kept: kept)
             return s.lang.rawValue + (s.fix ? "!" : "")
         }
         // Neu auf dem iPhone: die Sprache des iPhones, sonst Englisch
@@ -146,11 +146,13 @@ final class LangTests: XCTestCase {
         XCTAssertEqual(start("en", ["en-GB"]), "en")
         XCTAssertEqual(start("de", ["fr-FR"]), "en!")
         XCTAssertEqual(start("en", ["fr-FR"]), "en")
-        // Wer schon auf Deutsch lernt, behält Deutsch
-        XCTAssertEqual(start("en", ["en-US"], german: true), "de!")
-        XCTAssertEqual(start("de", ["de-AT"], german: true), "de")
+        // Wer hier schon lernt, behält seine Sprache (Stand vor 2.3: Deutsch; neu aufgespielt: die aus dem Schlüsselbund)
+        XCTAssertEqual(start("en", ["en-US"], kept: .de), "de!")
+        XCTAssertEqual(start("de", ["de-AT"], kept: .de), "de")
+        XCTAssertEqual(start("de", ["de-DE"], kept: .pl), "pl!")
+        XCTAssertEqual(start("en", ["fr-FR"], kept: .en), "en")
         // Schon festgelegt: Es gilt, was iOS zeigt (auch nach einer Änderung in den Einstellungen)
-        XCTAssertEqual(start("pl", ["fr-FR"], known: true, german: true), "pl")
+        XCTAssertEqual(start("pl", ["fr-FR"], known: true, kept: .de), "pl")
         XCTAssertEqual(start(nil, [], known: true), "de")
     }
 

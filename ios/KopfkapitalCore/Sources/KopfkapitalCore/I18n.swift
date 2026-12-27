@@ -30,13 +30,13 @@ public enum Lang: String, CaseIterable, Identifiable {
 
     /// Sprache beim Start. `shown`: in dieser Sprache zeigt iOS die App (Einstellungen des iPhones oder die Wahl im Profil).
     /// `known`: Die Sprache wurde schon einmal festgelegt – dann gilt immer `shown`.
-    /// Sonst: Wer schon auf Deutsch lernt (`german`), behält Deutsch; wer eine andere Sprache spricht, bekommt Englisch.
+    /// Sonst: Wer hier schon lernt, behält seine Sprache (`kept`); wer keine der drei spricht, bekommt Englisch.
     /// `fix`: Die Wahl weicht von iOS ab und muss dort hinterlegt werden.
-    public static func start(shown: String?, spoken: [String], known: Bool, german: Bool) -> (lang: Lang, fix: Bool) {
+    public static func start(shown: String?, spoken: [String], known: Bool, kept: Lang?) -> (lang: Lang, fix: Bool) {
         func pick(_ s: String) -> Lang? { Lang(rawValue: String(s.prefix(2)).lowercased()) }
         let now = shown.flatMap(pick)
         if known { return (now ?? .de, false) }
-        let want: Lang = german ? .de : spoken.contains { pick($0) != nil } ? now ?? .en : .en
+        let want: Lang = kept ?? (spoken.contains { pick($0) != nil } ? now ?? .en : .en)
         return (want, want != now)
     }
 }

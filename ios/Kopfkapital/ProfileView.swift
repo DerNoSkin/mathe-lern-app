@@ -108,8 +108,7 @@ struct ProfileView: View {
             .onAppear {
                 appeared = true
                 checkPermission()
-                // Nur wenn hier umgestellt wurde, nicht im Einstieg darüber
-                if LangPicker.switched && store.screen == nil {
+                if LangPicker.switched {
                     LangPicker.switched = false
                     returnToSettings(proxy)
                 } else {
@@ -625,8 +624,8 @@ private struct ProfileSettingRow<Control: View>: View {
 struct LangPicker: View {
     @EnvironmentObject var store: Store
     var short = false
-    /// Gerade umgestellt. Die App baut dabei alles neu auf (siehe RootView): Daran erkennt die Ansicht mit der Auswahl beim
-    /// Erscheinen, dass sie stehen bleiben soll, statt von vorne zu beginnen, und nimmt das Merkmal zurück.
+    /// Gerade im Profil umgestellt. Alle Tabs entstehen dabei neu (siehe RootView): Daran erkennt das Profil beim Erscheinen,
+    /// dass es stehen bleiben soll, statt von vorne zu beginnen, und nimmt das Merkmal zurück.
     static var switched = false
 
     var body: some View {
@@ -659,7 +658,7 @@ struct LangPicker: View {
         let old = store.lang
         guard l != old else { return }
         Haptics.selection()
-        LangPicker.switched = true
+        LangPicker.switched = short
         store.setLang(l)
         // Wörterbuch nicht lesbar: Es bleibt bei der alten Sprache, und nichts wird neu aufgebaut
         if store.lang == old { LangPicker.switched = false }
