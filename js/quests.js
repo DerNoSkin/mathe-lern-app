@@ -2,6 +2,7 @@
 // Lerntag, gespeichert wird nichts. Wie in der iPhone-App (ios/KopfkapitalCore/Quests.swift).
 import { dayActive } from './state.js';
 import { dayNumber, plural } from './util.js';
+import { tr } from './i18n.js';
 
 /** Arten: Ziel je Schwierigkeit und der Wert eines Lerntags. Alle Werte wachsen nur – Geschafftes bleibt geschafft. */
 const KINDS = {
@@ -51,16 +52,16 @@ export function questDays(s) {
 export function questText({ kind, goal }, finished = false) {
   switch (kind) {
     case 'x':
-      return `Sammle ${goal} XP`;
+      return tr(`Sammle ${goal} XP`);
     case 'l':
-      return `Schließe ${goal} Lektionen ab`;
+      return tr(`Schließe ${goal} Lektionen ab`);
     case 'c':
-      return `Löse ${goal} Aufgaben richtig`;
+      return tr(`Löse ${goal} Aufgaben richtig`);
     case 'm':
-      return `Lerne ${goal} Minuten`;
+      return tr(`Lerne ${goal} Minuten`);
     case 'p':
-      return finished ? `Wiederhole ${plural(goal, 'Tresor', 'Tresore')}` : `Mach ${plural(goal, 'Lektion', 'Lektionen')} im Lernpfad`;
+      return finished ? tr(`Wiederhole ${plural(goal, 'Tresor', 'Tresore')}`) : tr(`Mach ${plural(goal, 'Lektion', 'Lektionen')} im Lernpfad`);
     default:
-      return `Mach ${plural(goal, 'Lektion', 'Lektionen')} im Training`;
+      return tr(`Mach ${plural(goal, 'Lektion', 'Lektionen')} im Training`);
   }
 }

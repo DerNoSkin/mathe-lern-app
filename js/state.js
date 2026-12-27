@@ -4,6 +4,7 @@
 import { NODES, UNITS, LEVELS } from './curriculum/index.js';
 import { questDays } from './quests.js';
 import { dayStr, addDays, dayNumber, validDay, shuffle } from './util.js';
+import { T } from './i18n.js';
 
 export const KEY = 'kopfkapital.v1';
 
@@ -506,7 +507,7 @@ export function exportCode(s) {
 
 export function importCode(code) {
   const t = String(code || '').trim();
-  if (!t.startsWith('KK1:')) throw new Error('Kein gültiger Sicherungscode.');
+  if (!t.startsWith('KK1:')) throw new Error(T('Kein gültiger Sicherungscode.'));
   let o;
   try {
     const bin = atob(t.slice(4).replace(/\s/g, ''));
@@ -514,7 +515,7 @@ export function importCode(code) {
   } catch {
     o = null;
   }
-  if (!isObj(o)) throw new Error('Der Code ist unvollständig oder beschädigt.');
-  if (int(o.v, 0) !== 1) throw new Error('Unbekanntes Format.');
+  if (!isObj(o)) throw new Error(T('Der Code ist unvollständig oder beschädigt.'));
+  if (int(o.v, 0) !== 1) throw new Error(T('Unbekanntes Format.'));
   return normalize(o);
 }

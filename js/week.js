@@ -3,6 +3,7 @@
 import { dayActive } from './state.js';
 import { period, skillTrends, strengths } from './stats.js';
 import { addDays, monday, dayStr } from './util.js';
+import { T } from './i18n.js';
 
 /** Montag der letzten abgeschlossenen Woche, in der gelernt wurde (null: es gibt noch keine) */
 export function lastWeek(s, today = dayStr()) {
@@ -36,23 +37,22 @@ function topic(s, from) {
 /** Überschrift und Satz. Das Erfreulichste zuerst; war es weniger, steht es ehrlich da – ohne Vorwurf. */
 function verdict(now, before, started) {
   const days = now.activeDays;
-  if (days === 7) return { title: 'Jeden Tag gelernt!', text: 'Sieben von sieben Tagen. Mehr Regelmäßigkeit geht nicht.' };
+  if (days === 7) return { title: T('Jeden Tag gelernt!'), text: T('Sieben von sieben Tagen. Mehr Regelmäßigkeit geht nicht.') };
   if (!before) {
     return started
-      ? { title: 'Schön, dass du wieder da bist!', text: 'Nach einer Pause ist der Wiedereinstieg das Schwerste, und den hast du geschafft.' }
-      : { title: 'Der Anfang ist gemacht!', text: 'Das war deine erste Woche. Ab jetzt siehst du hier jeden Montag, wie es weitergeht.' };
+      ? { title: T('Schön, dass du wieder da bist!'), text: T('Nach einer Pause ist der Wiedereinstieg das Schwerste, und den hast du geschafft.') }
+      : { title: T('Der Anfang ist gemacht!'), text: T('Das war deine erste Woche. Ab jetzt siehst du hier jeden Montag, wie es weitergeht.') };
   }
   const enough = now.answers >= 20 && before.answers >= 20;
   const surer = enough && now.accuracy - before.accuracy >= 0.03;
   const faster = enough && now.avgMs !== null && before.avgMs !== null && now.avgMs <= 0.95 * before.avgMs;
   if (10 * now.xp >= 11 * before.xp) {
-    return { title: 'Mehr geschafft als davor!', text: surer ? 'Mehr XP und dazu noch sicherer gerechnet. Stark!' : faster ? 'Mehr XP und dazu noch schneller gerechnet. Stark!' : 'Du hast mehr XP gesammelt als in der Woche davor. Weiter so!' };
+    return { title: T('Mehr geschafft als davor!'), text: surer ? T('Mehr XP und dazu noch sicherer gerechnet. Stark!') : faster ? T('Mehr XP und dazu noch schneller gerechnet. Stark!') : T('Du hast mehr XP gesammelt als in der Woche davor. Weiter so!') };
   }
   const less = 10 * now.xp <= 9 * before.xp;
-  if (surer || faster) {
-    const how = surer && faster ? 'sicherer und schneller' : surer ? 'sicherer' : 'schneller';
-    return { title: `${how[0].toUpperCase()}${how.slice(1)} geworden!`, text: less ? `Etwas weniger gerechnet als in der Woche davor, dafür ${how}. Das zählt.` : `Du rechnest ${how} als in der Woche davor. Dein Üben zahlt sich aus.` };
-  }
-  if (less) return { title: 'Eine ruhigere Woche', text: 'Es war weniger als in der Woche davor, und das ist in Ordnung. Schon eine kurze Lektion am Tag hält dich im Rhythmus.' };
-  return { title: 'Schön drangeblieben!', text: 'Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.' };
+  if (surer && faster) return { title: T('Sicherer und schneller geworden!'), text: less ? T('Etwas weniger gerechnet als in der Woche davor, dafür sicherer und schneller. Das zählt.') : T('Du rechnest sicherer und schneller als in der Woche davor. Dein Üben zahlt sich aus.') };
+  if (surer) return { title: T('Sicherer geworden!'), text: less ? T('Etwas weniger gerechnet als in der Woche davor, dafür sicherer. Das zählt.') : T('Du rechnest sicherer als in der Woche davor. Dein Üben zahlt sich aus.') };
+  if (faster) return { title: T('Schneller geworden!'), text: less ? T('Etwas weniger gerechnet als in der Woche davor, dafür schneller. Das zählt.') : T('Du rechnest schneller als in der Woche davor. Dein Üben zahlt sich aus.') };
+  if (less) return { title: T('Eine ruhigere Woche'), text: T('Es war weniger als in der Woche davor, und das ist in Ordnung. Schon eine kurze Lektion am Tag hält dich im Rhythmus.') };
+  return { title: T('Schön drangeblieben!'), text: T('Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.') };
 }

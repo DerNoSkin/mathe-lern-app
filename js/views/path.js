@@ -5,10 +5,11 @@ import * as St from '../state.js';
 import { $, $$, after, arc, play, reduced, sheet, unitAttr, UNIT_VARS, xpTag } from '../ui.js';
 import { icon, symbol, taler } from '../icons.js';
 import { haptic } from '../sound.js';
-import { esc, longDate } from '../util.js';
+import { esc } from '../util.js';
 import { openUnit } from './know.js';
 import { resumeCard } from './resume.js';
 import { pins } from './quests.js';
+import { tr, longDate } from '../i18n.js';
 
 const OFFS = [0, 1, 1.6, 1, 0, -1, -1.6, -1];
 const GAP = 0.04;
@@ -33,13 +34,13 @@ export function pathView(page) {
   function build() {
     page.innerHTML =
       UNITS.map((u, ui) => `<section ${unitAttr(ui, `unit${ui % 2 ? ' flip' : ''} e`, `--i:${ui}`)} data-u="${ui}">
-        <div class="banner"><div><small></small><h2>${esc(u.title)}</h2><p>${esc(u.desc)}</p></div><button class="guide press" data-guide="${ui}" aria-label="Lernkarten zu ${esc(u.title)}">${icon('book')}</button></div>
-        ${ui ? `<button class="jump press" data-jump="${ui}">${icon('bolt')}Einstufungstest: direkt hierher springen</button>` : ''}
+        <div class="banner"><div><small></small><h2>${esc(tr(u.title))}</h2><p>${esc(tr(u.desc))}</p></div><button class="guide press" data-guide="${ui}" aria-label="${tr('Lernkarten zu %a', esc(tr(u.title)))}">${icon('book')}</button></div>
+        ${ui ? `<button class="jump press" data-jump="${ui}">${icon('bolt')}${tr('Einstufungstest: direkt hierher springen')}</button>` : ''}
         <div class="nodes"><div class="mascot"></div>${NODES.map((n, k) => [n, k])
           .filter(([n]) => n.unit === ui)
           .map(([, k], i) => `<div class="node" data-k="${k}" style="--x:${(OFFS[i % 8] * 46 * (ui % 2 ? -1 : 1)).toFixed(1)}px"><div class="pop"><i class="halo" hidden></i>${ring()}<i class="spark"></i><button data-node="${k}"></button></div><span class="bubble" hidden></span></div>`)
           .join('')}</div></section>`).join('') +
-      `<section class="finale e" hidden>${taler('cheer', 120)}<h2>Alles geschafft!</h2><p>Du hast alle Einheiten gemeistert. Halte dein Kopfkapital im Training frisch.</p><button class="btn" data-train>Zum Training</button></section>`;
+      `<section class="finale e" hidden>${taler('cheer', 120)}<h2>${tr('Alles geschafft!')}</h2><p>${tr('Du hast alle Einheiten gemeistert. Halte dein Kopfkapital im Training frisch.')}</p><button class="btn" data-train>${tr('Zum Training')}</button></section>`;
   }
 
   /** Nur Geändertes anfassen: Farben, Ringe und Knopf wechseln weich */
@@ -53,10 +54,10 @@ export function pathView(page) {
       el.classList.remove('done', 'cur', 'lock');
       el.classList.add(st);
       const review = n.type === 'review';
-      const name = review ? `Tresor: ${UNITS[n.unit].title}` : SKILLS[n.skill].title;
+      const name = review ? tr('Tresor: %a', tr(UNITS[n.unit].title)) : tr(SKILLS[n.skill].title);
       const b = $('button', el);
       b.innerHTML = review ? `<span class="sym" style="font-size:30px">${icon(st === 'lock' ? 'lock' : 'vault')}</span>` : symbol(SKILLS[n.skill], 30);
-      b.setAttribute('aria-label', `${name} – ${st === 'done' ? 'geschafft' : st === 'lock' ? 'gesperrt' : lv ? `Stufe ${lv} von ${LEVELS}` : 'bereit'}`);
+      b.setAttribute('aria-label', `${name} – ${st === 'done' ? tr('geschafft') : st === 'lock' ? tr('gesperrt') : lv ? tr(`Stufe ${lv} von ${LEVELS}`) : tr('bereit')}`);
       $$('.on', el).forEach((c, i) => {
         const on = st === 'done' || i < lv;
         c.style.strokeDasharray = `${on ? 1 / LEVELS - GAP : 0} 1`;
@@ -65,7 +66,7 @@ export function pathView(page) {
       $('.halo', el).hidden = st !== 'cur';
       const bubble = $('.bubble', el);
       bubble.hidden = st !== 'cur';
-      bubble.textContent = lv > 0 ? 'Weiter' : 'Start';
+      bubble.textContent = lv > 0 ? tr('Weiter') : tr('Start');
     }
     const cu = next.cur < NODES.length ? NODES[next.cur].unit : UNITS.length;
     for (const el of $$('.unit', page)) {
@@ -73,7 +74,7 @@ export function pathView(page) {
       const locked = ui > cu;
       const done = next.nodes.every((n, k) => NODES[k].unit !== ui || n.st === 'done');
       el.classList.toggle('locked', locked);
-      $('small', el).textContent = `Einheit ${ui + 1}${done ? ' · geschafft' : ''}`;
+      $('small', el).textContent = done ? tr(`Einheit ${ui + 1} · geschafft`) : tr(`Einheit ${ui + 1}`);
       const jump = $('.jump', el);
       if (jump) jump.hidden = !locked;
       const mood = done ? 'cheer' : locked ? 'think' : 'happy';
@@ -118,7 +119,7 @@ export function pathView(page) {
   return {
     title() {
       const c = (shown ?? look(store.S)).cur;
-      return c < NODES.length ? UNITS[NODES[c].unit].title : 'Alles geschafft';
+      return c < NODES.length ? tr(UNITS[NODES[c].unit].title) : tr('Alles geschafft');
     },
     /** Tab geöffnet: beim ersten Mal ohne Bewegung zum aktuellen Knoten */
     open() {
@@ -158,29 +159,29 @@ function nodeSheet(k) {
   let body;
   if (n.type === 'review') {
     const day = S.reviews[u.id];
-    body = `<div class="sheethead"><span class="o" style="${color}">${icon(st === 'lock' ? 'lock' : 'vault')}</span><div><small>Einheit ${n.unit + 1} · ${esc(u.title)}</small><h2>Tresor: ${esc(u.title)}</h2><p>Gemischte Wiederholung der ganzen Einheit – plus ein paar Aufgaben aus früheren Einheiten.</p></div></div>` +
+    body = `<div class="sheethead"><span class="o" style="${color}">${icon(st === 'lock' ? 'lock' : 'vault')}</span><div><small>${tr(`Einheit ${n.unit + 1} · %a`, esc(tr(u.title)))}</small><h2>${tr('Tresor: %a', esc(tr(u.title)))}</h2><p>${tr('Gemischte Wiederholung der ganzen Einheit – plus ein paar Aufgaben aus früheren Einheiten.')}</p></div></div>` +
       (st === 'cur'
-        ? btn('review', 'Tresor öffnen', 15)
+        ? btn('review', tr('Tresor öffnen'), 15)
         : st === 'done'
-          ? `${day ? `<p style="color:var(--ink2)">Geknackt am ${longDate(day)}.</p>` : ''}${btn('review', 'Nochmal wiederholen', 15)}`
-          : hint('Der Tresor öffnet sich, wenn alle Lektionen dieser Einheit geschafft sind.'));
+          ? `${day ? `<p style="color:var(--ink2)">${tr('Geknackt am %a.', longDate(day))}</p>` : ''}${btn('review', tr('Nochmal wiederholen'), 15)}`
+          : hint(tr('Der Tresor öffnet sich, wenn alle Lektionen dieser Einheit geschafft sind.')));
   } else {
     const s = SKILLS[n.skill];
     const lv = St.skillLv(S, n.skill);
     const seen = S.skills[n.skill]?.seen;
-    body = `<div class="sheethead"><span class="o" style="${color}">${symbol(s, 27)}</span><div><small>Einheit ${n.unit + 1} · ${esc(u.title)}</small><h2>${esc(s.title)}</h2><p>${esc(s.desc)}</p></div></div>
-      <div class="pips" style="--c:${st === 'done' ? 'var(--gold)' : 'var(--ui)'}">${Array.from({ length: LEVELS }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}<span>${lv >= LEVELS ? 'Gemeistert' : `Stufe ${lv} von ${LEVELS}`}</span></div>` +
+    body = `<div class="sheethead"><span class="o" style="${color}">${symbol(s, 27)}</span><div><small>${tr(`Einheit ${n.unit + 1} · %a`, esc(tr(u.title)))}</small><h2>${esc(tr(s.title))}</h2><p>${esc(tr(s.desc))}</p></div></div>
+      <div class="pips" style="--c:${st === 'done' ? 'var(--gold)' : 'var(--ui)'}">${Array.from({ length: LEVELS }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}<span>${lv >= LEVELS ? tr('Gemeistert') : tr(`Stufe ${lv} von ${LEVELS}`)}</span></div>` +
       (st === 'cur'
         ? seen
-          ? btn('start', `Lektion ${lv + 1} starten`, 10) + ghost('card', 'Lernkarte ansehen')
-          : btn('start', 'Mit der Lernkarte starten', 10)
+          ? btn('start', tr(`Lektion ${lv + 1} starten`), 10) + ghost('card', tr('Lernkarte ansehen'))
+          : btn('start', tr('Mit der Lernkarte starten'), 10)
         : st === 'done'
-          ? btn('practice', 'Nochmal üben', 10) + ghost('card', 'Lernkarte ansehen')
-          : hint('Schließe zuerst die vorherigen Lektionen ab – oder überspringe Einheiten mit dem Einstufungstest.') + ghost('card', 'Lernkarte vorab lesen'));
+          ? btn('practice', tr('Nochmal üben'), 10) + ghost('card', tr('Lernkarte ansehen'))
+          : hint(tr('Schließe zuerst die vorherigen Lektionen ab – oder überspringe Einheiten mit dem Einstufungstest.')) + ghost('card', tr('Lernkarte vorab lesen')));
   }
   sheet(body, {
     vars,
-    label: n.type === 'review' ? `Tresor: ${u.title}` : SKILLS[n.skill].title,
+    label: n.type === 'review' ? tr('Tresor: %a', tr(u.title)) : tr(SKILLS[n.skill].title),
     onClick(a, dlg) {
       dlg.shut();
       if (a === 'start') startNode(k);
@@ -193,13 +194,13 @@ function nodeSheet(k) {
 
 function jumpSheet(target) {
   const from = Math.min(St.currentUnit(store.S), target - 1) + 1;
-  const range = from === target ? `Einheit ${target}` : `den Einheiten ${from} bis ${target}`;
+  const what = from === target ? tr(`Aufgaben aus Einheit ${target}. Mit höchstens 2 Fehlern wird alles davor freigeschaltet.`) : tr(`Aufgaben aus den Einheiten ${from} bis ${target}. Mit höchstens 2 Fehlern wird alles davor freigeschaltet.`);
   sheet(
-    `<div class="sheethead"><span class="o" style="background:var(--u);color:#fff">${icon('bolt')}</span><div><small>Einstufungstest</small><h2>Direkt zu „${esc(UNITS[target].title)}“</h2><p>Aufgaben aus ${range}. Mit höchstens 2 Fehlern wird alles davor freigeschaltet.</p></div></div>
-     <button class="btn unit" data-a="go">Test starten${xpTag(20)}</button><button class="ghost soft" data-a="close">Abbrechen</button>`,
+    `<div class="sheethead"><span class="o" style="background:var(--u);color:#fff">${icon('bolt')}</span><div><small>${tr('Einstufungstest')}</small><h2>${tr('Direkt zu „%a“', esc(tr(UNITS[target].title)))}</h2><p>${what}</p></div></div>
+     <button class="btn unit" data-a="go">${tr('Test starten')}${xpTag(20)}</button><button class="ghost soft" data-a="close">${tr('Abbrechen')}</button>`,
     {
       vars: UNIT_VARS[target],
-      label: 'Einstufungstest',
+      label: tr('Einstufungstest'),
       onClick(a, dlg) {
         dlg.shut();
         if (a === 'go') startJump(target);

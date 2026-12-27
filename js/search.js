@@ -1,6 +1,7 @@
 // Nachschlagen: Suche in den Lernkarten und Formelsammlung.
 // Gegenstück: ios/KopfkapitalCore/…/Search.swift – beide liefern dieselben Treffer (Vergleichsdaten in tools/ios-fixtures.mjs).
 import { UNITS, SKILLS } from './curriculum/index.js';
+import { tr, lang, rules, extra } from './i18n.js';
 
 /** Übliche Begriffe, die so nicht auf der Karte stehen. Ein Thema ohne Eintrag wird über seine Texte gefunden. */
 export const WORDS = {
@@ -49,28 +50,31 @@ export const WORDS = {
   kez: ['EK-Quote', 'Rentabilität', 'Rendite', 'Bilanzanalyse', 'Return on Investment', 'ROI'],
 };
 /** Füllwörter in ganzen Fragen („Wie berechne ich den Grundwert?“) */
-const FILLER = 'wie was viel der die das den dem des ein eine einen ist sind und oder von vom fur mit in im zu zum zur ich man berechne berechnet berechnen berechnung rechne rechnet rechnen formel formeln'.split(' ');
+const FILLER =
+  'wie was viel der die das den dem des ein eine einen ist sind und oder von vom fur mit in im zu zum zur ich man berechne berechnet berechnen berechnung rechne rechnet rechnen formel formeln';
 
 // ---------- Vergleichen ----------
 // ä → a, × → · …: immer ein Zeichen für ein Zeichen, damit die Fundstellen zum Text passen
-const SAME = { ä: 'a', ö: 'o', ü: 'u', ß: 's', '\u00a0': ' ', '\u202f': ' ', '\t': ' ', '\n': ' ', '−': '-', '–': '-', '×': '·', '*': '·', '÷': ':', '„': '"', '“': '"', '”': '"' };
+const SAME = { ä: 'a', ö: 'o', ü: 'u', ß: 's', '\u00a0': ' ', '\u202f': ' ', '\t': ' ', '\n': ' ', '−': '-', '–': '-', '×': '·', '*': '·', '÷': ':', '„': '"', '“': '"', '”': '"', ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
 export const fold = (s) => s.normalize('NFC').toLowerCase().replace(/[^a-z0-9 ]/g, (c) => SAME[c] ?? c);
 const digit = (c) => c >= '0' && c <= '9';
 const letter = (c) => (c >= 'a' && c <= 'z') || digit(c);
 
+/** Steht an Stelle i ein Tausendertrennzeichen? 1.250, englisch 1,250, polnisch 1 250 */
+const grouped = (t, i) => t[i] === fold(rules.group) && digit(t[i - 1] ?? '') && (t[i] !== ' ' || /^\d{3}(?!\d)/.test(t.slice(i + 1, i + 5)));
 /** Steht word im Text t ab Stelle i? Ergebnis: Ende der Fundstelle oder -1. „ae“ und „ss“ gelten auch für ä und ß, 36000 auch für 36.000. */
 function at(t, i, word) {
   let k = i;
   for (let j = 0; j < word.length; j++) {
     const c = word[j];
-    if (k > i && t[k] === '.' && digit(c) && digit(t[k - 1])) k++;
+    if (k > i && digit(c) && grouped(t, k)) k++;
     if (t[k] === c) k++;
     else if (!(j && ((c === 'e' && 'aou'.includes(word[j - 1])) || (c === 's' && word[j - 1] === 's')))) return -1;
   }
   return k;
 }
 
-const comma = (t, i) => (t[i] === '.' || t[i] === ',') && digit(t[i - 1] ?? '') && digit(t[i + 1] ?? '');
+const comma = (t, i) => (t[i] === ' ' ? grouped(t, i) : (t[i] === '.' || t[i] === ',') && digit(t[i - 1] ?? '') && digit(t[i + 1] ?? ''));
 
 /** Alle Fundstellen [von, bis, ganzesWort]. Kurze Wörter zählen nur am Wortanfang, Zahlen nur ganz: „5“ steckt weder in 250 noch in 5.000. */
 function places(t, word) {
@@ -98,7 +102,8 @@ function split(typed) {
     .split(' ')
     .map((w) => (w === 'x' ? '·' : w.replace(/^["'(]+|[.,;:!?"')]+$/g, '') || w))
     .filter(Boolean);
-  const main = all.filter((w) => !FILLER.includes(w));
+  const filler = (extra('filler') ?? FILLER).split(' ');
+  const main = all.filter((w) => !filler.includes(w));
   return main.length ? main : all;
 }
 
@@ -106,17 +111,19 @@ function split(typed) {
 /** Gewicht einer Fundstelle je nach Art des Textes */
 const WEIGHT = { title: 10, word: 8, f: 6, desc: 6, ex: 3, table: 3, tip: 3, p: 3, step: 2, unit: 2 };
 let topics = null;
+let topicsLang = '';
 const plain = (s) => s.replaceAll('**', '');
 function index() {
+  const words = extra('words') ?? WORDS;
   const text = (kind, s) => ({ kind, text: plain(s), t: fold(plain(s)) });
   const block = (b) => {
-    if (b.ex) return [text('ex', b.ex), ...b.steps.map((s) => text('step', s))];
-    if (b.table) return b.table.map((r) => text('table', r.join(': ')));
-    return Object.entries(b).map(([kind, s]) => text(kind, s));
+    if (b.ex) return [text('ex', tr(b.ex)), ...b.steps.map((s) => text('step', tr(s)))];
+    if (b.table) return b.table.map((r) => text('table', r.map((c) => tr(c)).join(': ')));
+    return Object.entries(b).map(([kind, s]) => text(kind, tr(s)));
   };
   return Object.values(SKILLS).map((s) => ({
     id: s.id,
-    texts: [text('title', s.title), text('desc', s.desc), ...s.card.flatMap(block), ...(WORDS[s.id] || []).map((w) => text('word', w)), text('unit', `Einheit ${s.unit + 1} · ${UNITS[s.unit].title}`)],
+    texts: [text('title', tr(s.title)), text('desc', tr(s.desc)), ...s.card.flatMap(block), ...(words[s.id] || []).map((w) => text('word', w)), text('unit', tr(`Einheit ${s.unit + 1} · %a`, tr(UNITS[s.unit].title)))],
   }));
 }
 
@@ -135,7 +142,10 @@ function known(word) {
  * Gezeigt werden die Themen, in denen die meisten Wörter vorkommen.
  */
 export function search(query) {
-  topics ??= index();
+  if (topicsLang !== lang) {
+    topics = index();
+    topicsLang = lang;
+  }
   const typed = fold(query).replace(/^ +/, '').slice(0, 60).replace(/ +$/, '');
   const words = split(typed).map(known).filter(Boolean);
   if (!words.length) return [];
@@ -217,11 +227,5 @@ const repeated = (title, f) => (f.startsWith(title + ' = ') ? title.length + 1 :
 export const formulas = () =>
   UNITS.map((u, unit) => ({
     unit,
-    topics: u.skills.map((s) => ({ id: s.id, formulas: s.card.filter((b) => b.f).map((b) => plain(b.f)).map((f) => f.slice(repeated(s.title, f))) })).filter((x) => x.formulas.length),
+    topics: u.skills.map((s) => ({ id: s.id, formulas: s.card.filter((b) => b.f).map((b) => plain(tr(b.f))).map((f) => f.slice(repeated(tr(s.title), f))) })).filter((x) => x.formulas.length),
   })).filter((g) => g.topics.length);
-
-/** Formeln so vorlesen, wie man sie spricht (VoiceOver) */
-export const spoken = (s) =>
-  [[' · ', ' mal '], [' : ', ' geteilt durch '], [' − ', ' minus '], [' ≈ ', ' ungefähr '], [' → ', ', also '], ['ⁿ', ' hoch n'], ['₁', ' 1'], ['₂', ' 2']]
-    .reduce((t, [a, b]) => t.replaceAll(a, b), ` ${plain(s)} `)
-    .trim();

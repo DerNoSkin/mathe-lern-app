@@ -6,6 +6,7 @@
 // ist base im fremden Stand enthalten, und nur das seitdem Gelernte wird dazugezählt (mergeSync). Sonst gilt der
 // höhere Wert. Kommt nach dem Schreiben keine Antwort an, zeigt acks beim nächsten Mal, ob es geklappt hat.
 import { mergeSync, fromJSON, toJSON, compact, normalize } from './state.js';
+import { T } from './i18n.js';
 
 export const FILE = 'kopfkapital.json';
 export const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Kopfkapital';
@@ -39,12 +40,12 @@ export class SyncError extends Error {
 }
 
 export const SYNC_TEXT = {
-  offline: 'Gerade keine Verbindung. Sobald du wieder online bist, geht es weiter.',
-  auth: 'GitHub nimmt den Schlüssel nicht mehr an. Erstelle einen neuen und füge ihn hier ein.',
-  scope: 'Dem Schlüssel fehlt das Recht „gist“. Erstelle ihn über den Knopf oben neu.',
-  busy: 'GitHub macht gerade eine Pause. In ein paar Minuten geht es von selbst weiter.',
-  broken: 'Die gemeinsame Datei ist beschädigt. Lösche sie auf gist.github.com, dann wird sie neu angelegt.',
-  error: 'Der Abgleich hat nicht geklappt. Er wird später noch einmal versucht.',
+  offline: T('Gerade keine Verbindung. Sobald du wieder online bist, geht es weiter.'),
+  auth: T('GitHub nimmt den Schlüssel nicht mehr an. Erstelle einen neuen und füge ihn hier ein.'),
+  scope: T('Dem Schlüssel fehlt das Recht „gist“. Erstelle ihn über den Knopf oben neu.'),
+  busy: T('GitHub macht gerade eine Pause. In ein paar Minuten geht es von selbst weiter.'),
+  broken: T('Die gemeinsame Datei ist beschädigt. Lösche sie auf gist.github.com, dann wird sie neu angelegt.'),
+  error: T('Der Abgleich hat nicht geklappt. Er wird später noch einmal versucht.'),
 };
 
 const randomId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);

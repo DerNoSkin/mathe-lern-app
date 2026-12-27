@@ -4,12 +4,13 @@ import { UNITS, SKILLS, LEVELS } from './curriculum/index.js';
 import { startedSkills, skillLv } from './state.js';
 import { weaknesses } from './stats.js';
 import { dayStr, dayNumber } from './util.js';
+import { tr, T } from './i18n.js';
 
 export const COUNTS = [10, 20, 30];
 export const MODES = [
-  { id: 'easy', title: 'Leicht', hint: 'Alles auf Stufe 1, zum Aufwärmen und für mehr Tempo.' },
-  { id: 'reached', title: 'Wie erreicht', hint: 'Jedes Thema auf der Stufe, die du geschafft hast.' },
-  { id: 'hard', title: 'Schwer', hint: `Alles auf Stufe ${LEVELS}, auch wo du noch nicht so weit bist.` },
+  { id: 'easy', title: T('Leicht'), hint: T('Alles auf Stufe 1, zum Aufwärmen und für mehr Tempo.') },
+  { id: 'reached', title: T('Wie erreicht'), hint: T('Jedes Thema auf der Stufe, die du geschafft hast.') },
+  { id: 'hard', title: T('Schwer'), hint: T(`Alles auf Stufe ${LEVELS}, auch wo du noch nicht so weit bist.`) },
 ];
 /** So viele Tage ohne Übung gelten als lange */
 export const STALE_DAYS = 14;
@@ -42,14 +43,14 @@ export const choicePool = (s, { skills, mode }) =>
 export const customXP = (s, tasks, n) => (tasks.some((t) => t.lv < Math.min(LEVELS, skillLv(s, t.id))) ? Math.ceil(n / 2) : n);
 export const choiceXP = (s, c) => customXP(s, choicePool(s, c), c.count);
 
-/** Auswahl in Worten: ganze Einheiten mit ihrem Namen, sonst die Themen */
+/** Auswahl in Worten, schon übersetzt: ganze Einheiten mit ihrem Namen, sonst die Themen */
 export function choiceName(s, { skills }) {
   const ids = startedSkills(s);
-  if (skills.length === ids.length && ids.length > 1) return 'Alle Themen';
+  if (skills.length === ids.length && ids.length > 1) return tr('Alle Themen');
   return UNITS.flatMap((u) => {
     const mine = u.skills.filter((x) => ids.includes(x.id));
     const on = mine.filter((x) => skills.includes(x.id));
-    return on.length > 1 && on.length === mine.length ? [u.title] : on.map((x) => x.title);
+    return on.length > 1 && on.length === mine.length ? [tr(u.title)] : on.map((x) => tr(x.title));
   }).join(', ');
 }
 
@@ -62,8 +63,8 @@ export function presets(s, today = dayStr()) {
     return last === null || dayNumber(today) - last >= STALE_DAYS;
   };
   return [
-    { id: 'all', title: 'Alle', skills: ids },
-    { id: 'weak', title: 'Schwächen', skills: ids.filter((id) => weak.includes(id)) },
-    { id: 'stale', title: 'Lange nicht geübt', skills: ids.filter(long) },
+    { id: 'all', title: T('Alle'), skills: ids },
+    { id: 'weak', title: T('Schwächen'), skills: ids.filter((id) => weak.includes(id)) },
+    { id: 'stale', title: T('Lange nicht geübt'), skills: ids.filter(long) },
   ].filter((p) => p.skills.length);
 }

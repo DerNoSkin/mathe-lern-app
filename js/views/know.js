@@ -3,12 +3,13 @@ import { UNITS, SKILLS } from '../curriculum/index.js';
 import { store, showCard, selectTab } from '../store.js';
 import { unitDone } from '../state.js';
 import { weaknesses } from '../stats.js';
-import { search, formulas, spoken } from '../search.js';
+import { search, formulas } from '../search.js';
 import { $, $$, after, play, reduced, section, unitAttr } from '../ui.js';
 import { icon, badge, taler } from '../icons.js';
 import { esc, wholePercent } from '../util.js';
+import { tr, T, count, spoken } from '../i18n.js';
 
-const PARTS = [['cards', 'Lernkarten'], ['formulas', 'Formeln']];
+const PARTS = [['cards', T('Lernkarten')], ['formulas', T('Formeln')]];
 const open = new Set();
 let wanted = null;
 /** Vom Lernpfad aus: Lernkarten dieser Einheit aufschlagen */
@@ -30,9 +31,9 @@ const marked = (pieces) => pieces.map(([t, hit]) => (hit ? `<mark>${esc(t)}</mar
 
 /** Alle Formeln auf einen Blick; antippen öffnet die Lernkarte */
 const collection = () =>
-  formulas().map(({ unit, topics }) => `<div ${unitAttr(unit, 'ku formulas')}><h2 class="foldhead"><span class="nr">${unit + 1}</span><span>${esc(UNITS[unit].title)}</span></h2>
+  formulas().map(({ unit, topics }) => `<div ${unitAttr(unit, 'ku formulas')}><h2 class="foldhead"><span class="nr">${unit + 1}</span><span>${esc(tr(UNITS[unit].title))}</span></h2>
     <ul>${topics.map(({ id, formulas: list }) => {
-      const title = esc(SKILLS[id].title);
+      const title = esc(tr(SKILLS[id].title));
       return `<li><button class="press" data-card="${id}" aria-label="${title}${list[0][0] === '=' ? '' : ':'} ${esc(list.map(spoken).join('; '))}"><span><small>${title}</small>${list.map((f) => `<b>${equation(esc(f))}</b>`).join('')}</span>${icon('right', 'right')}</button></li>`;
     }).join('')}</ul></div>`).join('');
 
@@ -43,11 +44,11 @@ export function knowView(page) {
   let shown = '';
 
   function build() {
-    page.innerHTML = `<h1 class="e">Wissen</h1>
-      <form class="find e" role="search">${icon('search')}<input type="search" placeholder="Thema, Formel oder Begriff" aria-label="Lernkarten durchsuchen" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="wipe" aria-label="Suche löschen" hidden>${icon('x')}</button></form>
+    page.innerHTML = `<h1 class="e">${tr('Wissen')}</h1>
+      <form class="find e" role="search">${icon('search')}<input type="search" placeholder="${tr('Thema, Formel oder Begriff')}" aria-label="${tr('Lernkarten durchsuchen')}" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="wipe" aria-label="${tr('Suche löschen')}" hidden>${icon('x')}</button></form>
       <p class="vh" role="status"></p>
       <div class="hits" hidden></div>
-      <div class="browse stack"><div class="seg e" role="radiogroup" aria-label="Ansicht" style="--n:${PARTS.length};--i:1">${PARTS.map(([id, name]) => `<button role="radio" data-v="${id}">${name}</button>`).join('')}</div>
+      <div class="browse stack"><div class="seg e" role="radiogroup" aria-label="${tr('Ansicht')}" style="--n:${PARTS.length};--i:1">${PARTS.map(([id, name]) => `<button role="radio" data-v="${id}">${tr(name)}</button>`).join('')}</div>
       ${PARTS.map(([id]) => `<div class="stack" data-part="${id}"></div>`).join('')}</div>`;
     input = $('.find input', page);
     input.addEventListener('input', find);
@@ -78,10 +79,10 @@ export function knowView(page) {
     $('.browse', page).hidden = on;
     const list = on ? search(input.value) : [];
     const html = list.length
-      ? `<h2 class="vh">Treffer</h2><div class="ku"><ul>${list.map((h) => row(h.id, marked(h.title), h.kind === 'f' ? equation(marked(h.text)) : marked(h.text), h.kind === 'f' ? 'fx' : '')).join('')}</ul></div>`
-      : on ? `<div class="empty">${taler('think', 88, { still: true })}<h2>Nichts gefunden</h2><p>Versuch es mit einem kürzeren Wort, zum Beispiel „Zins“ oder „Rabatt“.</p></div>` : '';
+      ? `<h2 class="vh">${tr('Suchergebnisse')}</h2><div class="ku"><ul>${list.map((h) => row(h.id, marked(h.title), h.kind === 'f' ? equation(marked(h.text)) : marked(h.text), h.kind === 'f' ? 'fx' : '')).join('')}</ul></div>`
+      : on ? `<div class="empty">${taler('think', 88, { still: true })}<h2>${tr('Nichts gefunden')}</h2><p>${tr('Versuch es mit einem kürzeren Wort, zum Beispiel „Zins“ oder „Rabatt“.')}</p></div>` : '';
     if (html !== shown) box.innerHTML = shown = html;
-    $('[role="status"]', page).textContent = !on ? '' : list.length ? `${list.length} Treffer` : 'Nichts gefunden';
+    $('[role="status"]', page).textContent = !on ? '' : list.length ? count(list.length, 'Treffer', 'Treffer') : tr('Nichts gefunden');
   }
   function clear() {
     input.value = '';
@@ -131,12 +132,12 @@ export function knowView(page) {
     if (!input) build();
     const S = store.S;
     const weak = weaknesses(S, 2);
-    $('[data-part="cards"]', page).innerHTML = `${weak.length ? `${section('Nochmal ansehen')}
-      <div class="ku e" style="--i:2"><ul>${weak.map((w) => row(w.id, esc(w.title), `zuletzt ${wholePercent(w.acc)}\u00a0% richtig`)).join('')}</ul></div>${section('Alle Einheiten')}` : ''}
+    $('[data-part="cards"]', page).innerHTML = `${weak.length ? `${section(tr('Nochmal ansehen'))}
+      <div class="ku e" style="--i:2"><ul>${weak.map((w) => row(w.id, esc(tr(w.title)), tr(`zuletzt ${wholePercent(w.acc)}\u00a0% richtig`))).join('')}</ul></div>${section(tr('Alle Einheiten'))}` : ''}
       ${UNITS.map((u, ui) => {
         const on = open.has(ui);
-        return `<div ${unitAttr(ui, `ku e${on ? ' open' : ''}`, `--i:${ui + 2}`)} data-u="${ui}"><h2><button class="foldhead" aria-expanded="${on}"><span class="nr">${ui + 1}</span><span>${esc(u.title)}</span>${unitDone(S, ui) ? icon('done', 'ok') + '<span class="vh">geschafft</span>' : ''}${icon('down', 'down')}</button></h2>
-          <div class="fold"${on ? '' : ' inert'}><ul>${u.skills.map((s) => row(s.id, esc(s.title), esc(s.desc))).join('')}</ul></div></div>`;
+        return `<div ${unitAttr(ui, `ku e${on ? ' open' : ''}`, `--i:${ui + 2}`)} data-u="${ui}"><h2><button class="foldhead" aria-expanded="${on}"><span class="nr">${ui + 1}</span><span>${esc(tr(u.title))}</span>${unitDone(S, ui) ? icon('done', 'ok') + '<span class="vh">' + tr('geschafft') + '</span>' : ''}${icon('down', 'down')}</button></h2>
+          <div class="fold"${on ? '' : ' inert'}><ul>${u.skills.map((s) => row(s.id, esc(tr(s.title)), esc(tr(s.desc)))).join('')}</ul></div></div>`;
       }).join('')}`;
   }
   return {

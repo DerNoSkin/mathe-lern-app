@@ -1,5 +1,7 @@
 // Eigene SVG-Symbole (den SF-Symbolen der iPhone-App nachempfunden), Maskottchen „Taler“ und Goldmünze.
 
+import { extra } from './i18n.js';
+
 const F = 'fill="currentColor" stroke="none"';
 const E = F + ' fill-rule="evenodd"';
 // Aussparung in gefüllten Symbolen: Farbe des Untergrunds (--cut)
@@ -38,6 +40,7 @@ const P = {
   share: '<path d="M12 14.5V2.8M8 6.3l4-4 4 4M7.5 9.5H6A1.8 1.8 0 0 0 4.2 11.3v8.2A1.8 1.8 0 0 0 6 21.3h12a1.8 1.8 0 0 0 1.8-1.8v-8.2A1.8 1.8 0 0 0 18 9.5h-1.5"/>',
   paste: '<path d="M9 4.5H6.7A1.7 1.7 0 0 0 5 6.2v13.6a1.7 1.7 0 0 0 1.7 1.7h10.6a1.7 1.7 0 0 0 1.7-1.7V6.2a1.7 1.7 0 0 0-1.7-1.7H15"/><rect x="9" y="2.5" width="6" height="4" rx="1.2"/>',
   phone: `<path ${E} d="M8.2 1.5h7.6A2.2 2.2 0 0 1 18 3.7v16.6a2.2 2.2 0 0 1-2.2 2.2H8.2A2.2 2.2 0 0 1 6 20.3V3.7a2.2 2.2 0 0 1 2.2-2.2zm2.3 1.8a.6.6 0 0 0 0 1.2h3a.6.6 0 0 0 0-1.2z"/>`,
+  globe: `<circle cx="12" cy="12" r="9.3"/><path d="M2.9 12h18.2M12 2.7c2.7 2.6 4 5.7 4 9.3s-1.3 6.7-4 9.3c-2.7-2.6-4-5.7-4-9.3s1.3-6.7 4-9.3z"/>`,
   vibe: `<path ${F} d="M9.2 3.5h5.6A1.7 1.7 0 0 1 16.5 5.2v13.6a1.7 1.7 0 0 1-1.7 1.7H9.2a1.7 1.7 0 0 1-1.7-1.7V5.2a1.7 1.7 0 0 1 1.7-1.7z"/><path d="M4.7 8.5v7M1.7 10.5v3M19.3 8.5v7M22.3 10.5v3"/>`,
   del: '<path d="M9.2 5h10A2.3 2.3 0 0 1 21.5 7.3v9.4a2.3 2.3 0 0 1-2.3 2.3h-10c-.6 0-1.2-.3-1.6-.7L2.6 12l5-6.3C8 5.3 8.6 5 9.2 5zM12 9.3l5.4 5.4M17.4 9.3L12 14.7"/>',
   clock: `${DISC}<path ${CUT} d="M12 6.5V12H8.3"/>`,
@@ -86,8 +89,9 @@ export const coin = () =>
 /** Rechenzeichen oder Symbol einer Fertigkeit in einem Kreis von size Punkten */
 export function symbol(skill, size) {
   if (!skill.sym) return `<span class="sym" style="font-size:${size * 0.85}px">${named(skill.icon || 'star')}</span>`;
-  const n = [...skill.sym].length;
-  return `<span class="sym" style="font-size:${size * (n >= 3 ? 0.62 : n === 2 ? 0.8 : 1)}px">${skill.sym.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`;
+  const sym = extra('symbols')?.[skill.sym] ?? skill.sym;
+  const n = [...sym].length;
+  return `<span class="sym" style="font-size:${size * (n >= 3 ? 0.62 : n === 2 ? 0.8 : 1)}px">${sym.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`;
 }
 
 /** Runde Münze mit Symbol (Listen, Karten) */

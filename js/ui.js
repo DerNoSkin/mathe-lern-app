@@ -2,6 +2,7 @@
 import { UNITS } from './curriculum/index.js';
 import { icon } from './icons.js';
 import { esc } from './util.js';
+import { tr } from './i18n.js';
 
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -150,7 +151,7 @@ export function sheet(html, { onClick, label = '', vars = '' } = {}) {
 }
 
 /** Rückfrage wie in iOS. Ergebnis: true (ok) oder false. Der Dialog lässt sich über signal von außen schließen. */
-export function ask({ title, text = '', ok = 'OK', cancel = 'Abbrechen', destructive = false, signal }) {
+export function ask({ title, text = '', ok = 'OK', cancel = tr('Abbrechen'), destructive = false, signal }) {
   return new Promise((resolve) => {
     const dlg = h(`<dialog class="alert" role="alertdialog" aria-labelledby="al-t" aria-describedby="al-x"><h2 id="al-t">${esc(title)}</h2>${text ? `<p id="al-x">${esc(text)}</p>` : ''}
       <div>${cancel ? `<button data-v="0">${esc(cancel)}</button>` : ''}<button data-v="1" class="${destructive ? 'destructive' : 'primary'}">${esc(ok)}</button></div></dialog>`);

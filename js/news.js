@@ -1,6 +1,13 @@
 // Was ist neu? Erscheint nach jedem Update einmal und steht im Profil zum Nachlesen.
-// Neueste Version zuerst. Dieselbe Liste steht in News.swift; beide Apps tragen dieselbe Versionsnummer (iOS: project.yml).
+// Neueste Version zuerst. Dieselbe Liste steht in News.swift; die iPhone-App (iOS: project.yml) kann eine Version zurückliegen.
 export const NEWS = [
+  {
+    version: '2.3',
+    date: '2026-12-27',
+    items: [
+      { icon: 'globe', tint: 'pri', title: 'Englisch und Polnisch', text: 'Kopfkapital spricht jetzt drei Sprachen. Umstellen kannst du im Profil unter „Sprache“.' },
+    ],
+  },
   {
     version: '2.2',
     date: '2026-12-24',

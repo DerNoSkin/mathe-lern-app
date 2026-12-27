@@ -3,12 +3,13 @@
 import { NODES, UNITS, LEVELS } from './curriculum/index.js';
 import { HISTORY, dayActive, historyWindow, currentAcc, skillLv, unitDone, unitProgress, bestStreak } from './state.js';
 import { questDays } from './quests.js';
-import { addDays, dayStr, dayCount, monday, weekday, shortDate, monthDate, WEEKDAYS, MONTHS_SHORT } from './util.js';
+import { addDays, dayStr, dayCount, monday } from './util.js';
+import { tr, T, dayName, shortDate, monthDate, monthName } from './i18n.js';
 
 export const RANGES = [
-  { id: 'week', title: '7 Tage', length: 7 },
-  { id: 'month', title: '30 Tage', length: 30 },
-  { id: 'all', title: 'Gesamt', length: null },
+  { id: 'week', title: T('7 Tage'), length: 7 },
+  { id: 'month', title: T('30 Tage'), length: 30 },
+  { id: 'all', title: T('Gesamt'), length: null },
 ];
 const ALL = UNITS.flatMap((u, unit) => u.skills.map((s) => ({ id: s.id, title: s.title, unit })));
 
@@ -66,7 +67,7 @@ export function series(s, range, today = dayStr()) {
   if (n) {
     return Array.from({ length: n }, (_, k) => {
       const d = addDays(today, k - (n - 1));
-      const wd = WEEKDAYS[weekday(d)];
+      const wd = dayName(d);
       return { id: d, label: n <= 7 ? wd : shortDate(d), detail: `${wd}, ${shortDate(d)}`, stats: period(s, d, d), current: d === today };
     });
   }
@@ -90,7 +91,7 @@ export function series(s, range, today = dayStr()) {
   const out = [];
   while (m <= last) {
     const next = monthsBack(m, -1);
-    out.push({ id: m, label: MONTHS_SHORT[+m.slice(5, 7) - 1], detail: monthDate(m), stats: period(s, m, addDays(next, -1)), current: m === last });
+    out.push({ id: m, label: monthName(+m.slice(5, 7)), detail: monthDate(m), stats: period(s, m, addDays(next, -1)), current: m === last });
     m = next;
   }
   return out;
@@ -213,11 +214,11 @@ export function records(s) {
 }
 
 const PARTS = [
-  ['Morgens', '5–11 Uhr', [5, 6, 7, 8, 9, 10]],
-  ['Mittags', '11–14 Uhr', [11, 12, 13]],
-  ['Nachmittags', '14–18 Uhr', [14, 15, 16, 17]],
-  ['Abends', '18–23 Uhr', [18, 19, 20, 21, 22]],
-  ['Nachts', '23–5 Uhr', [23, 0, 1, 2, 3, 4]],
+  [T('Morgens'), T('5–11 Uhr'), [5, 6, 7, 8, 9, 10]],
+  [T('Mittags'), T('11–14 Uhr'), [11, 12, 13]],
+  [T('Nachmittags'), T('14–18 Uhr'), [14, 15, 16, 17]],
+  [T('Abends'), T('18–23 Uhr'), [18, 19, 20, 21, 22]],
+  [T('Nachts'), T('23–5 Uhr'), [23, 0, 1, 2, 3, 4]],
 ];
 /** Lektionen nach Tageszeit */
 export const dayParts = (s) => PARTS.map(([title, hours, list]) => ({ title, hours, lessons: list.reduce((n, h) => n + (s.hours[h] || 0), 0) }));

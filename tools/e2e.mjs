@@ -1,5 +1,5 @@
 // Ende-zu-Ende-Test der Web-App im nachgebildeten iPhone (Playwright + Chromium).
-// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, tabs, wissen, pruefung, eigenes, einheit12, weiter, aufgaben, klein, offline,
+// npm run e2e [name …] – ohne Namen laufen alle Abläufe gleichzeitig (start, englisch, polnisch, tabs, wissen, pruefung, eigenes, einheit12, weiter, aufgaben, klein, offline,
 // abgleich, sicherung, konto)
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
@@ -19,8 +19,8 @@ class Run {
     if (!cond) this.fails++;
     this.lines.push(`  ${cond ? '✓' : '✗'} ${msg}`);
   }
-  async open(url, { init, arg, context } = {}) {
-    const ctx = context || (await this.browser.newContext({ ...devices['iPhone 13'], locale: 'de-DE', timezoneId: 'Europe/Berlin', permissions: ['clipboard-read', 'clipboard-write'] }));
+  async open(url, { init, arg, context, locale = 'de-DE' } = {}) {
+    const ctx = context || (await this.browser.newContext({ ...devices['iPhone 13'], locale, timezoneId: 'Europe/Berlin', permissions: ['clipboard-read', 'clipboard-write'] }));
     if (init) await ctx.addInitScript(init, arg);
     const page = await ctx.newPage();
     page.setDefaultTimeout(6000);
@@ -52,6 +52,7 @@ async function answer(page, right = true) {
 /** „Weiter“ erst antippen, wenn das Feld steht: Solange es hereinfährt, scrollt Playwright danach und tippt daneben */
 async function next(page) {
   await page.waitForFunction(() => document.querySelector('.panel:not([inert])')?.getAnimations().length === 0);
+  if (await page.locator('.panel.no').count()) await page.waitForTimeout(420); // der Lösungsweg nimmt nicht sofort einen Tipp an
   await page.tap('.panel:not([inert]) .next');
 }
 async function lesson(page, wrong = []) {
@@ -82,7 +83,7 @@ async function results(page) {
 }
 async function onboard(page, goal = 30) {
   await page.waitForTimeout(400); // erst nach kurzer Zeit antippbar (Schutz vor Doppeltipps)
-  await page.tap('text=Los geht’s');
+  await page.tap('[data-go="goal"]');
   await page.tap(`[data-goal="${goal}"]`);
   await page.waitForTimeout(400);
   await page.tap('[data-go="level"]');
@@ -94,7 +95,7 @@ async function begin(page) {
   const there = () => page.evaluate(() => kk.store.screen?.name === 'lesson');
   for (let k = 0; k < 15 && !(await there()); k++) {
     await page.waitForTimeout(400);
-    await page.locator('text=Los geht’s >> visible=true').tap({ timeout: 1000 }).catch(() => {});
+    await page.locator('.cardfoot [data-a="go"]').tap({ timeout: 1000 }).catch(() => {});
   }
   if (!(await there())) throw new Error('Lektion öffnet sich nicht');
 }
@@ -135,8 +136,152 @@ async function seed(page) {
   await page.reload();
 }
 
+/** Alle Bildschirme in einer anderen Sprache: Es bleibt kein deutscher Text übrig und nichts ragt hinaus */
+async function language(t, id, locale, words) {
+  const page = await t.open(HOME + '?test&still&blitz=1500', { locale });
+  const left = new Set();
+  const look = async (where) => {
+    for (const k of await page.evaluate(() => [...kk.missing])) left.add(k);
+    if (await wide(page)) t.ok(false, `${where} ragt hinaus`);
+    const bad = await page.evaluate(() => /undefined|NaN|\{\d|%[a-d]\b/.exec(document.body.innerText)?.[0]);
+    if (bad) t.ok(false, `${where}: „${bad}“`);
+  };
+  const shut = async () => {
+    await page.evaluate(() => document.querySelector('dialog.sheet').shut());
+    await page.waitForFunction(() => !document.querySelector('dialog'));
+  };
+  const shown = () => page.evaluate(() => [document.documentElement.lang, document.querySelector('.hello h2').textContent]);
+  await page.waitForSelector('.hello h2');
+  const [first, title] = await shown();
+  t.ok(first === id && title.includes(words.hello), `neues Gerät startet in seiner Sprache: ${title}`);
+  await page.tap('[data-lang="de"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'de');
+  t.ok((await shown())[1].startsWith('Kopfrechnen') && (await page.locator('.ostep').count()) === 1, 'auf der ersten Seite umstellen');
+  await page.tap(`[data-lang="${id}"]`);
+  await page.waitForFunction((x) => document.documentElement.lang === x, id);
+  await page.tap('[data-a="have"]');
+  await look('Lernstand übernehmen');
+  await page.tap('dialog [data-a="code"]');
+  await page.waitForSelector('dialog textarea');
+  await page.fill('dialog textarea', 'KK1:kaputt');
+  await page.tap('dialog [data-a="use"]');
+  await page.waitForSelector('dialog.alert');
+  await look('kaputter Code');
+  await reply(page, 1);
+  await shut();
+  for (const go of ['goal', 'level', 'pick']) {
+    await page.tap(`[data-go="${go}"]`);
+    await look('Einstieg');
+  }
+  await page.tap('[data-a="back"]');
+  await page.tap('[data-start="0"]');
+  await look('Lernkarte');
+  await begin(page);
+  // Tipp, falsche Antwort mit Lösungsweg, Abbrechen
+  await page.tap('.lesson .help');
+  await answer(page, false);
+  await page.tap('.check');
+  await look('Lösungsweg');
+  await next(page);
+  await page.tap('.lhead .xbtn >> nth=0');
+  await page.waitForSelector('dialog.alert');
+  await look('Rückfrage');
+  await reply(page, 0);
+  await lesson(page);
+  for (let k = 0; k < 9 && (await page.evaluate(() => kk.store.screen?.name === 'results')); k++) {
+    await look('Ergebnis');
+    if (!k) {
+      await page.tap('.result .look');
+      await look('Fehler zum Nachlesen');
+      await shut();
+    }
+    await page.waitForTimeout(420);
+    await page.locator('.result:not([inert]) .btn').tap();
+  }
+  await seed(page);
+  await page.waitForSelector('#t-learn'); // das Wörterbuch lädt vor dem ersten Bild
+  t.ok((await page.evaluate(() => document.documentElement.lang)) === id, 'die Sprache bleibt nach dem Neuladen');
+  for (const [n, sheet] of [['.node.cur button', 1], ['.node.done button', 1], ['.node.lock button', 1], ['.jump:visible', 1], ['.pins button', 1]]) {
+    await page.locator(n).first().tap();
+    await page.waitForSelector('dialog.sheet');
+    await look('Blatt ' + n);
+    await shut();
+  }
+  if (await page.locator('.wbar [data-a="week"]').count()) {
+    await page.tap('.wbar [data-a="week"]');
+    await look('Wochenrückblick');
+    await shut();
+  }
+  await tab(page, 'train');
+  await look('Training');
+  await page.tap('[data-a="choose"]');
+  await look('Eigenes Training');
+  await shut();
+  for (const kind of ['exam', 'mistakes', 'daily', 'blitz']) {
+    await tab(page, 'train');
+    await page.tap(`[data-a="${kind}"]`);
+    await page.waitForFunction(() => kk.store.screen?.name === 'lesson');
+    if (kind === 'blitz') {
+      await answer(page);
+      await page.tap('.check');
+      await page.waitForFunction(() => kk.store.screen?.name === 'results');
+    } else if (kind === 'exam') {
+      for (let k = 0; k < 20; k++) {
+        await answer(page, k % 4 > 0);
+        await page.tap('.check');
+        await look('Probeprüfung');
+      }
+      await page.waitForFunction(() => kk.store.screen?.name === 'results');
+    } else await lesson(page, [0]);
+    await look('Ergebnis ' + kind);
+    await results(page);
+  }
+  await tab(page, 'know');
+  await page.fill('#p-know input', words.search);
+  t.ok((await page.locator('#p-know .hits mark').count()) > 0, `Suche findet „${words.search}“`);
+  await look('Suche');
+  await page.fill('#p-know input', '');
+  await page.tap('[data-v="formulas"]');
+  await look('Formeln');
+  await tab(page, 'stats');
+  for (const range of ['month', 'all', 'week']) {
+    await page.tap(`[data-range="${range}"]`);
+    await look('Statistik');
+  }
+  await tab(page, 'profile');
+  await look('Profil');
+  await page.tap('[data-a="sync-setup"]');
+  await look('Abgleich');
+  await shut();
+  await page.tap('[data-a="reset"]');
+  await look('Zurücksetzen');
+  await reply(page, 0);
+  await page.tap('[data-a="news"]');
+  await look('Das ist neu');
+  await page.tap('.news [data-a="close"]');
+  await page.waitForFunction(() => !kk.store.screen);
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const x of ['learn', 'train', 'know', 'stats', 'profile']) {
+    await tab(page, x);
+    await look(`${x} auf 320 Pixel`);
+  }
+  t.ok(!left.size, left.size ? `nicht übersetzt: ${[...left].slice(0, 12).join(' | ')}` : 'jeder Text ist übersetzt');
+  // Im Profil zurück auf Deutsch: Man bleibt im Profil, und der Lernstand bleibt gleich
+  const before = JSON.stringify(await state(page));
+  await page.tap('.set [data-lang="de"]');
+  await page.waitForFunction(() => document.documentElement.lang === 'de');
+  t.ok((await page.textContent('#p-profile h1')) === 'Dein Fortschritt' && (await page.textContent('#t-learn')) === 'Lernen' && JSON.stringify(await state(page)) === before, 'im Profil umstellen: gleiche Seite, gleicher Lernstand');
+  // Wer schon auf Deutsch lernt, behält Deutsch, auch auf einem anderssprachigen Gerät
+  await page.evaluate(() => localStorage.removeItem('kopfkapital.sprache'));
+  await page.reload();
+  t.ok((await page.evaluate(() => document.documentElement.lang)) === 'de', 'nach dem Update bleibt Deutsch eingestellt');
+}
+
 // ---------- Abläufe ----------
 const runs = {
+  englisch: (t) => language(t, 'en', 'en-GB', { hello: 'arithmetic', search: 'interest' }),
+  polnisch: (t) => language(t, 'pl', 'pl-PL', { hello: 'pamięci', search: 'odsetki' }),
+
   async start(t) {
     const page = await t.open(HOME + '?test');
     await onboard(page);

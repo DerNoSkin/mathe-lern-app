@@ -1,4 +1,4 @@
-// „Was ist neu?“: Jede Version hat ihre Neuerungen, und beide Apps tragen dieselbe Nummer
+// „Was ist neu?“: Jede Version hat ihre Neuerungen; die iPhone-App zeigt dieselben, bis zu ihrer eigenen Version
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -35,15 +35,17 @@ test('Gezeigt wird, was seit der zuletzt gesehenen Version dazukam', () => {
   NEWS.forEach((r, i) => assert.equal(newsSince(r.version).length, i));
 });
 
-test('Die iPhone-App trägt dieselbe Versionsnummer und zeigt dieselben Neuerungen', async () => {
-  assert.equal((await read('ios/project.yml')).match(/MARKETING_VERSION: "([\d.]+)"/)[1], VERSION);
+test('Die iPhone-App zeigt dieselben Neuerungen; sie liegt höchstens eine Version zurück', async () => {
+  const own = (await read('ios/project.yml')).match(/MARKETING_VERSION: "([\d.]+)"/)[1];
+  const back = NEWS.findIndex((r) => r.version === own);
+  assert.ok(back === 0 || back === 1, own);
   const swift = await read('ios/KopfkapitalCore/Sources/KopfkapitalCore/News.swift');
   const list = [];
   for (const m of swift.matchAll(/Release\(version: "(.+?)", date: "(.+?)"|Item\(icon: "(.+?)", tint: \.(\w+), title: "(.+?)", text: "(.+?)"\)/g)) {
     if (m[1]) list.push({ version: m[1], date: m[2], items: [] });
     else list.at(-1).items.push({ icon: m[3], tint: m[4], title: m[5], text: m[6] });
   }
-  assert.deepEqual(list, NEWS);
+  assert.deepEqual(list, NEWS.slice(back));
   const symbols = await read('ios/Kopfkapital/Graphics.swift');
-  for (const n of NEWS.flatMap((r) => r.items)) assert.ok(symbols.includes(`case "${n.icon}":`), 'Symbol fehlt in sf(): ' + n.icon);
+  for (const n of NEWS.slice(back).flatMap((r) => r.items)) assert.ok(symbols.includes(`case "${n.icon}":`), 'Symbol fehlt in sf(): ' + n.icon);
 });

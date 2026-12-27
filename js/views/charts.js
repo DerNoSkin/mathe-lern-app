@@ -3,6 +3,7 @@ import { $, reduced } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../sound.js';
 import { esc } from '../util.js';
+import { tr } from '../i18n.js';
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
@@ -110,7 +111,7 @@ export function chartCard(box, { title, make, height }) {
   let last = null;
   const sel = selection(() => draw());
   box.innerHTML = `<div class="chead"><h2>${title}</h2><div><b></b><span></span></div></div><div class="chart grow" style="height:${height}px"></div>
-    <div class="tab"><button class="foldhead" aria-expanded="false">Als Tabelle anzeigen${icon('right', 'right')}</button><div class="fold" inert><ul class="rows"></ul></div></div>`;
+    <div class="tab"><button class="foldhead" aria-expanded="false">${tr('Als Tabelle anzeigen')}${icon('right', 'right')}</button><div class="fold" inert><ul class="rows"></ul></div></div>`;
   const chart = $('.chart', box);
   function draw() {
     const m = make(sel.id);

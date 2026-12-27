@@ -8,8 +8,9 @@ import { readChoice, choicePool, customXP } from './custom.js';
 import { hints } from './hints.js';
 import { quests } from './quests.js';
 import { pick, dayStr, dayNumber, fmtTyping } from './util.js';
+import { tr, T } from './i18n.js';
 
-export const PRAISE = ['Richtig!', 'Stark!', 'Genau!', 'Sauber gerechnet!', 'Perfekt!', 'Klasse!', 'Treffer!'];
+export const PRAISE = [T('Richtig!'), T('Stark!'), T('Genau!'), T('Sauber gerechnet!'), T('Perfekt!'), T('Klasse!'), T('Treffer!')];
 export const BLITZ_MS = 60000;
 /** Längste gezählte Antwortzeit und Lesezeit: Wer die App zwischendurch verlässt, verfälscht die Statistik nicht. */
 export const ANSWER_CAP = 60000;
@@ -25,7 +26,7 @@ const NO_HINTS = ['blitz', 'exam', 'jump'];
 /** Note nach dem 100-Punkte-Schlüssel der IHK */
 export function grade(points) {
   const n = [92, 81, 67, 50, 30, 0].findIndex((min) => points >= min) + 1;
-  return { n, text: ['sehr gut', 'gut', 'befriedigend', 'ausreichend', 'mangelhaft', 'ungenügend'][n - 1], passed: n <= 4 };
+  return { n, text: [T('sehr gut'), T('gut'), T('befriedigend'), T('ausreichend'), T('mangelhaft'), T('ungenügend')][n - 1], passed: n <= 4 };
 }
 
 const span = (from, to, cap) => Math.round(Math.min(cap, Math.max(0, to - from)));
@@ -236,13 +237,13 @@ export class Lesson {
     return this.activeMs + (this.phase === 'feedback' && this.answeredAt !== null ? span(this.answeredAt, now, DWELL_CAP) : 0);
   }
 
-  /** Text unter „Nicht ganz“ bzw. bei einer Combo */
+  /** Text unter „Nicht ganz“ bzw. bei einer Combo, schon übersetzt */
   get feedbackSub() {
     const q = this.question;
     let sub = '';
-    if (q.type === 'tf') sub = this.ok && q.correct === true ? '' : q.answerText;
-    else if (!this.ok) sub = `Richtig ist: ${q.answerText}`;
-    if (this.ok && !this.hints && this.combo >= 3) sub = `${this.combo} richtig in Folge!${sub ? ' ' + sub : ''}`;
+    if (q.type === 'tf') sub = this.ok && q.correct === true ? '' : tr(q.answerText);
+    else if (!this.ok) sub = tr('Richtig ist: %a', tr(q.answerText));
+    if (this.ok && !this.hints && this.combo >= 3) sub = tr(`${this.combo} richtig in Folge!`) + (sub && ` ${sub}`);
     return sub;
   }
 

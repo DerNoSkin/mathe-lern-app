@@ -5,20 +5,20 @@ import { $, h, unitAttr, xpTag } from '../ui.js';
 import { icon, badge } from '../icons.js';
 import { skillLv } from '../state.js';
 import { esc, rich } from '../util.js';
-import { spoken } from '../search.js';
+import { tr, spoken } from '../i18n.js';
 
 /** Formel an =, ≈ oder → teilen, falls sie nicht in eine Zeile passt */
 function formula(t) {
   const m = t.match(/^(.*?)\s*([=≈→])\s*(.*)$/);
-  return `<div class="formula" role="img" aria-label="Formel: ${esc(spoken(t))}"${m ? ` data-l="${esc(m[1])} ${m[2]}" data-r="${esc(m[3])}"` : ''}><span>${rich(t)}</span></div>`;
+  return `<div class="formula" role="img" aria-label="${esc(tr('Formel: %a', spoken(t)))}"${m ? ` data-l="${esc(m[1])} ${m[2]}" data-r="${esc(m[3])}"` : ''}><span>${rich(t)}</span></div>`;
 }
 
 const block = (b) => {
-  if (b.p) return `<p>${rich(b.p)}</p>`;
-  if (b.f) return formula(b.f);
-  if (b.ex) return `<div class="example"><small>BEISPIEL</small><h2>${rich(b.ex)}</h2><ol>${b.steps.map((s, i) => `<li><b>${i + 1}</b><span>${rich(s)}</span></li>`).join('')}</ol></div>`;
-  if (b.tip) return `<div class="tip">${icon('bulb')}<p>${rich(b.tip)}</p></div>`;
-  if (b.table) return `<div class="table"><table>${b.table.map((r) => `<tr>${r.map((c) => `<td>${rich(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  if (b.p) return `<p>${rich(tr(b.p))}</p>`;
+  if (b.f) return formula(tr(b.f));
+  if (b.ex) return `<div class="example"><small>${tr('BEISPIEL')}</small><h2>${rich(tr(b.ex))}</h2><ol>${b.steps.map((s, i) => `<li><b>${i + 1}</b><span>${rich(tr(s))}</span></li>`).join('')}</ol></div>`;
+  if (b.tip) return `<div class="tip">${icon('bulb')}<p>${rich(tr(b.tip))}</p></div>`;
+  if (b.table) return `<div class="table"><table>${b.table.map((r) => `<tr>${r.map((c) => `<td>${rich(tr(c))}</td>`).join('')}</tr>`).join('')}</table></div>`;
   return '';
 };
 
@@ -26,16 +26,16 @@ export function cardView({ id, intro }) {
   const s = SKILLS[id];
   const started = skillLv(store.S, id) >= 1;
   const el = h(`<div ${unitAttr(s.unit, 'screen first')}>
-    <div class="cardhead"><button class="xbtn press" data-a="close" aria-label="Schließen">${icon(intro ? 'x' : 'left')}</button>${intro ? 'Neue Fertigkeit' : 'Lernkarte'}</div>
+    <div class="cardhead"><button class="xbtn press" data-a="close" aria-label="${tr('Schließen')}">${icon(intro ? 'x' : 'left')}</button>${intro ? tr('Neue Fertigkeit') : tr('Lernkarte')}</div>
     <div class="scroll"><div class="lcard">
-      <header class="e">${badge(s, 72)}<div><small>Einheit ${s.unit + 1} · ${esc(UNITS[s.unit].title)}</small><h1 tabindex="-1">${esc(s.title)}</h1><p>${esc(s.desc)}</p></div></header>
+      <header class="e">${badge(s, 72)}<div><small>${tr(`Einheit ${s.unit + 1} · %a`, esc(tr(UNITS[s.unit].title)))}</small><h1 tabindex="-1">${esc(tr(s.title))}</h1><p>${esc(tr(s.desc))}</p></div></header>
       ${s.card.map((b, i) => block(b).replace(/^<(\w+)/, `<$1 style="--i:${i + 1}"`).replace(/^(<\w+ style="[^"]*")( class="([^"]*)")?/, (_, a, __, c) => `${a} class="e${c ? ' ' + c : ''}"`)).join('')}
     </div></div>
     <div class="cardfoot">${intro
-      ? '<button class="btn unit" data-a="go">Los geht’s</button>'
+      ? '<button class="btn unit" data-a="go">' + tr('Los geht’s') + '</button>'
       : started
-        ? `<button class="btn unit" data-a="practice">${icon('dumbbell')}Jetzt üben${xpTag(10)}</button>`
-        : '<button class="ghost soft" data-a="close">Schließen</button>'}</div>
+        ? `<button class="btn unit" data-a="practice">${icon('dumbbell')}${tr('Jetzt üben')}${xpTag(10)}</button>`
+        : '<button class="ghost soft" data-a="close">' + tr('Schließen') + '</button>'}</div>
   </div>`);
   let acted = false;
   const act = (a) => {

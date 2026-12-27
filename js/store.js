@@ -9,6 +9,7 @@ import { NEWS, VERSION, newsSince } from './news.js';
 import { setSound, setHaptics } from './sound.js';
 import { shutSheets, toast, TEST } from './ui.js';
 import { dayStr } from './util.js';
+import { loadLang, saveLang, tr } from './i18n.js';
 
 /** Auswahl fürs eigene Training: bleibt auf diesem Gerät, der Lernstand soll davon nicht wachsen */
 const CUSTOM = 'kopfkapital.training';
@@ -38,7 +39,7 @@ export const store = {
 };
 
 const listeners = new Set();
-/** fn(art): 'state' | 'screen' | 'tab' | 'sync' */
+/** fn(art): 'state' | 'screen' | 'tab' | 'sync' | 'lang' */
 export const listen = (fn) => listeners.add(fn);
 const emit = (what) => listeners.forEach((fn) => fn(what));
 
@@ -181,11 +182,11 @@ export function startCustom(choice) {
 export function quickStart(what) {
   if (!store.S.onboarded || store.screen) return;
   if (what === 'next' && unfinished()) resumeLesson();
-  else if (what === 'next') St.currentNode(store.S) < NODES.length ? startNode(St.currentNode(store.S)) : toast('Du hast alle Lektionen geschafft');
+  else if (what === 'next') St.currentNode(store.S) < NODES.length ? startNode(St.currentNode(store.S)) : toast(tr('Du hast alle Lektionen geschafft'));
   else if (what === 'daily' || what === 'blitz') {
-    if (!St.startedSkills(store.S).length) toast('Schließe erst eine Lektion ab');
+    if (!St.startedSkills(store.S).length) toast(tr('Schließe erst eine Lektion ab'));
     else what === 'daily' ? startDaily() : startBlitz();
-  } else if (what === 'mistakes') St.openMistakes(store.S) ? startMistakes() : toast('Keine Fehler offen');
+  } else if (what === 'mistakes') St.openMistakes(store.S) ? startMistakes() : toast(tr('Keine Fehler offen'));
 }
 
 // ---------- Unterbrochene Lektion ----------
@@ -317,6 +318,17 @@ export function setSetting(name, value) {
   if (store.S.settings[name] === value) return;
   store.S.settings[name] = value;
   commit();
+}
+
+/** Sprache der Oberfläche wechseln (gilt für dieses Gerät) */
+export async function changeLang(id) {
+  try {
+    await loadLang(id);
+  } catch {
+    return toast(tr('Die Sprache konnte nicht geladen werden – bist du online?'), { warn: true });
+  }
+  saveLang(id);
+  emit('lang');
 }
 
 export function startOnboarding() {

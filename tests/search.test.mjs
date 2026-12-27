@@ -1,7 +1,8 @@
 // Tests für Suche und Formelsammlung im Tab „Wissen“
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { search, formulas, fold, spoken, WORDS } from '../js/search.js';
+import { search, formulas, fold, WORDS } from '../js/search.js';
+import { spoken } from '../js/i18n.js';
 import { SKILLS, UNITS } from '../js/curriculum/index.js';
 
 const ids = (q) => search(q).map((h) => h.id);

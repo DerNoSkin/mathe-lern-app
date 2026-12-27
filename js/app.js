@@ -16,13 +16,14 @@ import { cardView } from './views/card.js';
 import { resultsView } from './views/results.js';
 import { onboardingView } from './views/onboarding.js';
 import { newsView } from './views/news.js';
+import { tr, T, count, lang, firstLang, loadLang, missing } from './i18n.js';
 
 const TABS = [
-  ['learn', 'Lernen', 'map', pathView],
-  ['train', 'Training', 'dumbbell', trainView],
-  ['know', 'Wissen', 'book', knowView],
-  ['stats', 'Statistik', 'bars', statsView],
-  ['profile', 'Profil', 'user', profileView],
+  ['learn', T('Lernen'), 'map', pathView],
+  ['train', T('Training'), 'dumbbell', trainView],
+  ['know', T('Wissen'), 'book', knowView],
+  ['stats', T('Statistik'), 'bars', statsView],
+  ['profile', T('Profil'), 'user', profileView],
 ];
 const cover = $('#cover');
 document.documentElement.classList.toggle('still', STILL);
@@ -37,38 +38,71 @@ function topBar() {
   const st = St.streak(S, store.today);
   const x = St.todayXP(S, store.today);
   const g = S.settings.goal;
-  $('#top b').textContent = store.tab === 'learn' ? views.learn.title() : 'Kopfkapital';
   const s = $('#streak');
   const lit = x > 0;
   s.classList.toggle('lit', lit);
-  s.setAttribute('aria-label', `Lernserie: ${st} ${st === 1 ? 'Tag' : 'Tage'}`);
+  s.setAttribute('aria-label', tr('Lernserie: %a', count(st, 'Tag', 'Tage')));
   $('.num', s).textContent = st;
   if (shownStreak !== null && st > shownStreak && !reduced()) play(s, 'hop', 520);
   shownStreak = st;
   const c = $('#goal');
-  const part = Math.min(1, x / g);
-  c.setAttribute('aria-label', `Heute ${x} von ${g} XP`);
+  const done = Math.min(1, x / g);
+  c.setAttribute('aria-label', tr(`Heute ${x} von ${g} XP`));
   $('.num', c).textContent = x;
   $('small', c).textContent = `/${g} XP`;
   const v = $('.v', c);
-  v.style.strokeDasharray = `${part} 1`;
-  v.style.opacity = part > 0 ? 1 : 0;
+  v.style.strokeDasharray = `${done} 1`;
+  v.style.opacity = done > 0 ? 1 : 0;
+  const title = $('#top b');
+  title.textContent = store.tab === 'learn' ? views.learn.title() : 'Kopfkapital';
+  // Passt der Titel nicht ganz neben Serie und Tagesziel, wird er kleiner statt abgeschnitten
+  const goal = $('small', c);
+  goal.hidden = false;
+  const text = document.createRange();
+  text.selectNodeContents(title);
+  for (let px = 19; px >= 11; px--) {
+    title.style.fontSize = `${px}px`;
+    // Genau messen: scrollWidth ist gerundet, und schon ein Bruchteil zu viel kürzt den Titel
+    if (text.getBoundingClientRect().width <= title.getBoundingClientRect().width) break;
+    if (px === 15) goal.hidden = true; // notfalls ohne „/20 XP“
+  }
 }
 
 // ---------- Tabs ----------
 const main = $('#view');
-const pages = {};
-const views = {};
+let pages = {};
+let views = {};
 const tabs = $('#tabs');
-tabs.innerHTML = `<i id="lens"></i>${TABS.map(([id, name, ic]) => `<button role="tab" id="t-${id}" aria-controls="p-${id}" aria-selected="false" data-tab="${id}">${icon(ic)}${name}</button>`).join('')}`;
-for (const [id, name, , make] of TABS) {
-  pages[id] = h(`<section class="page" id="p-${id}" role="tabpanel" aria-label="${name}" hidden></section>`);
-  main.append(pages[id]);
-  views[id] = make(pages[id]);
-}
-const seen = {}; // Tab → Stand (rev), den er zeigt
+let seen = {}; // Tab → Stand (rev), den er zeigt
 const scrolled = {};
 let current = null;
+
+/** Leiste und Tabs in der aktuellen Sprache aufbauen */
+function build() {
+  document.documentElement.lang = lang;
+  document.title = tr('Kopfkapital Rechentrainer');
+  tabs.setAttribute('aria-label', tr('Hauptmenü'));
+  tabs.innerHTML = `<i id="lens"></i>${TABS.map(([id, name, ic]) => `<button role="tab" id="t-${id}" aria-controls="p-${id}" aria-selected="false" data-tab="${id}">${icon(ic)}${tr(name)}</button>`).join('')}`;
+  pages = {};
+  views = {};
+  seen = {};
+  current = null;
+  main.replaceChildren();
+  for (const [id, name, , make] of TABS) {
+    pages[id] = h(`<section class="page" id="p-${id}" role="tabpanel" aria-label="${tr(name)}" hidden></section>`);
+    main.append(pages[id]);
+    views[id] = make(pages[id]);
+  }
+}
+
+/** Sprache gewechselt: alles neu aufbauen, man bleibt, wo man ist */
+function rebuild() {
+  if (current) scrolled[current] = pages[current].scrollTop;
+  delete scrolled.learn; // der Lernpfad sucht seine Stelle selbst
+  build();
+  openTab(false);
+  if (store.screen) showScreen(true);
+}
 
 /** Sichtbaren Tab auffrischen. Er rechnet nur, wenn sich seit dem letzten Mal etwas geändert hat. */
 function refresh() {
@@ -84,7 +118,7 @@ function refresh() {
   }
 }
 
-function openTab() {
+function openTab(fresh = true) {
   const id = store.tab;
   if (current === id) return;
   if (current) {
@@ -96,7 +130,7 @@ function openTab() {
   const page = pages[id];
   const first = seen[id] === undefined;
   page.hidden = false;
-  if (first && !STILL) {
+  if (first && fresh && !STILL) {
     page.classList.add('first');
     after(1300, () => page.classList.remove('first'));
   }
@@ -128,7 +162,8 @@ const MAKE = { lesson: lessonView, card: cardView, results: resultsView, onboard
 let screen = null; // { el, start, stop }
 let opener = null; // hatte vor dem Vollbild den Fokus und bekommt ihn danach zurück
 let returning = 0;
-function showScreen() {
+/** swap: dasselbe Vollbild in einer anderen Sprache, ohne Bewegung */
+function showScreen(swap = false) {
   const want = store.screen;
   const old = screen;
   clearTimeout(returning);
@@ -164,7 +199,7 @@ function showScreen() {
   if (old) {
     old.stop();
     old.el.setAttribute('inert', '');
-    if (reduced()) old.el.remove();
+    if (swap || reduced()) old.el.remove();
     else {
       old.el.classList.add('pull');
       next.el.classList.add('push');
@@ -183,81 +218,91 @@ function showScreen() {
 listen((what) => {
   if (what === 'screen') showScreen();
   else if (what === 'tab') openTab();
+  else if (what === 'lang') rebuild();
   else if (what === 'state') {
     // Unter dem Vollbild bleibt alles stehen, damit der Fortschritt beim Zurückkehren sichtbar wächst
     if (!store.screen) {
       refresh();
       topBar();
     }
-    if (!store.localOK) toast('Der Fortschritt konnte nicht gespeichert werden – ist der Speicher voll?', { warn: true });
+    if (!store.localOK) toast(tr('Der Fortschritt konnte nicht gespeichert werden – ist der Speicher voll?'), { warn: true });
   } else if (what === 'sync' && store.tab === 'profile' && !store.screen) views.profile.syncChanged();
 });
 
 // ---------- Start ----------
-applySettings();
-openTab();
-if (!store.S.onboarded) startOnboarding();
-
-const query = new URLSearchParams(location.search);
-if (query.has('start')) {
-  // Kurzbefehl am App-Symbol: einmal ausführen, nicht bei jedem Neuladen
-  quickStart(query.get('start'));
-  query.delete('start');
-  history.replaceState(null, '', location.pathname + (String(query) && '?' + query));
-} else checkNews();
-
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlockAudio, { once: true, capture: true });
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') {
-    sleepAudio();
-    pushCloud();
-    sync.flush();
-    return;
+async function start() {
+  try {
+    await loadLang(firstLang(store.S.onboarded));
+  } catch {
+    /* Wörterbuch nicht erreichbar: dann eben auf Deutsch */
   }
-  refreshDay();
-  sync.run();
-});
-addEventListener('online', () => sync.run());
-addEventListener('storage', (e) => e.key === St.KEY && reload());
-let sizeTimer = 0;
-let lastWidth = innerWidth;
-addEventListener('resize', () => {
-  if (innerWidth === lastWidth) return;
-  lastWidth = innerWidth;
-  clearTimeout(sizeTimer);
-  sizeTimer = setTimeout(() => {
-    views.stats.resize();
-    views.profile.resize();
-  }, 150);
-});
-// Über Mitternacht offen: Tagesziel und Serie gelten für den neuen Tag
-function midnight() {
-  const n = new Date();
-  setTimeout(() => {
+  applySettings();
+  build();
+  openTab();
+  if (!store.S.onboarded) startOnboarding();
+
+  const query = new URLSearchParams(location.search);
+  if (query.has('start')) {
+    // Kurzbefehl am App-Symbol: einmal ausführen, nicht bei jedem Neuladen
+    quickStart(query.get('start'));
+    query.delete('start');
+    history.replaceState(null, '', location.pathname + (String(query) && '?' + query));
+  } else checkNews();
+
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlockAudio, { once: true, capture: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      sleepAudio();
+      pushCloud();
+      sync.flush();
+      return;
+    }
     refreshDay();
-    midnight();
-  }, new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1) - n);
-}
-midnight();
+    sync.run();
+  });
+  addEventListener('online', () => sync.run());
+  addEventListener('storage', (e) => e.key === St.KEY && reload());
+  let sizeTimer = 0;
+  let lastWidth = innerWidth;
+  addEventListener('resize', () => {
+    if (innerWidth === lastWidth) return;
+    lastWidth = innerWidth;
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(() => {
+      views.stats.resize();
+      views.profile.resize();
+    }, 150);
+  });
+  // Über Mitternacht offen: Tagesziel und Serie gelten für den neuen Tag
+  function midnight() {
+    const n = new Date();
+    setTimeout(() => {
+      refreshDay();
+      midnight();
+    }, new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1) - n);
+  }
+  midnight();
 
-sync.run();
-initCloud({ get: () => store.S, apply: absorb, onStatus() {} });
-// Safari löscht sonst nach längerer Pause gespeicherte Daten
-navigator.storage?.persist?.().catch(() => {});
+  sync.run();
+  initCloud({ get: () => store.S, apply: absorb, onStatus() {} });
+  // Safari löscht sonst nach längerer Pause gespeicherte Daten
+  navigator.storage?.persist?.().catch(() => {});
 
-// Offline-Betrieb. Eine neue Version gilt ab dem nächsten Start; liegt die App im Hintergrund, lädt sie sich dort neu.
-if ('serviceWorker' in navigator && location.protocol !== 'file:' && window.top === window && !TEST) {
-  const had = !!navigator.serviceWorker.controller;
-  let fresh = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => (fresh = had));
-  navigator.serviceWorker
-    .register('sw.js', { updateViaCache: 'none' })
-    .then((reg) =>
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') reg.update().catch(() => {});
-        else if (fresh && !store.screen && !sync.running && !$('dialog[open]')) location.reload();
-      }),
-    )
-    .catch(() => {});
+  // Offline-Betrieb. Eine neue Version gilt ab dem nächsten Start; liegt die App im Hintergrund, lädt sie sich dort neu.
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && window.top === window && !TEST) {
+    const had = !!navigator.serviceWorker.controller;
+    let fresh = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => (fresh = had));
+    navigator.serviceWorker
+      .register('sw.js', { updateViaCache: 'none' })
+      .then((reg) =>
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+          else if (fresh && !store.screen && !sync.running && !$('dialog[open]')) location.reload();
+        }),
+      )
+      .catch(() => {});
+  }
+  if (TEST) window.kk = { store, St, sync, selectTab, quickStart, missing };
 }
-if (TEST) window.kk = { store, St, sync, selectTab, quickStart };
+start();

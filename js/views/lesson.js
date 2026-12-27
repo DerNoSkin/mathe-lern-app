@@ -4,20 +4,21 @@ import { BLITZ_MS } from '../lesson.js';
 import { $, $$, h, ask, play, after, setMeter, reduced, stayAwake, letSleep } from '../ui.js';
 import { icon, taler } from '../icons.js';
 import { sfx, haptic } from '../sound.js';
-import { esc, fmtTyping } from '../util.js';
+import { esc } from '../util.js';
+import { tr, lang, typing } from '../i18n.js';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del'];
-const isBig = (q) => q.expr || (!q.story && q.prompt.length <= 30);
+const isBig = (q) => q.expr || (!q.story && tr(q.prompt).length <= 30);
 
 export function lessonView() {
   const l = store.lesson;
   const blitz = l.kind === 'blitz';
   const exam = l.kind === 'exam';
   const el = h(`<div class="screen lesson${blitz ? ' blitz' : ''}">
-    <div class="lhead"><button class="xbtn" aria-label="Lektion beenden">${icon('x')}</button>
+    <div class="lhead"><button class="xbtn" aria-label="${tr('Lektion beenden')}">${icon('x')}</button>
       ${blitz
-        ? `<div class="meter thick time" role="timer" aria-label="Restzeit"><i style="--w:100%"></i></div><div class="count score">${icon('bolt')}<span class="num" aria-label="Punkte">0</span></div>`
-        : '<div class="meter thick" role="progressbar" aria-label="Fortschritt" aria-valuenow="0"><i style="--w:0px"></i></div>' + (exam ? '<div class="count of"></div>' : '')}
+        ? `<div class="meter thick time" role="timer" aria-label="${tr('Restzeit')}"><i style="--w:100%"></i></div><div class="count score">${icon('bolt')}<span class="num" aria-label="${tr('Punkte')}">0</span></div>`
+        : '<div class="meter thick" role="progressbar" aria-label="' + tr('Fortschritt') + '" aria-valuenow="0"><i style="--w:0px"></i></div>' + (exam ? '<div class="count of"></div>' : '')}
       ${l.hasHints ? `<button class="xbtn help">${icon('bulb')}</button>` : ''}
     </div>
     <div class="stage"></div>
@@ -40,22 +41,24 @@ export function lessonView() {
     const big = isBig(q);
     const mood = `<div class="mood">${taler('think', 64)}</div>`;
     const parts = [
-      l.isRetry ? `<div><span class="again">${icon('undo')}Fehler von vorhin – neue Aufgabe</span></div>` : '',
-      `<h1 tabindex="-1">${esc(q.label)}</h1>`,
+      l.isRetry ? `<div><span class="again">${icon('undo')}${tr('Fehler von vorhin – neue Aufgabe')}</span></div>` : '',
+      `<h1 tabindex="-1">${esc(tr(q.label))}</h1>`,
       q.story || !big
-        ? `<div class="say">${mood}<div>${q.story ? `<p>${esc(q.story)}</p>` : ''}${big ? '' : `<p class="ask">${esc(q.prompt)}</p>`}</div></div>`
+        ? `<div class="say">${mood}<div>${q.story ? `<p>${esc(tr(q.story))}</p>` : ''}${big ? '' : `<p class="ask">${esc(tr(q.prompt))}</p>`}</div></div>`
         : '',
-      big ? `<p class="big">${esc(q.prompt)}</p>` : '',
-      q.claim ? `<p class="claim">${esc(q.claim)}</p>` : '',
+      big ? `<p class="big">${esc(tr(q.prompt))}</p>` : '',
+      q.claim ? `<p class="claim">${esc(tr(q.claim))}</p>` : '',
       tips(),
     ];
     if (q.type === 'input') {
-      parts.push(`<div class="answer" role="status" aria-label="Deine Antwort">${q.expr ? '<span class="eq">=</span>' : ''}<span class="typed"></span>${q.unit ? `<span class="un">${esc(q.unit)}</span>` : ''}</div>`);
+      const unit = q.unit ? `<span class="un">${esc(tr(q.unit))}</span>` : '';
+      const before = lang === 'en' && q.unit === '€'; // €5 statt 5 €
+      parts.push(`<div class="answer" role="status" aria-label="${tr('Deine Antwort')}">${q.expr ? '<span class="eq">=</span>' : ''}${before ? unit : ''}<span class="typed"></span>${before ? '' : unit}</div>`);
     } else if (q.type === 'tf') {
-      parts.push(`<div class="options tf"><button class="opt" data-p="true">${icon('check')}Stimmt</button><button class="opt" data-p="false">${icon('x')}Stimmt nicht</button></div>`);
+      parts.push(`<div class="options tf"><button class="opt" data-p="true">${icon('check')}${tr('Stimmt')}</button><button class="opt" data-p="false">${icon('x')}${tr('Stimmt nicht')}</button></div>`);
     } else {
-      const one = q.options.some((o) => o.length > 12);
-      parts.push(`<div class="options${one ? ' one' : ''}">${q.options.map((o, i) => `<button class="opt" data-p="${i}">${esc(o)}</button>`).join('')}</div>`);
+      const one = q.options.some((o) => tr(o).length > 12);
+      parts.push(`<div class="options${one ? ' one' : ''}">${q.options.map((o, i) => `<button class="opt" data-p="${i}">${esc(tr(o))}</button>`).join('')}</div>`);
     }
     return h(`<div class="q">${parts.join('')}</div>`);
   }
@@ -63,7 +66,7 @@ export function lessonView() {
   /** Aufgedeckte Schritte des Lösungswegs, zwischen Aufgabe und Antwort */
   const tips = () =>
     l.hints
-      ? `<div class="tips">${icon('bulb')}<ol>${l.shownHints.map((s, i) => `<li><b>${i + 1}.</b><span>${esc(s)}</span></li>`).join('')}</ol></div>`
+      ? `<div class="tips">${icon('bulb')}<ol>${l.shownHints.map((s, i) => `<li><b>${i + 1}.</b><span>${esc(tr(s))}</span></li>`).join('')}</ol></div>`
       : '';
 
   let current = null;
@@ -88,7 +91,7 @@ export function lessonView() {
     if (exam) {
       const c = $('.count', el);
       c.textContent = `${l.i + 1} / ${l.slots}`;
-      c.setAttribute('aria-label', `Aufgabe ${l.i + 1} von ${l.slots}`);
+      c.setAttribute('aria-label', tr(`Aufgabe ${l.i + 1} von ${l.slots}`));
     }
     typed(null);
     dock();
@@ -122,7 +125,7 @@ export function lessonView() {
   function typed(k) {
     const box = $('.typed', current);
     if (!box) return;
-    const text = fmtTyping(l.input);
+    const text = typing(l.input);
     box.innerHTML = text
       ? [...text].map((c, i, a) => `<span${i === a.length - 1 && k && k !== 'del' ? ' class="new"' : ''}>${esc(c)}</span>`).join('') + '<i class="caret"></i>'
       : '<i class="caret"></i><span class="none">?</span>';
@@ -141,8 +144,8 @@ export function lessonView() {
     if (want !== shape) {
       shape = want;
       controls.innerHTML =
-        (input ? `<div class="keys">${KEYS.map((k) => `<button data-k="${k}" aria-label="${k === 'del' ? 'Löschen' : k === ',' ? 'Komma' : k}">${k === 'del' ? icon('del') : k}</button>`).join('')}</div>` : '') +
-        (input || !blitz ? `<button class="btn ok check" disabled>${blitz ? 'OK' : exam ? 'Weiter' : 'Prüfen'}</button>` : '');
+        (input ? `<div class="keys">${KEYS.map((k) => `<button data-k="${k}" aria-label="${k === 'del' ? tr('Löschen') : k === ',' ? tr('Komma') : k}">${k === 'del' ? icon('del') : typing(k)}</button>`).join('')}</div>` : '') +
+        (input || !blitz ? `<button class="btn ok check" disabled>${blitz ? 'OK' : exam ? tr('Weiter') : tr('Prüfen')}</button>` : '');
     }
     ready();
   }
@@ -151,7 +154,7 @@ export function lessonView() {
     if (b) b.disabled = !l.canSubmit;
     if (!help) return;
     help.disabled = !l.canHint;
-    help.setAttribute('aria-label', l.hints ? 'Nächsten Schritt zeigen' : 'Tipp zeigen');
+    help.setAttribute('aria-label', l.hints ? tr('Nächsten Schritt zeigen') : tr('Tipp zeigen'));
   }
 
   let hintFrom = 0;
@@ -172,7 +175,7 @@ export function lessonView() {
     const cut = box.getBoundingClientRect().bottom - current.getBoundingClientRect().bottom + ($('.answer', current)?.offsetHeight ?? 0) + 20;
     if (cut > 0) current.scrollTop += cut;
     if (!reduced()) play(box.querySelector('li:last-child'), 'new', 460);
-    live.textContent = `Tipp: ${text}`;
+    live.textContent = tr('Tipp: %a', tr(text));
     ready();
     keepLesson();
   }
@@ -261,7 +264,7 @@ export function lessonView() {
       bar.after(c);
     } else if (l.combo !== Number($('span', c).textContent)) play(c, 'pulse', 460);
     $('span', c).textContent = l.combo;
-    c.setAttribute('aria-label', `${l.combo} richtig in Folge`);
+    c.setAttribute('aria-label', tr(`${l.combo} richtig in Folge`));
   }
 
   let panel = null;
@@ -269,11 +272,11 @@ export function lessonView() {
   function feedback(ok) {
     const q = l.question;
     const sub = l.feedbackSub;
-    const title = ok ? l.praise : 'Nicht ganz';
+    const title = ok ? tr(l.praise) : tr('Nicht ganz');
     panel = h(`<div class="panel${ok ? '' : ' no'}">
       <div class="verdict"><span class="o">${icon(ok ? 'check' : 'x')}</span><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div></div>
-      ${q.steps?.length ? `<div class="way${ok ? '' : ' open'}"><button class="foldhead" aria-expanded="${!ok}">Lösungsweg${icon('down', 'down')}</button><div class="fold"><div><ol>${q.steps.map((s, i) => `<li><b>${i + 1}.</b><span>${esc(s)}</span></li>`).join('')}</ol></div></div></div>` : ''}
-      <button class="btn ${ok ? 'ok' : 'bad'} next">${ok ? 'Weiter' : 'Verstanden'}</button></div>`);
+      ${q.steps?.length ? `<div class="way${ok ? '' : ' open'}"><button class="foldhead" aria-expanded="${!ok}">${tr('Lösungsweg')}${icon('down', 'down')}</button><div class="fold"><div><ol>${q.steps.map((s, i) => `<li><b>${i + 1}.</b><span>${esc(tr(s))}</span></li>`).join('')}</ol></div></div></div>` : ''}
+      <button class="btn ${ok ? 'ok' : 'bad'} next">${ok ? tr('Weiter') : tr('Verstanden')}</button></div>`);
     // Nach einem Fehler zählt ein Doppeltipp auf „Prüfen“ nicht als „Verstanden“
     usableFrom = ok ? 0 : performance.now() + 300;
     controls.classList.add('off');
@@ -320,10 +323,10 @@ export function lessonView() {
   // ---------- Blitzrunde ----------
   function flash(r) {
     $('.flash', el)?.remove();
-    const f = h(`<div class="flash${r.ok ? '' : ' no'}" aria-hidden="true">${esc(r.flash)}</div>`);
+    const f = h(`<div class="flash${r.ok ? '' : ' no'}" aria-hidden="true">${esc(tr(r.flash))}</div>`);
     el.append(f);
     setTimeout(() => f.remove(), 950);
-    live.textContent = r.ok ? 'Richtig' : `Falsch, ${r.flash}`;
+    live.textContent = r.ok ? tr('Richtig') : tr('Falsch, %a', tr(r.flash));
     const s = $('.score span', el);
     s.textContent = l.score;
     if (r.ok) play($('.score', el), 'pulse', 460);
@@ -338,7 +341,7 @@ export function lessonView() {
     const s = Math.ceil(left / 1000);
     bar.classList.toggle('hurry', s <= 10);
     if (s <= 10 && s !== lastSecond) play(bar, 'beat', 460);
-    if (s !== lastSecond && (s <= 10 || s % 10 === 0)) bar.setAttribute('aria-valuetext', `${s} Sekunden`);
+    if (s !== lastSecond && (s <= 10 || s % 10 === 0)) bar.setAttribute('aria-valuetext', tr(`${s} Sekunden`));
     lastSecond = s;
   }
 
@@ -347,10 +350,10 @@ export function lessonView() {
     if (asking || over) return;
     asking = true;
     const yes = await ask({
-      title: exam ? 'Probeprüfung abbrechen?' : 'Lektion beenden?',
-      text: exam ? 'Wenn du jetzt aufhörst, wird sie nicht gewertet.' : 'Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.',
-      ok: exam ? 'Abbrechen' : 'Beenden',
-      cancel: exam ? 'Weiterrechnen' : 'Weiterlernen',
+      title: exam ? tr('Probeprüfung abbrechen?') : tr('Lektion beenden?'),
+      text: exam ? tr('Wenn du jetzt aufhörst, wird sie nicht gewertet.') : tr('Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.'),
+      ok: exam ? tr('Abbrechen') : tr('Beenden'),
+      cancel: exam ? tr('Weiterrechnen') : tr('Weiterlernen'),
       destructive: true,
       signal: quitting.signal,
     });
