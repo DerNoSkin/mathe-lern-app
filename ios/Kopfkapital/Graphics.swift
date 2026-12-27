@@ -471,6 +471,7 @@ func sf(_ name: String) -> String {
     case "sliders": return "slider.horizontal.3"
     case "calendar": return "calendar"
     case "search": return "magnifyingglass"
+    case "globe": return "globe"
     default: return "circle.fill"
     }
 }

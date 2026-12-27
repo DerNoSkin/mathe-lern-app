@@ -968,6 +968,8 @@
   "Treffer!": "W punkt!",
   "Richtig ist: %a": "Poprawna odpowiedź: %a",
   "# richtig in Folge!": "{1} {1:poprawna|poprawne|poprawnych} z rzędu!",
+  "Englisch und Polnisch": "Angielski i polski",
+  "Kopfkapital spricht jetzt drei Sprachen. Umstellen kannst du im Profil unter „Sprache“.": "Kopfkapital mówi teraz w trzech językach. Przełączysz je w profilu w ustawieniu „Język”.",
   "Einheit #: Bankpraxis": "Rozdział {1}: Praktyka bankowa",
   "Rechne mit Fonds, Abgeltungsteuer, Skonto und Bilanzkennzahlen, wie in Beratung und Prüfung.": "Fundusze, podatek od zysków, skonto i wskaźniki bilansowe – jak w rozmowie z klientem i na egzaminie.",
   "Tagesaufgaben": "Misje dnia",
@@ -1078,7 +1080,23 @@
   "Eine ruhigere Woche": "Spokojniejszy tydzień",
   "Es war weniger als in der Woche davor, und das ist in Ordnung. Schon eine kurze Lektion am Tag hält dich im Rhythmus.": "Było tego mniej niż tydzień wcześniej i to jest w porządku. Już jedna krótka lekcja dziennie pomoże ci utrzymać rytm.",
   "Schön drangeblieben!": "Tak trzymaj!",
-  "Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.": "Mniej więcej tyle samo co tydzień wcześniej. Właśnie taka regularność przynosi postępy."
+  "Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.": "Mniej więcej tyle samo co tydzień wcześniej. Właśnie taka regularność przynosi postępy.",
+  "Lernen": "Nauka",
+  "Training": "Trening",
+  "Wissen": "Wiedza",
+  "Statistik": "Statystyki",
+  "Profil": "Profil",
+  "Heute # von # XP": "Dziś {1} z {2} XP",
+  "Locker": "Na luzie",
+  "etwa # Minuten am Tag": "około {1} {1:minuty|minut|minut} dziennie",
+  "Normal": "Normalnie",
+  "Ernsthaft": "Na serio",
+  "Intensiv": "Intensywnie",
+  "Alles klar": "Jasne",
+  "Das ist neu": "Co nowego",
+  "Version %a · %b": "Wersja %a · %b",
+  "Heute": "Dziś",
+  "# offen": "{1} {1:błąd|błędy|błędów}"
  },
  "words": {
   "add": [

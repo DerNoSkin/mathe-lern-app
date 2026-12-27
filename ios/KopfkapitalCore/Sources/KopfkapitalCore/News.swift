@@ -28,6 +28,9 @@ public enum News {
     }
 
     public static let releases: [Release] = [
+        Release(version: "2.3", date: "2026-12-27", items: [
+            Item(icon: "globe", tint: .pri, title: de("Englisch und Polnisch"), text: de("Kopfkapital spricht jetzt drei Sprachen. Umstellen kannst du im Profil unter „Sprache“.")),
+        ]),
         Release(version: "2.2", date: "2026-12-24", items: [
             Item(icon: "pie", tint: .ok, title: de("Einheit 12: Bankpraxis"), text: de("Rechne mit Fonds, Abgeltungsteuer, Skonto und Bilanzkennzahlen, wie in Beratung und Prüfung.")),
             Item(icon: "target", tint: .gold, title: de("Tagesaufgaben"), text: de("Erledige jeden Tag drei kleine Aufgaben. Den Stand siehst du oben im Lernpfad.")),

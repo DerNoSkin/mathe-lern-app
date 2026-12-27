@@ -968,6 +968,8 @@
   "Treffer!": "Spot on!",
   "Richtig ist: %a": "Correct answer: %a",
   "# richtig in Folge!": "{1} correct in a row!",
+  "Englisch und Polnisch": "English and Polish",
+  "Kopfkapital spricht jetzt drei Sprachen. Umstellen kannst du im Profil unter „Sprache“.": "Kopfkapital now speaks three languages. You can switch in your profile under “Language”.",
   "Einheit #: Bankpraxis": "Unit {1}: Banking practice",
   "Rechne mit Fonds, Abgeltungsteuer, Skonto und Bilanzkennzahlen, wie in Beratung und Prüfung.": "Work with funds, withholding tax, cash discounts and balance sheet ratios, just like in client meetings and exams.",
   "Tagesaufgaben": "Daily quests",
@@ -1078,7 +1080,23 @@
   "Eine ruhigere Woche": "A quieter week",
   "Es war weniger als in der Woche davor, und das ist in Ordnung. Schon eine kurze Lektion am Tag hält dich im Rhythmus.": "You did less than the week before, and that’s fine. Even one short lesson a day keeps you in the rhythm.",
   "Schön drangeblieben!": "Nice and steady!",
-  "Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.": "About as much as the week before. It’s exactly this consistency that moves you forward."
+  "Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.": "About as much as the week before. It’s exactly this consistency that moves you forward.",
+  "Lernen": "Learn",
+  "Training": "Practice",
+  "Wissen": "Library",
+  "Statistik": "Stats",
+  "Profil": "Profile",
+  "Heute # von # XP": "Today: {1} of {2} XP",
+  "Locker": "Casual",
+  "etwa # Minuten am Tag": "about {1} {1:minute|minutes} a day",
+  "Normal": "Regular",
+  "Ernsthaft": "Serious",
+  "Intensiv": "Intense",
+  "Alles klar": "Got it",
+  "Das ist neu": "What’s new",
+  "Version %a · %b": "Version %a – %b",
+  "Heute": "Today",
+  "# offen": "{1} to go"
  },
  "words": {
   "add": [

@@ -41,7 +41,7 @@ test('Die iPhone-App zeigt dieselben Neuerungen; sie liegt höchstens eine Versi
   assert.ok(back === 0 || back === 1, own);
   const swift = await read('ios/KopfkapitalCore/Sources/KopfkapitalCore/News.swift');
   const list = [];
-  for (const m of swift.matchAll(/Release\(version: "(.+?)", date: "(.+?)"|Item\(icon: "(.+?)", tint: \.(\w+), title: "(.+?)", text: "(.+?)"\)/g)) {
+  for (const m of swift.matchAll(/Release\(version: "(.+?)", date: "(.+?)"|Item\(icon: "(.+?)", tint: \.(\w+), title: de\("(.+?)"\), text: de\("(.+?)"\)\)/g)) {
     if (m[1]) list.push({ version: m[1], date: m[2], items: [] });
     else list.at(-1).items.push({ icon: m[3], tint: m[4], title: m[5], text: m[6] });
   }

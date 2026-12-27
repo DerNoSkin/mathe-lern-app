@@ -5,6 +5,7 @@
 #   [nur-bau]  nur Kerntests und Bauen, keine Oberflächentests
 #   [nur-test testReset]  von den Oberflächentests nur den genannten
 #   [screens]  Bildschirmfotos nach ios/screenshots
+#   [sprachen] dazu dieselben Bildschirme auf Englisch und Polnisch
 #   [netz]     Fortschritt übersteht Löschen und Neuinstallieren (Schlüsselbund)
 #   [skript]   Installationsskript mit den Werkzeugen eines echten Macs
 #   [alt]      zusätzlich mit einem älteren Xcode bauen
@@ -86,7 +87,9 @@ jobs:
           set -o pipefail
           swift test 2>&1 | tail -25
 
+      # Auch nach einem fehlgeschlagenen Kerntest: Dann stehen beide Fehler im selben Lauf
       - name: App bauen (Simulator)
+        if: ${{ !cancelled() && env.SIM_BIG != '' }}
         working-directory: ios
         run: |
           set +e
@@ -212,38 +215,46 @@ jobs:
 
       # App im Simulator in verschiedenen Szenen starten und fotografieren.
       - name: Bildschirmfotos aus dem Simulator
-        if: ${{ !cancelled() && env.SIM_BIG != '' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]')) }}
+        if: ${{ !cancelled() && env.SIM_BIG != '' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[screens]') || contains(github.event.head_commit.message, '[sprachen]')) }}
         working-directory: ios
+        env:
+          MSG: ${{ github.event.head_commit.message }}
         run: |
           set -e
           APP=build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
           BID=de.kopfkapital.app.k7q2
           mkdir -p shots
-          shoot() { # Gerät, Präfix, Szenen …
-            local U=$1 P=$2; shift 2
+          shoot() { # Gerät, Präfix, Sprache, Szenen …
+            local U=$1 P=$2 L=$3; shift 3
             xcrun simctl boot "$U" || true
             xcrun simctl bootstatus "$U" -b
             xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 || true
             xcrun simctl install "$U" "$APP"
             for s in "$@"; do
-              xcrun simctl launch --terminate-running-process "$U" "$BID" -kkDemo "$s" > /dev/null
+              xcrun simctl launch --terminate-running-process "$U" "$BID" -kkDemo "$s" -kkLang "$L" > /dev/null
               sleep 3
               xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
             done
           }
-          # Das kleine iPhone läuft gleichzeitig mit
+          ALL="onboarding path sheet intro lesson feedback feedback-long choice result streak goal quests resume exam grade missed blitz card train custom know search formulas profile expiry sync-on stats stats-charts stats-progress stats-skills stats-more stats-records news"
+          case "$MSG" in *"[sprachen]"*) langs=1 ;; *) langs= ;; esac
+          # Das kleine iPhone läuft gleichzeitig mit (Polnisch braucht den meisten Platz)
           small=
           if [ -n "$SIM_SMALL" ]; then
-            shoot "$SIM_SMALL" se- onboarding path lesson feedback feedback-long choice result train stats &
+            (
+              shoot "$SIM_SMALL" se- de onboarding path lesson feedback feedback-long choice result train stats
+              if [ -n "$langs" ]; then shoot "$SIM_SMALL" pl- pl $ALL; fi
+            ) &
             small=$!
           fi
-          shoot "$SIM_BIG" "" onboarding path sheet intro lesson feedback feedback-long choice result streak goal ach blitz card train know profile expiry stats stats-charts stats-progress stats-skills stats-more stats-records
+          shoot "$SIM_BIG" "" de onboarding path sheet intro lesson feedback feedback-long choice result streak goal ach blitz card train know profile expiry stats stats-charts stats-progress stats-skills stats-more stats-records
+          if [ -n "$langs" ]; then shoot "$SIM_BIG" en- en $ALL; fi
           xcrun simctl ui "$SIM_BIG" appearance dark
-          shoot "$SIM_BIG" dark- path sheet lesson feedback result card train profile stats stats-more
+          shoot "$SIM_BIG" dark- de path sheet lesson feedback result card train profile stats stats-more
           if [ -n "$small" ]; then wait "$small"; fi
           rm -rf screenshots && mkdir screenshots
           for f in shots/*.png; do
-            sips -s format jpeg -s formatOptions 78 -Z 1100 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null
+            sips -s format jpeg -s formatOptions 72 -Z 1000 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null
           done
           ls -la screenshots
           git config user.name "github-actions[bot]"
