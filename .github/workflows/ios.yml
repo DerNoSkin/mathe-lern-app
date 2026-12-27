@@ -299,10 +299,11 @@ jobs:
           sim() { local t=$1; shift; perl -e 'alarm shift; exec @ARGV' "$t" xcrun simctl "$@"; }
           shoot() { # Gerät, Präfix, Sprache, Szenen …
             local U=$1 P=$2 L=$3; shift 3
-            sim 60 boot "$U" || true
-            sim 420 bootstatus "$U" -b || echo "$P: Start nicht bestätigt"
+            # Der erste Start dauert auf Intel-Macs einige Minuten
+            sim 400 boot "$U" || true
+            sim 600 bootstatus "$U" -b > /dev/null || echo "$P: Start nicht bestätigt"
             sim 60 status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-            sim 180 install "$U" "$APP" || sim 180 install "$U" "$APP"
+            sim 240 install "$U" "$APP" || { sleep 30; sim 240 install "$U" "$APP"; } || { echo "::error title=Bildschirmfotos::$P: App nicht installiert"; return 1; }
             for s in "$@"; do
               echo "$(date +%T) $P$s"
               sim 60 launch --terminate-running-process "$U" "$BID" -kkDemo "$s" -kkLang "$L" > /dev/null || { echo "$P$s: nicht gestartet"; continue; }
