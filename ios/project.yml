@@ -32,6 +32,8 @@ targets:
       properties:
         CFBundleDisplayName: Kopfkapital
         CFBundleDevelopmentRegion: de
+        # Damit steht „Sprache“ auch in den iPhone-Einstellungen der App (siehe Language.swift)
+        CFBundleLocalizations: [de, en, pl]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.education

@@ -68,8 +68,7 @@ public enum CardSearch {
         "kez": ["EK-Quote", "Rentabilität", "Rendite", "Bilanzanalyse", "Return on Investment", "ROI"],
     ]
     /// Füllwörter in ganzen Fragen („Wie berechne ich den Grundwert?“)
-    private static let filler = Set("wie was viel der die das den dem des ein eine einen ist sind und oder von vom fur mit in im zu zum zur ich man berechne berechnet berechnen berechnung rechne rechnet rechnen formel formeln"
-        .split(separator: " ").map { Array($0.utf16) })
+    private static let filler = "wie was viel der die das den dem des ein eine einen ist sind und oder von vom fur mit in im zu zum zur ich man berechne berechnet berechnen berechnung rechne rechnet rechnen formel formeln"
 
     // MARK: Vergleichen
 
@@ -81,6 +80,7 @@ public enum CardSearch {
         let pairs: [(String, String)] = [
             ("ä", "a"), ("ö", "o"), ("ü", "u"), ("ß", "s"), ("\u{00A0}", " "), ("\u{202F}", " "), ("\t", " "), ("\n", " "),
             ("−", "-"), ("–", "-"), ("×", "·"), ("*", "·"), ("÷", ":"), ("„", "\""), ("“", "\""), ("”", "\""),
+            ("ą", "a"), ("ć", "c"), ("ę", "e"), ("ł", "l"), ("ń", "n"), ("ó", "o"), ("ś", "s"), ("ź", "z"), ("ż", "z"),
         ]
         return Dictionary(uniqueKeysWithValues: pairs.map { ($0.0.utf16.first!, $0.1.utf16.first!) })
     }()
@@ -97,12 +97,19 @@ public enum CardSearch {
     private static func digit(_ c: UInt16) -> Bool { c >= 48 && c <= 57 }
     private static func letter(_ c: UInt16) -> Bool { (c >= 97 && c <= 122) || digit(c) }
 
+    /// Steht an Stelle i ein Tausendertrennzeichen? 1.250, englisch 1,250, polnisch 1 250
+    private static func grouped(_ t: Units, _ i: Int) -> Bool {
+        guard i > 0, i < t.count, t[i] == group, digit(t[i - 1]) else { return false }
+        guard t[i] == space else { return true }
+        return i + 3 < t.count && digit(t[i + 1]) && digit(t[i + 2]) && digit(t[i + 3]) && !(i + 4 < t.count && digit(t[i + 4]))
+    }
+
     /// Steht word im Text t ab Stelle i? Ergebnis: Ende der Fundstelle. „ae“ und „ss“ gelten auch für ä und ß, 36000 auch für 36.000.
     private static func at(_ t: Units, _ i: Int, _ word: Units) -> Int? {
         var k = i
         for j in word.indices {
             let c = word[j]
-            if k > i, k < t.count, t[k] == dot, digit(c), digit(t[k - 1]) { k += 1 }
+            if k > i, digit(c), grouped(t, k) { k += 1 }
             if k < t.count, t[k] == c {
                 k += 1
             } else if !(j > 0 && ((c == e && vowels.contains(word[j - 1])) || (c == s && word[j - 1] == s))) {
@@ -118,9 +125,10 @@ public enum CardSearch {
         let whole: Bool
     }
 
-    /// Punkt oder Komma innerhalb einer Zahl
+    /// Punkt, Komma oder Tausender-Leerzeichen innerhalb einer Zahl
     private static func inNumber(_ t: Units, _ i: Int) -> Bool {
-        i > 0 && i + 1 < t.count && (t[i] == dot || t[i] == comma) && digit(t[i - 1]) && digit(t[i + 1])
+        if i < t.count, t[i] == space { return grouped(t, i) }
+        return i > 0 && i + 1 < t.count && (t[i] == dot || t[i] == comma) && digit(t[i - 1]) && digit(t[i + 1])
     }
 
     /// Alle Fundstellen. Kurze Wörter zählen nur am Wortanfang, Zahlen nur ganz: „5“ steckt weder in 250 noch in 5.000.
@@ -143,7 +151,7 @@ public enum CardSearch {
     }
 
     /// Suchtext (schon vereinheitlicht) → einzelne Wörter. „19%“ zählt wie „19 %“, „US-Dollar“ wie zwei Wörter, „x“ allein als Malzeichen.
-    private static func split(_ typed: Units) -> [Units] {
+    private static func split(_ typed: Units, _ filler: Set<Units>) -> [Units] {
         var text: Units = []
         for (i, c) in typed.enumerated() {
             let last = i > 0 ? typed[i - 1] : space
@@ -181,21 +189,45 @@ public enum CardSearch {
         let texts: [Passage]
     }
 
-    /// Wird bei der ersten Suche angelegt
-    private static let topics: [Topic] = Curriculum.allSkills.map { s in
-        var texts = [Passage(.title, s.title), Passage(.desc, s.desc)]
-        for b in s.card {
-            switch b {
-            case let .p(t): texts.append(Passage(.p, t))
-            case let .f(t): texts.append(Passage(.f, t))
-            case let .tip(t): texts.append(Passage(.tip, t))
-            case let .ex(q, steps): texts += [Passage(.ex, q)] + steps.map { Passage(.step, $0) }
-            case let .table(rows): texts += rows.map { Passage(.table, $0.joined(separator: ": ")) }
+    /// Alle Texte in einer Sprache. Wird bei der ersten Suche angelegt und nach einem Sprachwechsel neu.
+    private struct Index {
+        let lang: Lang
+        let filler: Set<Units>
+        var topics: [Topic] = []
+
+        init() {
+            lang = I18n.lang
+            filler = Set((I18n.dict.filler ?? CardSearch.filler).split(separator: " ").map { Units($0.utf16) })
+            let words = I18n.dict.words ?? CardSearch.words
+            topics = Curriculum.allSkills.map { s in
+                let desc = tr(s.desc)
+                var texts = [Passage(.title, tr(s.title)), Passage(.desc, desc)]
+                for b in s.card {
+                    switch b {
+                    case let .p(t): texts.append(Passage(.p, tr(t)))
+                    case let .f(t): texts.append(Passage(.f, tr(t)))
+                    case let .tip(t): texts.append(Passage(.tip, tr(t)))
+                    case let .ex(q, steps): texts += [Passage(.ex, tr(q))] + steps.map { Passage(.step, tr($0)) }
+                    case let .table(rows): texts += rows.map { r in Passage(.table, r.map { tr($0) }.joined(separator: ": ")) }
+                    }
+                }
+                texts += (words[s.id] ?? []).map { Passage(.word, $0) }
+                texts.append(Passage(.unit, tr("Einheit \(s.unit + 1) · %a", tr(Curriculum.units[s.unit].title))))
+                return Topic(id: s.id, desc: desc, texts: texts)
             }
         }
-        texts += (words[s.id] ?? []).map { Passage(.word, $0) }
-        texts.append(Passage(.unit, "Einheit \(s.unit + 1) · \(Curriculum.units[s.unit].title)"))
-        return Topic(id: s.id, desc: s.desc, texts: texts)
+    }
+
+    private static var made: Index?
+    /// Tausendertrennzeichen der Sprache, in der zuletzt gesucht wurde
+    private static var group = dot
+
+    private static func index() -> Index {
+        if let m = made, m.lang == I18n.lang { return m }
+        let new = Index()
+        made = new
+        group = fold(I18n.rules.group).first ?? 0
+        return new
     }
 
     /// Gewicht einer Fundstelle je nach Art des Textes
@@ -211,7 +243,7 @@ public enum CardSearch {
 
     /// Findet sich ein Wort nirgends, fallen hinten Buchstaben weg, bis es passt („Prozentsätze“ → „Prozentsatz“) –
     /// mindestens fünf und drei Fünftel bleiben.
-    private static func known(_ word: Units) -> Units? {
+    private static func known(_ word: Units, _ topics: [Topic]) -> Units? {
         var n = word.count
         while n == word.count || (n >= 5 && n * 5 >= word.count * 3) {
             let w = Units(word.prefix(n))
@@ -232,9 +264,10 @@ public enum CardSearch {
     public static func find(_ query: String) -> [SearchHit] {
         var typed = Units(fold(query).drop { $0 == space }.prefix(60))
         while typed.last == space { typed.removeLast() }
-        let words = split(typed).compactMap(known)
+        let index = index()
+        let words = split(typed, index.filler).compactMap { known($0, index.topics) }
         guard !words.isEmpty else { return [] }
-        let hits = topics.map { look(in: $0, words, typed) }
+        let hits = index.topics.map { look(in: $0, words, typed) }
         let most = hits.map(\.count).max() ?? 0
         return hits.enumerated()
             .filter { $0.element.count == most }
@@ -337,27 +370,25 @@ public struct FormulaGroup: Identifiable {
     public let topics: [Topic]
     public var id: Int { unit }
 
-    /// Alle Formeln der Lernkarten nach Einheiten. Was keine Formel hat, fehlt.
-    public static let all: [FormulaGroup] = Curriculum.units.compactMap { u in
+    /// Alle Formeln der Lernkarten nach Einheiten, in der gewählten Sprache. Was keine Formel hat, fehlt.
+    public static var all: [FormulaGroup] {
+        if let made, made.lang == I18n.lang { return made.list }
+        let list = make()
+        made = (I18n.lang, list)
+        return list
+    }
+
+    private static var made: (lang: Lang, list: [FormulaGroup])?
+
+    private static func make() -> [FormulaGroup] { Curriculum.units.compactMap { u in
         let topics: [Topic] = u.skills.compactMap { s in
             let list: [String] = s.card.compactMap { b in
                 guard case let .f(t) = b else { return nil }
-                let f = t.replacingOccurrences(of: "**", with: "")
-                return String(f.dropFirst(repeated(s.title, f)))
+                let f = tr(t).replacingOccurrences(of: "**", with: "")
+                return String(f.dropFirst(repeated(tr(s.title), f)))
             }
             return list.isEmpty ? nil : Topic(id: s.id, formulas: list)
         }
         return topics.isEmpty ? nil : FormulaGroup(unit: u.index, topics: topics)
-    }
-}
-
-/// Rechenzeichen für VoiceOver aussprechbar machen („·“ → „mal“, „:“ → „geteilt durch“ …), **fett** entfernen
-public func spoken(_ s: String) -> String {
-    var t = " " + s.replacingOccurrences(of: "**", with: "") + " "
-    let pairs: [(String, String)] = [
-        (" · ", " mal "), (" : ", " geteilt durch "), (" − ", " minus "), (" ≈ ", " ungefähr "),
-        (" → ", ", also "), ("ⁿ", " hoch n"), ("₁", " 1"), ("₂", " 2"),
-    ]
-    for p in pairs { t = t.replacingOccurrences(of: p.0, with: p.1) }
-    return t.trimmingCharacters(in: .whitespaces)
+    } }
 }

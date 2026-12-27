@@ -57,9 +57,9 @@ public enum StatsRange: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .week: return "7 Tage"
-        case .month: return "30 Tage"
-        case .all: return "Gesamt"
+        case .week: return tr("7 Tage")
+        case .month: return tr("30 Tage")
+        case .all: return tr("Gesamt")
         }
     }
 
@@ -265,8 +265,8 @@ extension AppState {
         if let n = r.length {
             return (0 ..< n).map { k in
                 let d = Day.add(today, k - (n - 1))
-                let label = n <= 7 ? Day.weekdays[Day.weekday(d)] : Day.short(d)
-                return StatPoint(id: d, label: label, detail: "\(Day.weekdays[Day.weekday(d)]), \(Day.short(d))",
+                let label = n <= 7 ? Day.name(d) : Day.short(d)
+                return StatPoint(id: d, label: label, detail: "\(Day.name(d)), \(Day.short(d))",
                                  stats: period(from: d, to: d), current: d == today)
             }
         }
@@ -290,7 +290,7 @@ extension AppState {
             let next = Self.nextMonth(m)
             let end = Day.add(next, -1)
             let idx = (Int(m.dropFirst(5).prefix(2)) ?? 1) - 1
-            out.append(StatPoint(id: m, label: Day.monthsShort[max(0, min(11, idx))], detail: Day.month(m),
+            out.append(StatPoint(id: m, label: Day.monthName(idx + 1), detail: Day.month(m),
                                  stats: period(from: m, to: end), current: m == last))
             m = next
         }
@@ -476,11 +476,11 @@ extension AppState {
     /// Lektionen nach Tageszeit
     public var dayParts: [DayPart] {
         let parts: [(String, String, [Int])] = [
-            ("Morgens", "5–11 Uhr", Array(5 ..< 11)),
-            ("Mittags", "11–14 Uhr", Array(11 ..< 14)),
-            ("Nachmittags", "14–18 Uhr", Array(14 ..< 18)),
-            ("Abends", "18–23 Uhr", Array(18 ..< 23)),
-            ("Nachts", "23–5 Uhr", [23, 0, 1, 2, 3, 4]),
+            (tr("Morgens"), tr("5–11 Uhr"), Array(5 ..< 11)),
+            (tr("Mittags"), tr("11–14 Uhr"), Array(11 ..< 14)),
+            (tr("Nachmittags"), tr("14–18 Uhr"), Array(14 ..< 18)),
+            (tr("Abends"), tr("18–23 Uhr"), Array(18 ..< 23)),
+            (tr("Nachts"), tr("23–5 Uhr"), [23, 0, 1, 2, 3, 4]),
         ]
         return parts.enumerated().map { i, p in
             DayPart(id: i, title: p.0, hours: p.1, lessons: p.2.reduce(0) { $0 + (hours.indices.contains($1) ? hours[$1] : 0) })
@@ -511,16 +511,16 @@ extension AppState {
 
 // MARK: Zeiten anzeigen
 
-/// Dauer: "45 Sek.", "24 Min.", "1 Std. 5 Min."
+/// Dauer: "45 Sek.", "24 Min.", "1 Std. 5 Min." (in der gewählten Sprache)
 public func duration(_ ms: Int) -> String {
     let s = Int((Double(max(0, ms)) / 1000).rounded())
-    if s < 60 { return "\(s)\(NB)Sek." }
+    if s < 60 { return tr("\(s)\(NB)Sek.") }
     let m = Int((Double(s) / 60).rounded())
-    if m < 60 { return "\(m)\(NB)Min." }
+    if m < 60 { return tr("\(m)\(NB)Min.") }
     let h = m / 60
     let r = m % 60
-    return r == 0 ? "\(fmt(Double(h)))\(NB)Std." : "\(fmt(Double(h)))\(NB)Std. \(r)\(NB)Min."
+    return r == 0 ? tr("\(fmt(Double(h)))\(NB)Std.") : tr("\(fmt(Double(h)))\(NB)Std. \(r)\(NB)Min.")
 }
 
 /// Sekunden mit einer Nachkommastelle: 6400 → "6,4 s"
-public func seconds(_ ms: Double) -> String { fmt(jsRound(max(0, ms) / 100) / 10, 1) + NB + "s" }
+public func seconds(_ ms: Double) -> String { tr(fmt(jsRound(max(0, ms) / 100) / 10, 1) + NB + "s") }

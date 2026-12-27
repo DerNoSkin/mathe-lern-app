@@ -17,16 +17,16 @@ public enum ReminderPlan {
 
     public static let days = 7
 
-    static let titles = ["Zeit fürs Kopfrechnen", "Kurze Runde?", "Kopfkapital"]
-    static let texts = [
-        "Fünf Minuten Kopfrechnen – dein Kopfkapital wartet.",
-        "Prozente, Zinsen, Devisen: Eine kurze Lektion hält dich fit.",
-        "Taler freut sich auf eine Runde mit dir!",
-        "Ein paar Aufgaben am Tag machen den Unterschied.",
-        "Dreisatz oder Zinsrechnung? Heute ist ein guter Tag zum Üben.",
-        "Bleib im Kopf beweglich – eine Lektion dauert nur ein paar Minuten.",
-        "Kleine Übung, große Wirkung: Rechne heute eine Lektion.",
-        "Dein Tagesziel wartet. Los geht’s!",
+    static let titles: [String] = [de("Zeit fürs Kopfrechnen"), de("Kurze Runde?"), de("Kopfkapital")]
+    static let texts: [String] = [
+        de("Fünf Minuten Kopfrechnen – dein Kopfkapital wartet."),
+        de("Prozente, Zinsen, Devisen: Eine kurze Lektion hält dich fit."),
+        de("Taler freut sich auf eine Runde mit dir!"),
+        de("Ein paar Aufgaben am Tag machen den Unterschied."),
+        de("Dreisatz oder Zinsrechnung? Heute ist ein guter Tag zum Üben."),
+        de("Bleib im Kopf beweglich – eine Lektion dauert nur ein paar Minuten."),
+        de("Kleine Übung, große Wirkung: Rechne heute eine Lektion."),
+        de("Dein Tagesziel wartet. Los geht’s!"),
     ]
 
     /// `expires`: Zeitpunkt, ab dem die App ohne erneutes Aufspielen nicht mehr startet (nil: unbegrenzt)
@@ -49,34 +49,34 @@ public enum ReminderPlan {
             if let e = expires {
                 if when >= e {
                     // Ab hier startet die App nicht mehr: einmal Bescheid geben, danach Ruhe
-                    add("Kopfkapital braucht deinen Mac",
-                        "Die Installation ist abgelaufen. Spiel die App am Mac neu auf – dein Fortschritt bleibt erhalten.")
+                    add(tr("Kopfkapital braucht deinen Mac"),
+                        tr("Die Installation ist abgelaufen. Spiel die App am Mac neu auf – dein Fortschritt bleibt erhalten."))
                     return out
                 }
                 let left = Day.count(from: Day.str(when), to: Day.str(e)) - 1
                 if left <= 1 {
                     // Wichtiger als alles andere, auch wenn das Tagesziel heute schon erreicht ist
-                    add(left <= 0 ? "Kopfkapital läuft heute ab" : "Kopfkapital läuft morgen ab",
-                        "Schließ dein iPhone an den Mac an und spiel die App neu auf – dein Fortschritt bleibt erhalten.")
+                    add(left <= 0 ? tr("Kopfkapital läuft heute ab") : tr("Kopfkapital läuft morgen ab"),
+                        tr("Schließ dein iPhone an den Mac an und spiel die App neu auf – dein Fortschritt bleibt erhalten."))
                     continue
                 }
             }
             if k == 0 && xp >= goal { continue } // Tagesziel schon erreicht: heute nicht mehr stören
             if k == 0 && xp > 0 {
-                add("Fast geschafft!", "Noch \(goal - xp) XP bis zu deinem Tagesziel – eine kurze Lektion genügt.")
+                add(tr("Fast geschafft!"), tr("Noch \(goal - xp) XP bis zu deinem Tagesziel – eine kurze Lektion genügt."))
             } else if k == 0 && streak > 0 {
-                add(streak == 1 ? "Bleib dran!" : "\(streak) Tage in Folge",
-                    streak == 1 ? "Gestern ging’s los – lerne heute weiter, damit deine Serie wächst."
-                        : "Halte deine Serie! Ein paar Minuten Kopfrechnen genügen.")
+                add(streak == 1 ? tr("Bleib dran!") : tr("\(streak) Tage in Folge"),
+                    streak == 1 ? tr("Gestern ging’s los – lerne heute weiter, damit deine Serie wächst.")
+                        : tr("Halte deine Serie! Ein paar Minuten Kopfrechnen genügen."))
             } else if k == 1 && xp > 0 {
-                add("Deine Serie: \(streak) \(streak == 1 ? "Tag" : "Tage")", "Mach heute weiter, damit sie wächst!")
+                add(tr("Deine Serie: \(plural(streak, "Tag", "Tage"))"), tr("Mach heute weiter, damit sie wächst!"))
             } else if k == days - 1 {
                 // Kommt nur an, wenn die App fast eine Woche nicht geöffnet wurde
-                add("Lange nicht gesehen", "Taler vermisst dich! Eine kurze Lektion bringt dich wieder in Schwung.")
+                add(tr("Lange nicht gesehen"), tr("Taler vermisst dich! Eine kurze Lektion bringt dich wieder in Schwung."))
             } else {
                 // Text hängt vom Kalendertag ab: wechselt täglich durch alle Texte und bleibt beim Neuplanen gleich
                 let n = Day.number(Day.str(when)) ?? k
-                add(titles[n % titles.count], texts[n % texts.count])
+                add(tr(titles[n % titles.count]), tr(texts[n % texts.count]))
             }
         }
         return out
@@ -113,12 +113,12 @@ public enum InstallationTerm {
         let days = e <= now ? 0 : max(0, Day.count(from: Day.str(now), to: Day.str(e)) - 1)
         guard days <= 14 else { return nil }
         let c = Day.calendar.dateComponents([.hour, .minute], from: e)
-        let time = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0) + " Uhr"
+        let time = Day.clock(c.hour ?? 0, c.minute ?? 0)
         let title: String
-        if e <= now { title = "Installation abgelaufen" }
-        else if days == 0 { title = "Läuft heute um \(time) ab" }
-        else if days == 1 { title = "Läuft morgen um \(time) ab" }
-        else { title = "Läuft in \(days) Tagen ab" }
+        if e <= now { title = tr("Installation abgelaufen") }
+        else if days == 0 { title = tr("Läuft heute um %a ab", time) }
+        else if days == 1 { title = tr("Läuft morgen um %a ab", time) }
+        else { title = tr("Läuft in \(days) Tagen ab") }
         return Info(days: days, title: title, until: "\(Day.long(Day.str(e))), \(time)")
     }
 }

@@ -5,10 +5,10 @@ public enum QuickAction: String, CaseIterable {
 
     public var title: String {
         switch self {
-        case .next: return "Weiterlernen"
-        case .daily: return "Tagestraining"
-        case .blitz: return "Blitzrunde"
-        case .mistakes: return "Fehler wiederholen"
+        case .next: return tr("Weiterlernen")
+        case .daily: return tr("Tagestraining")
+        case .blitz: return tr("Blitzrunde")
+        case .mistakes: return tr("Fehler wiederholen")
         }
     }
 
@@ -27,9 +27,9 @@ public enum QuickAction: String, CaseIterable {
     /// Hinweis, wenn es gerade nicht geht (Siri kennt den Lernstand nicht)
     public var unavailable: String {
         switch self {
-        case .next: return "Du hast alle Lektionen geschafft"
-        case .daily, .blitz: return "Schließe erst eine Lektion ab"
-        case .mistakes: return "Keine Fehler offen"
+        case .next: return tr("Du hast alle Lektionen geschafft")
+        case .daily, .blitz: return tr("Schließe erst eine Lektion ab")
+        case .mistakes: return tr("Keine Fehler offen")
         }
     }
 

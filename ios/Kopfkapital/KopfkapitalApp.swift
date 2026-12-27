@@ -54,7 +54,7 @@ struct KopfkapitalApp: App {
         warned = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             guard store.screen == nil else { return }
-            store.showToast("Die App läuft \(i.days == 0 ? "heute" : "morgen") ab – siehe Profil", warning: true)
+            store.showToast(i.days == 0 ? tr("Die App läuft heute ab – siehe Profil") : tr("Die App läuft morgen ab – siehe Profil"), warning: true)
         }
     }
 }
@@ -66,35 +66,42 @@ struct RootView: View {
         // Solange das Vollbild (Lektion, Lernkarte, Ergebnis) offen ist, bleibt der Inhalt darunter
         // für VoiceOver verborgen – sonst ließe er sich hinter dem Ziffernblock ertasten.
         let covered = store.screen != nil
+        // Neue Sprache: Alle Tabs werden neu aufgebaut (`id`), sonst blieben unveränderte Teile in der alten stehen
         TabView(selection: $store.tab) {
             LearnView()
+                .id(store.lang)
                 .accessibilityHidden(covered)
-                .tabItem { Label("Lernen", systemImage: "map.fill") }
+                .tabItem { Label(tr("Lernen"), systemImage: "map.fill") }
                 .tag(Tab.learn)
             TrainView()
+                .id(store.lang)
                 .accessibilityHidden(covered)
-                .tabItem { Label("Training", systemImage: "dumbbell.fill") }
+                .tabItem { Label(tr("Training"), systemImage: "dumbbell.fill") }
                 .tag(Tab.train)
             KnowView()
+                .id(store.lang)
                 .accessibilityHidden(covered)
-                .tabItem { Label("Wissen", systemImage: "book.fill") }
+                .tabItem { Label(tr("Wissen"), systemImage: "book.fill") }
                 .tag(Tab.know)
             StatsView()
+                .id(store.lang)
                 .accessibilityHidden(covered)
-                .tabItem { Label("Statistik", systemImage: "chart.bar.fill") }
+                .tabItem { Label(tr("Statistik"), systemImage: "chart.bar.fill") }
                 .tag(Tab.stats)
             ProfileView()
+                .id(store.lang)
                 .accessibilityHidden(covered)
-                .tabItem { Label("Profil", systemImage: "person.fill") }
+                .tabItem { Label(tr("Profil"), systemImage: "person.fill") }
                 .tag(Tab.profile)
         }
         .tint(K.pri)
+        .environment(\.locale, store.lang.locale)
         // Nur beim Antippen: Beim Zurücksetzen wechselt der Tab von selbst (dann ist das Vollbild schon da)
         .onChange(of: store.tab) { _ in if store.screen == nil { Haptics.tap() } }
         // Beim ersten Start steigt die Begrüßung von unten auf – solange blitzt darunter nicht der Lernpfad durch
         .overlay { if store.screen == .onboarding { K.bg.ignoresSafeArea() } }
         .fullScreenCover(isPresented: Binding(get: { store.screen != nil }, set: { if !$0 { store.screen = nil } })) {
-            OverlayHost().environmentObject(store)
+            OverlayHost().environmentObject(store).environment(\.locale, store.lang.locale)
         }
         .overlay(alignment: .bottom) { ToastView() }
         .overlay(alignment: .topLeading) { if !covered { DemoProbe() } }
@@ -128,6 +135,7 @@ struct OverlayHost: View {
                     .transition(page)
             case .onboarding?:
                 OnboardingView()
+                    .id(store.lang)
                     .transition(page)
             case let .news(list)?:
                 NewsView(releases: list)
@@ -200,7 +208,7 @@ struct TopBar: View {
                 .frame(height: 44)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel("Lernserie: \(live.streak) \(live.streak == 1 ? "Tag" : "Tage")")
+            .accessibilityLabel(tr("Lernserie: \(plural(live.streak, "Tag", "Tage"))"))
             Button { store.tab = .profile } label: {
                 HStack(spacing: 5) {
                     GoalRing(value: Double(n.xp) / Double(max(1, n.goal)))
@@ -221,7 +229,7 @@ struct TopBar: View {
                 .frame(height: 44)
                 .contentShape(Rectangle())
             }
-            .accessibilityLabel("Heute \(live.xp) von \(live.goal) XP")
+            .accessibilityLabel(tr("Heute \(live.xp) von \(live.goal) XP"))
         }
         .buttonStyle(PressableStyle())
         .animation(numbers, value: n)
@@ -372,13 +380,12 @@ func rich(_ s: String) -> AttributedString {
 
 private var richTexts: [String: AttributedString] = [:]
 
-/// „1 Tag“ / „3 Tage“
-func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(fmt(Double(n))) \(n == 1 ? one : many)" }
-
 /// Antwortmöglichkeiten für das Tagesziel
-let GOALS: [(xp: Int, title: String, desc: String)] = [
-    (10, "Locker", "etwa 3 Minuten am Tag"),
-    (20, "Normal", "etwa 5 Minuten am Tag"),
-    (30, "Ernsthaft", "etwa 10 Minuten am Tag"),
-    (50, "Intensiv", "etwa 15 Minuten am Tag"),
-]
+var GOALS: [(xp: Int, title: String, desc: String)] {
+    [
+        (10, tr("Locker"), tr("etwa 3 Minuten am Tag")),
+        (20, tr("Normal"), tr("etwa 5 Minuten am Tag")),
+        (30, tr("Ernsthaft"), tr("etwa 10 Minuten am Tag")),
+        (50, tr("Intensiv"), tr("etwa 15 Minuten am Tag")),
+    ]
+}

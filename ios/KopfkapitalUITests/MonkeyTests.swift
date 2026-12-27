@@ -32,7 +32,7 @@ final class MonkeyTests: XCTestCase {
             collect(snap, into: &all)
             let area = snap.frame.insetBy(dx: 2, dy: 50)
             // Verlässt die App (Safari, Teilen, Einstellungen, Systemfrage zu Mitteilungen) oder bricht nur ab
-            let leave = ["GitHub", "Teilen", "Einstellungen öffnen", "Einsetzen", "Erinnerung"]
+            let leave = ["GitHub", "Teilen", "Einstellungen öffnen", "Einsetzen", "Erinnerung", "Deutsch", "English", "Polski"]
             let rare = ["Lektion beenden", "Beenden", "Zurücksetzen", "zurücksetzen", "Schließen"]
             let taps = all.filter { b in area.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)) && !leave.contains { b.label.contains($0) } }
                 .filter { b in !rare.contains { b.label.contains($0) } || dice.roll(8) == 0 }

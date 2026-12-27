@@ -20,19 +20,20 @@ const TOKEN = new RegExp(`\\d{2}\\.\\d{2}\\.(?!\\d)|${NUMBER}${UNIT}`, 'g');
 const GAPS = new RegExp(`\\d{2}\\.\\d{2}\\.(?!\\d)|(?:${NUMBER}|…)${UNIT}`, 'g');
 const isDate = (x) => /^\d{2}\.\d{2}\.$/.test(x);
 
-/** „1 Monat“ und „3 Monate“ teilen sich einen Eintrag */
+/** „1 Monat“ und „3 Monate“ teilen sich einen Eintrag, in Tipps auch „… Monat“ */
 const ONE = [['Monat', 'Monate'], ['Tag', 'Tage'], ['Jahr', 'Jahre'], ['Rate', 'Raten'], ['Teil', 'Teile'], ['Prozentpunkt', 'Prozentpunkte']].map(
-  ([one, many]) => [new RegExp('(^|[^0-9.,])1 ' + one + '(?![A-Za-zÄÖÜäöüß])', 'g'), `$11 ${many}`],
+  ([one, many]) => [new RegExp('(^|[^0-9.,])(1) ' + one + '(?![A-Za-zÄÖÜäöüß])', 'g'), new RegExp('()(…) ' + one + '(?![A-Za-zÄÖÜäöüß])', 'g'), `$1$2 ${many}`],
 );
-function many(s) {
-  if (s.includes('1 ')) for (const [re, to] of ONE) s = s.replace(re, to);
+function many(s, gaps) {
+  if (s.includes('1 ')) for (const [re, , to] of ONE) s = s.replace(re, to);
+  if (gaps && s.includes('… ')) for (const [, re, to] of ONE) s = s.replace(re, to);
   return s;
 }
 
 /** Deutscher Text → { key, slots } */
 export function split(s, gaps = false) {
   const slots = [];
-  const key = many(s.replace(NBSP, ' ')).replace(gaps ? GAPS : TOKEN, (x) => {
+  const key = many(s.replace(NBSP, ' '), gaps).replace(gaps ? GAPS : TOKEN, (x) => {
     slots.push(x);
     return isDate(x) ? '@' : '#';
   });

@@ -803,7 +803,7 @@ private struct ProfileWeekChart: View, Equatable {
                 AxisMarks { v in
                     AxisValueLabel {
                         if let d = v.as(String.self) {
-                            Text(d == t ? "Heute" : Day.weekdays[Day.weekday(d)])
+                            Text(d == t ? tr("Heute") : Day.name(d))
                                 .font(rounded(12, d == t ? .heavy : .semibold))
                                 .foregroundColor(d == t ? K.pri : K.ink3)
                         }
@@ -894,11 +894,7 @@ private struct ProfileWeekChart: View, Equatable {
     }
 
     /// „Mo, 14.12.“
-    private func label(_ d: String) -> String {
-        let p = d.split(separator: "-").compactMap { Int($0) }
-        guard p.count == 3 else { return d }
-        return "\(Day.weekdays[Day.weekday(d)]), \(p[2]).\(p[1])."
-    }
+    private func label(_ d: String) -> String { "\(Day.name(d)), \(Day.short(d))" }
 
     private func niceMax(_ m: Int) -> Int {
         [10, 20, 30, 40, 60, 80, 100, 120, 160, 200, 300, 400, 600, 800, 1000].first { $0 >= m } ?? Int((Double(m) / 500).rounded(.up)) * 500

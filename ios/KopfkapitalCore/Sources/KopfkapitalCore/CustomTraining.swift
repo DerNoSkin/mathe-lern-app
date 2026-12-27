@@ -9,17 +9,17 @@ public struct TrainingChoice: Codable, Equatable, Sendable {
 
         public var title: String {
             switch self {
-            case .easy: return "Leicht"
-            case .reached: return "Wie erreicht"
-            case .hard: return "Schwer"
+            case .easy: return tr("Leicht")
+            case .reached: return tr("Wie erreicht")
+            case .hard: return tr("Schwer")
             }
         }
 
         public var hint: String {
             switch self {
-            case .easy: return "Alles auf Stufe 1, zum Aufwärmen und für mehr Tempo."
-            case .reached: return "Jedes Thema auf der Stufe, die du geschafft hast."
-            case .hard: return "Alles auf Stufe \(Curriculum.levels), auch wo du noch nicht so weit bist."
+            case .easy: return tr("Alles auf Stufe 1, zum Aufwärmen und für mehr Tempo.")
+            case .reached: return tr("Jedes Thema auf der Stufe, die du geschafft hast.")
+            case .hard: return tr("Alles auf Stufe \(Curriculum.levels), auch wo du noch nicht so weit bist.")
             }
         }
     }
@@ -89,11 +89,11 @@ public struct TrainingChoice: Codable, Equatable, Sendable {
     /// Auswahl in Worten: ganze Einheiten mit ihrem Namen, sonst die Themen
     public func name(_ s: AppState) -> String {
         let ids = s.startedSkills
-        if skills.count == ids.count, ids.count > 1 { return "Alle Themen" }
+        if skills.count == ids.count, ids.count > 1 { return tr("Alle Themen") }
         return Curriculum.units.flatMap { u -> [String] in
             let mine = u.skills.filter { ids.contains($0.id) }
             let on = mine.filter { skills.contains($0.id) }
-            return on.count > 1 && on.count == mine.count ? [u.title] : on.map(\.title)
+            return on.count > 1 && on.count == mine.count ? [tr(u.title)] : on.map { tr($0.title) }
         }.joined(separator: ", ")
     }
 
@@ -107,9 +107,9 @@ public struct TrainingChoice: Codable, Equatable, Sendable {
             return now - last >= staleDays
         }
         return [
-            Preset(id: "all", title: "Alle", skills: ids),
-            Preset(id: "weak", title: "Schwächen", skills: ids.filter { weak.contains($0) }),
-            Preset(id: "stale", title: "Lange nicht geübt", skills: stale),
+            Preset(id: "all", title: tr("Alle"), skills: ids),
+            Preset(id: "weak", title: tr("Schwächen"), skills: ids.filter { weak.contains($0) }),
+            Preset(id: "stale", title: tr("Lange nicht geübt"), skills: stale),
         ].filter { !$0.skills.isEmpty }
     }
 }

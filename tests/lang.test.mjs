@@ -7,6 +7,7 @@ import pl from '../js/lang/pl.js';
 import * as I from '../js/i18n.js';
 import { SKILLS } from '../js/curriculum/index.js';
 import { finalize } from '../js/engine.js';
+import { hints } from '../js/hints.js';
 import { search } from '../js/search.js';
 import { setSeed } from '../js/util.js';
 import { check, learnTexts, uiTexts } from '../tools/lang.mjs';
@@ -34,7 +35,7 @@ for (const [id, dict] of [['en', en], ['pl', pl]]) {
         for (let i = 0; i < 90; i++) {
           setSeed(9e6 + i);
           const q = finalize(s.gen(1 + (i % 3)), s, 1 + (i % 3));
-          for (const x of [q.label, q.story, q.prompt, q.claim, q.unit, q.answerText, ...(q.options || []), ...q.steps].filter(Boolean)) {
+          for (const x of [q.label, q.story, q.prompt, q.claim, q.unit, q.answerText, ...(q.options || []), ...q.steps, ...hints(q)].filter(Boolean)) {
             const y = I.tr(x);
             assert.ok(!/[{}#@]|undefined|NaN/.test(y.replace('(#)', '')), `${x} → ${y}`);
             // Jede Zahl der Aufgabe kommt auch in der Übersetzung vor

@@ -51,7 +51,7 @@ struct WeekSheet: View {
         HStack(spacing: 6) {
             ForEach(0 ..< 7, id: \.self) { i in
                 let d = Day.add(from, i)
-                let name = Day.weekdays[Day.weekday(d)]
+                let name = Day.name(d)
                 let on = state.days[d].map { DayStat.active($0) } ?? false
                 VStack(spacing: 6) {
                     Text(name).font(rounded(13, .semibold)).foregroundColor(K.ink3)

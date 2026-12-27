@@ -617,9 +617,9 @@ public struct AppState: Codable, Equatable {
         case notACode, unknownFormat, damaged
         public var errorDescription: String? {
             switch self {
-            case .notACode: return "Kein gültiger Sicherungscode."
-            case .unknownFormat: return "Unbekanntes Format."
-            case .damaged: return "Der Code ist unvollständig oder beschädigt."
+            case .notACode: return tr("Kein gültiger Sicherungscode.")
+            case .unknownFormat: return tr("Unbekanntes Format.")
+            case .damaged: return tr("Der Code ist unvollständig oder beschädigt.")
             }
         }
     }
@@ -640,31 +640,42 @@ public struct AppState: Codable, Equatable {
 
 public struct Achievement: Identifiable {
     public let id: String
-    public let title: String
-    public let desc: String
+    private let name: String
+    private let about: String
     /// Symbol-Name wie in der Web-Version (flag, flame, star, coin, bolt, grad, trophy, crown)
     public let icon: String
     public let test: (AppState) -> Bool
 
+    init(id: String, title: String, desc: String, icon: String, test: @escaping (AppState) -> Bool) {
+        self.id = id
+        name = title
+        about = desc
+        self.icon = icon
+        self.test = test
+    }
+
+    public var title: String { tr(name) }
+    public var desc: String { tr(about) }
+
     public static let all: [Achievement] = [
-        Achievement(id: "first", title: "Erste Schritte", desc: "Erste Lektion abgeschlossen", icon: "flag") { $0.lessonsDone >= 1 },
-        Achievement(id: "streak3", title: "Dranbleiber", desc: "3 Tage in Folge gelernt", icon: "flame") { $0.bestStreak >= 3 },
-        Achievement(id: "streak7", title: "Wochenserie", desc: "7 Tage in Folge gelernt", icon: "flame") { $0.bestStreak >= 7 },
-        Achievement(id: "streak30", title: "Monatsserie", desc: "30 Tage in Folge gelernt", icon: "flame") { $0.bestStreak >= 30 },
-        Achievement(id: "quests7", title: "Dreierpack", desc: "An 7 Tagen alle Tagesaufgaben geschafft", icon: "target") { $0.questDays >= 7 },
-        Achievement(id: "quests30", title: "Dauerbrenner", desc: "An 30 Tagen alle Tagesaufgaben geschafft", icon: "target") { $0.questDays >= 30 },
-        Achievement(id: "perfect10", title: "Perfektionist", desc: "10 fehlerfreie Lektionen", icon: "star") { $0.perfect >= 10 },
-        Achievement(id: "xp500", title: "Fleißig", desc: "500 XP gesammelt", icon: "coin") { $0.totalXP >= 500 },
-        Achievement(id: "xp2000", title: "Ehrgeizig", desc: "2.000 XP gesammelt", icon: "coin") { $0.totalXP >= 2000 },
-        Achievement(id: "xp5000", title: "Großverdiener", desc: "5.000 XP gesammelt", icon: "coin") { $0.totalXP >= 5000 },
-        Achievement(id: "blitz15", title: "Blitzmerker", desc: "15 Punkte in einer Blitzrunde", icon: "bolt") { $0.blitzBest >= 15 },
-        Achievement(id: "exam1", title: "Prüfungsreif", desc: "Note 1 in der Probeprüfung", icon: "grad") { $0.examBest >= 92 },
-        Achievement(id: "u1", title: "Solides Fundament", desc: "Grundlagen abgeschlossen", icon: "trophy") { $0.unitDone(0) },
-        Achievement(id: "u6", title: "Prozent-Profi", desc: "Prozentrechnung gemeistert", icon: "trophy") { $0.unitDone(5) },
-        Achievement(id: "u8", title: "Zinsfuchs", desc: "Zinsrechnung gemeistert", icon: "trophy") { $0.unitDone(7) },
-        Achievement(id: "u10", title: "Devisenkenner", desc: "Devisen gemeistert", icon: "trophy") { $0.unitDone(9) },
-        Achievement(id: "u12", title: "Praxisprofi", desc: "Bankpraxis gemeistert", icon: "trophy") { $0.unitDone(11) },
-        Achievement(id: "all", title: "Kopfkapitalist", desc: "Alle Einheiten abgeschlossen", icon: "crown") { $0.currentNode >= Curriculum.nodes.count },
+        Achievement(id: "first", title: de("Erste Schritte"), desc: de("Erste Lektion abgeschlossen"), icon: "flag") { $0.lessonsDone >= 1 },
+        Achievement(id: "streak3", title: de("Dranbleiber"), desc: de("3 Tage in Folge gelernt"), icon: "flame") { $0.bestStreak >= 3 },
+        Achievement(id: "streak7", title: de("Wochenserie"), desc: de("7 Tage in Folge gelernt"), icon: "flame") { $0.bestStreak >= 7 },
+        Achievement(id: "streak30", title: de("Monatsserie"), desc: de("30 Tage in Folge gelernt"), icon: "flame") { $0.bestStreak >= 30 },
+        Achievement(id: "quests7", title: de("Dreierpack"), desc: de("An 7 Tagen alle Tagesaufgaben geschafft"), icon: "target") { $0.questDays >= 7 },
+        Achievement(id: "quests30", title: de("Dauerbrenner"), desc: de("An 30 Tagen alle Tagesaufgaben geschafft"), icon: "target") { $0.questDays >= 30 },
+        Achievement(id: "perfect10", title: de("Perfektionist"), desc: de("10 fehlerfreie Lektionen"), icon: "star") { $0.perfect >= 10 },
+        Achievement(id: "xp500", title: de("Fleißig"), desc: de("500 XP gesammelt"), icon: "coin") { $0.totalXP >= 500 },
+        Achievement(id: "xp2000", title: de("Ehrgeizig"), desc: de("2.000 XP gesammelt"), icon: "coin") { $0.totalXP >= 2000 },
+        Achievement(id: "xp5000", title: de("Großverdiener"), desc: de("5.000 XP gesammelt"), icon: "coin") { $0.totalXP >= 5000 },
+        Achievement(id: "blitz15", title: de("Blitzmerker"), desc: de("15 Punkte in einer Blitzrunde"), icon: "bolt") { $0.blitzBest >= 15 },
+        Achievement(id: "exam1", title: de("Prüfungsreif"), desc: de("Note 1 in der Probeprüfung"), icon: "grad") { $0.examBest >= 92 },
+        Achievement(id: "u1", title: de("Solides Fundament"), desc: de("Grundlagen abgeschlossen"), icon: "trophy") { $0.unitDone(0) },
+        Achievement(id: "u6", title: de("Prozent-Profi"), desc: de("Prozentrechnung gemeistert"), icon: "trophy") { $0.unitDone(5) },
+        Achievement(id: "u8", title: de("Zinsfuchs"), desc: de("Zinsrechnung gemeistert"), icon: "trophy") { $0.unitDone(7) },
+        Achievement(id: "u10", title: de("Devisenkenner"), desc: de("Devisen gemeistert"), icon: "trophy") { $0.unitDone(9) },
+        Achievement(id: "u12", title: de("Praxisprofi"), desc: de("Bankpraxis gemeistert"), icon: "trophy") { $0.unitDone(11) },
+        Achievement(id: "all", title: de("Kopfkapitalist"), desc: de("Alle Einheiten abgeschlossen"), icon: "crown") { $0.currentNode >= Curriculum.nodes.count },
     ]
 }
 

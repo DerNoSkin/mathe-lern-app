@@ -41,8 +41,8 @@ final class ReminderTests: XCTestCase {
         XCTAssert(partly.body.contains("Noch 15 XP"))
         XCTAssertEqual(ReminderPlan.entries(state(streakBefore: 1), now: now)[0].title, "Bleib dran!")
         XCTAssertEqual(ReminderPlan.entries(state(streakBefore: 4), now: now)[0].title, "4 Tage in Folge")
-        XCTAssertEqual(ReminderPlan.entries(state(xpToday: 20, streakBefore: 4), now: now)[0].title, "Deine Serie: 5 Tage")
-        XCTAssertEqual(ReminderPlan.entries(state(xpToday: 20), now: now)[0].title, "Deine Serie: 1 Tag")
+        XCTAssertEqual(ReminderPlan.entries(state(xpToday: 20, streakBefore: 4), now: now)[0].title, "Deine Serie: 5\u{00A0}Tage")
+        XCTAssertEqual(ReminderPlan.entries(state(xpToday: 20), now: now)[0].title, "Deine Serie: 1\u{00A0}Tag")
     }
 
     /// Kostenlose Apple-ID: am Tag davor und am Ablauftag Bescheid geben, danach noch einmal und dann Ruhe.

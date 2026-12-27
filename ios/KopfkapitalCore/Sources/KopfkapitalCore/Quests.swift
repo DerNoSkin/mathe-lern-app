@@ -40,14 +40,13 @@ public struct Quest: Equatable, Identifiable {
 
     /// `finished`: Der Lernpfad ist durchgespielt – dann zählen wiederholte Tresore weiter als Lernpfad
     public func text(finished: Bool = false) -> String {
-        let lessons = goal == 1 ? "1\(NB)Lektion" : "\(goal)\(NB)Lektionen"
         switch kind {
-        case .xp: return "Sammle \(goal) XP"
-        case .lessons: return "Schließe \(goal) Lektionen ab"
-        case .correct: return "Löse \(goal) Aufgaben richtig"
-        case .minutes: return "Lerne \(goal) Minuten"
-        case .path: return finished ? "Wiederhole \(goal)\(NB)\(goal == 1 ? "Tresor" : "Tresore")" : "Mach \(lessons) im Lernpfad"
-        case .training: return "Mach \(lessons) im Training"
+        case .xp: return tr("Sammle \(goal) XP")
+        case .lessons: return tr("Schließe \(goal) Lektionen ab")
+        case .correct: return tr("Löse \(goal) Aufgaben richtig")
+        case .minutes: return tr("Lerne \(goal) Minuten")
+        case .path: return finished ? tr("Wiederhole \(plural(goal, "Tresor", "Tresore"))") : tr("Mach \(plural(goal, "Lektion", "Lektionen")) im Lernpfad")
+        case .training: return tr("Mach \(plural(goal, "Lektion", "Lektionen")) im Training")
         }
     }
 

@@ -25,7 +25,7 @@ struct NewsView: View {
                 .padding(.top, 28)
                 .padding(.bottom, 20)
             }
-            Button("Alles klar") { store.closeNews() }
+            Button(tr("Alles klar")) { store.closeNews() }
                 .buttonStyle(ChunkyButtonStyle())
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -38,7 +38,7 @@ struct NewsView: View {
         VStack(spacing: 6) {
             Taler(mood: .cheer, size: 116)
                 .accessibilityHidden(true)
-            Text("Das ist neu")
+            Text(tr("Das ist neu"))
                 .font(rounded(34, .heavy))
                 .foregroundColor(K.ink)
                 .padding(.top, 8)
@@ -65,7 +65,7 @@ struct NewsView: View {
         .entrance(shown, index: 6)
     }
 
-    private func about(_ r: News.Release) -> String { "Version \(r.version) · \(Day.long(r.date))" }
+    private func about(_ r: News.Release) -> String { tr("Version %a · %b", r.version, Day.long(r.date)) }
 }
 
 private struct NewsRow: View {

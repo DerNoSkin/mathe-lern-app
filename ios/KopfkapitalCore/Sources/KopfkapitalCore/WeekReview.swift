@@ -29,11 +29,11 @@ public struct WeekReview: Equatable, Identifiable {
 
     /// Überschrift und Satz. Das Erfreulichste zuerst; war es weniger, steht es ehrlich da – ohne Vorwurf.
     static func verdict(_ now: PeriodStats, _ before: PeriodStats?, started: Bool) -> (title: String, text: String) {
-        if now.activeDays == 7 { return ("Jeden Tag gelernt!", "Sieben von sieben Tagen. Mehr Regelmäßigkeit geht nicht.") }
+        if now.activeDays == 7 { return (tr("Jeden Tag gelernt!"), tr("Sieben von sieben Tagen. Mehr Regelmäßigkeit geht nicht.")) }
         guard let before else {
             return started
-                ? ("Schön, dass du wieder da bist!", "Nach einer Pause ist der Wiedereinstieg das Schwerste, und den hast du geschafft.")
-                : ("Der Anfang ist gemacht!", "Das war deine erste Woche. Ab jetzt siehst du hier jeden Montag, wie es weitergeht.")
+                ? (tr("Schön, dass du wieder da bist!"), tr("Nach einer Pause ist der Wiedereinstieg das Schwerste, und den hast du geschafft."))
+                : (tr("Der Anfang ist gemacht!"), tr("Das war deine erste Woche. Ab jetzt siehst du hier jeden Montag, wie es weitergeht."))
         }
         var surer = false
         var faster = false
@@ -42,20 +42,31 @@ public struct WeekReview: Equatable, Identifiable {
             if let a = now.avgAnswerMs, let b = before.avgAnswerMs { faster = a <= 0.95 * b }
         }
         if 10 * now.xp >= 11 * before.xp {
-            return ("Mehr geschafft als davor!", surer ? "Mehr XP und dazu noch sicherer gerechnet. Stark!"
-                : faster ? "Mehr XP und dazu noch schneller gerechnet. Stark!" : "Du hast mehr XP gesammelt als in der Woche davor. Weiter so!")
+            return (tr("Mehr geschafft als davor!"), surer ? tr("Mehr XP und dazu noch sicherer gerechnet. Stark!")
+                : faster ? tr("Mehr XP und dazu noch schneller gerechnet. Stark!")
+                : tr("Du hast mehr XP gesammelt als in der Woche davor. Weiter so!"))
         }
         let less = 10 * now.xp <= 9 * before.xp
-        if surer || faster {
-            let how = surer && faster ? "sicherer und schneller" : surer ? "sicherer" : "schneller"
-            return (how.prefix(1).uppercased() + how.dropFirst() + " geworden!",
-                    less ? "Etwas weniger gerechnet als in der Woche davor, dafür \(how). Das zählt."
-                        : "Du rechnest \(how) als in der Woche davor. Dein Üben zahlt sich aus.")
+        if surer && faster {
+            return (tr("Sicherer und schneller geworden!"), less
+                ? tr("Etwas weniger gerechnet als in der Woche davor, dafür sicherer und schneller. Das zählt.")
+                : tr("Du rechnest sicherer und schneller als in der Woche davor. Dein Üben zahlt sich aus."))
+        }
+        if surer {
+            return (tr("Sicherer geworden!"), less
+                ? tr("Etwas weniger gerechnet als in der Woche davor, dafür sicherer. Das zählt.")
+                : tr("Du rechnest sicherer als in der Woche davor. Dein Üben zahlt sich aus."))
+        }
+        if faster {
+            return (tr("Schneller geworden!"), less
+                ? tr("Etwas weniger gerechnet als in der Woche davor, dafür schneller. Das zählt.")
+                : tr("Du rechnest schneller als in der Woche davor. Dein Üben zahlt sich aus."))
         }
         if less {
-            return ("Eine ruhigere Woche", "Es war weniger als in der Woche davor, und das ist in Ordnung. Schon eine kurze Lektion am Tag hält dich im Rhythmus.")
+            return (tr("Eine ruhigere Woche"),
+                    tr("Es war weniger als in der Woche davor, und das ist in Ordnung. Schon eine kurze Lektion am Tag hält dich im Rhythmus."))
         }
-        return ("Schön drangeblieben!", "Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran.")
+        return (tr("Schön drangeblieben!"), tr("Etwa so viel wie in der Woche davor. Genau diese Regelmäßigkeit bringt dich voran."))
     }
 }
 

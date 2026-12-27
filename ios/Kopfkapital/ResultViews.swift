@@ -564,7 +564,7 @@ struct StreakScreen: View {
                     let check: CGFloat = filled ? 1 : 0.4
                     let dot: CGFloat = learned && !filled ? 0.85 : 1
                     VStack(spacing: 6) {
-                        Text(Day.weekdays[Day.weekday(d)])
+                        Text(Day.name(d))
                             .font(rounded(13, d == t ? .heavy : .semibold))
                             .foregroundColor(d == t ? K.flame : K.ink3)
                         ZStack {
@@ -584,7 +584,7 @@ struct StreakScreen: View {
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(Day.weekdays[Day.weekday(d)]): \(learned ? "gelernt" : safe ? "Serienschutz" : "nicht gelernt")")
+                    .accessibilityLabel("\(Day.name(d)): \(learned ? "gelernt" : safe ? "Serienschutz" : "nicht gelernt")")
                 }
             }
             .padding(14)

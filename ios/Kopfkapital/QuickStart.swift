@@ -49,7 +49,7 @@ enum QuickStart {
         guard Demo.scene == nil else { return }
         let items = QuickAction.available(s).map { a in
             UIApplicationShortcutItem(type: a.rawValue, localizedTitle: a.title,
-                                      localizedSubtitle: a == .mistakes ? "\(s.openMistakes) offen" : nil,
+                                      localizedSubtitle: a == .mistakes ? tr("\(s.openMistakes) offen") : nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: symbol(a)))
         }
         let old = UIApplication.shared.shortcutItems ?? []
@@ -98,6 +98,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 }
 
 // MARK: Siri, Spotlight, Kurzbefehle, Aktionstaste
+// iOS übersetzt diese Texte selbst: Localizable.strings und AppShortcuts.strings in en.lproj und pl.lproj
 
 struct NextLessonIntent: AppIntent {
     static let title: LocalizedStringResource = "Weiterlernen"

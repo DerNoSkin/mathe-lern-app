@@ -38,6 +38,8 @@ final class LessonModel: ObservableObject {
 /// Wird nur vom Hauptthread aus benutzt (alle Aufrufe kommen aus der Oberfläche).
 final class Store: ObservableObject {
     @Published var state: AppState
+    /// Sprache der App (siehe Language.swift)
+    @Published private(set) var lang = Lang.de
     @Published var tab: Tab = .learn
     @Published var screen: Screen?
     /// Laufende Lektion; die Lektionsansicht beobachtet `lessonModel` direkt.
@@ -92,6 +94,7 @@ final class Store: ObservableObject {
         persist = Demo.scene == nil
         lessonFile = LessonFile(persist ? dir.appendingPathComponent("kopfkapital-lesson.json") : nil)
         state = persist ? AppState() : Demo.state()
+        if !persist { speak(Demo.lang) }
         load(final: false)
         Demo.apply(self)
     }
@@ -113,6 +116,7 @@ final class Store: ObservableObject {
                 return
             }
             state = start.state
+            speak(Language.start(german: state.onboarded))
             customChoice = (try? Data(contentsOf: customURL)).flatMap { try? JSONDecoder().decode(TrainingChoice.self, from: $0) }
             interrupted = lessonFile.read()
             // Datei da, aber nicht zu gebrauchen (beschädigt, aus einer neueren Version oder leer neben einer guten Kopie):
@@ -126,7 +130,7 @@ final class Store: ObservableObject {
             if copied { save() } else { saved = state }
             // Kurz warten, bis die App zu sehen ist
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.askForReminder(then: copied ? "Willkommen zurück – dein Fortschritt ist wieder da" : nil)
+                self?.askForReminder(then: copied ? tr("Willkommen zurück – dein Fortschritt ist wieder da") : nil)
             }
         }
         applySettings()
@@ -393,6 +397,19 @@ final class Store: ObservableObject {
     }
 
     // MARK: Einstellungen & Sicherung
+
+    /// Andere Sprache: Die Oberfläche wird neu aufgebaut (siehe RootView), Erinnerungen werden neu geplant.
+    func setLang(_ l: Lang) {
+        guard l != lang else { return }
+        speak(l)
+        if persist { Language.keep(l) }
+        applySettings()
+    }
+
+    private func speak(_ l: Lang) {
+        I18n.use(l)
+        lang = I18n.lang
+    }
 
     func setGoal(_ g: Int) {
         guard g != state.settings.goal else { return }

@@ -231,7 +231,7 @@ func numberChange(_ reduceMotion: Bool) -> ContentTransition {
 
 /// "18.12." – mit Jahr, wenn es nicht das laufende ist ("18.12.2025")
 private func shortDay(_ day: String, _ today: String) -> String {
-    day.prefix(4) == today.prefix(4) ? Day.short(day) : Day.short(day) + String(day.prefix(4))
+    day.prefix(4) == today.prefix(4) ? Day.short(day) : Day.shortYear(day)
 }
 
 /// Zeitspanne: "15.11.–19.11.", bei einem einzigen Tag nur "15.11."
@@ -1198,7 +1198,7 @@ private struct StatsCalendar: View, Equatable {
         let learned = past.filter { $0.xp > 0 }.count
         let goalDays = past.filter { $0.level >= 3 }.count
         let sel: CalendarDay? = past.first { $0.id == picked }
-        let title: String = sel.map { "\(Day.weekdays[Day.weekday($0.id)]), \(shortDay($0.id, today))" } ?? "Letzte \(weeks.count) Wochen"
+        let title: String = sel.map { "\(Day.name($0.id)), \(shortDay($0.id, today))" } ?? "Letzte \(weeks.count) Wochen"
         let info: String = sel.map { $0.xp > 0 ? "\(fmt(Double($0.xp))) XP" : "nicht gelernt" } ?? plural(learned, "Lerntag", "Lerntage")
         CardBox(padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
@@ -1223,7 +1223,7 @@ private struct StatsCalendar: View, Equatable {
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
                                 .overlay {
-                                    Text(r % 2 == 0 ? Day.weekdays[(r + 1) % 7] : "")
+                                    Text(r % 2 == 0 ? Day.initials(Day.add("2026-01-05", r)) : "")
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundColor(K.ink3)
                                         .fixedSize()
@@ -1270,10 +1270,10 @@ private struct StatsCalendar: View, Equatable {
         let m = month(first.id)
         if w == 0 {
             let later = weeks[min(weeks.count - 1, 2)].first.map { month($0.id) } ?? m
-            return later == m ? Day.monthsShort[m - 1] : ""
+            return later == m ? Day.monthName(m) : ""
         }
         guard let prev = weeks[w - 1].first, month(prev.id) != m else { return "" }
-        return Day.monthsShort[m - 1]
+        return Day.monthName(m)
     }
 
     private func month(_ id: String) -> Int { max(1, min(12, Int(id.dropFirst(5).prefix(2)) ?? 1)) }

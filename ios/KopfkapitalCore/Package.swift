@@ -10,7 +10,7 @@ let package = Package(
         .library(name: "KopfkapitalCore", targets: ["KopfkapitalCore"]),
     ],
     targets: [
-        .target(name: "KopfkapitalCore"),
+        .target(name: "KopfkapitalCore", resources: [.copy("Lang")]),
         .testTarget(
             name: "KopfkapitalCoreTests",
             dependencies: ["KopfkapitalCore"],

@@ -1,8 +1,9 @@
 // Erzeugt Vergleichsdaten für die Swift-Version (ios/KopfkapitalCore):
 // Mit festem Seed liefert jeder Generator in JavaScript und Swift exakt dieselben Aufgaben.
+// Vorher `node tools/ios-lang.mjs` laufen lassen, damit die Wörterbücher der iPhone-App stimmen.
 // Aufruf: node tools/ios-fixtures.mjs [ausgabe.json]
 //         RAW=24 Q=16 node tools/ios-fixtures.mjs /tmp/gross.json   (mehr Seeds)
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { setSeed, addDays, rand } from '../js/util.js';
 import { SKILLS, UNITS, LEVELS, NODES } from '../js/curriculum/index.js';
 import { makeQuestion, skillLesson, reviewLesson, mixedLesson, jumpLesson, examLesson, customLesson } from '../js/engine.js';
@@ -15,6 +16,8 @@ import { plan as plan2 } from '../js/sync.js';
 import { search, formulas, WORDS } from '../js/search.js';
 import { quests, questDays, questText } from '../js/quests.js';
 import { lastWeek, isFresh, weekReview } from '../js/week.js';
+import * as T from '../js/i18n.js';
+import { allTexts, file as langFile } from './ios-lang.mjs';
 
 const OUT = process.argv[2] || new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/parity.json', import.meta.url);
 const RAW = Number(process.env.RAW || 8);
@@ -296,4 +299,36 @@ if (FULL || process.env.STATE) {
   setSeed(null);
   writeFileSync(file, JSON.stringify({ runs, syncs, plans, streaks, habits }));
   console.log(`${runs.length} Lernstände, ${syncs.length + plans.length} Abgleiche → ${file.pathname}`);
+}
+
+// ---------- Sprachen: dieselben Texte müssen in beiden Apps gleich übersetzt werden ----------
+if (FULL) {
+  const texts = [...(await allTexts(400)).values()].map((x) => x.ex);
+  const long = ['de', 'en', 'pl'];
+  const EXTRA = ['', '5', '12 %', '12\u00a0%', '1.250 €', '0,5 %', '−3.400,75 €', '1.234.567,89 €', '100 USD', '100 USDX', '1 Tag', '1 Tag, 1 Monat', '21 Tage', '1.001 Tage', '2,5 Jahre', '01.02.', '31.12. bis 05.01.', '7 · 8 = 56',
+    '(· 3) : 4', '360 : 12 · 3', '… €', '7 · … = 56 €', '= … %', '15 ct', '15 ct · 3', '250 XP', 'Antwort: 12 %', 'Antwort: Stimmt', 'Stimmt nicht – richtig ist 1.250 €', 'Stimmt nicht – richtig ist Briefkurs', 'Das gibt es nicht 5 €', '😀 5 €', '1.2.3', '1,2,3', '12.345,6.7',
+    '10:05', '100 %/5', '1 Teil von 3 Teilen', '11 Tage', '1 Tagesziel', '0,1 Prozentpunkte', '1 Prozentpunkt', '5 % − 4 % = … Prozentpunkt', '… Monat', '… Tagesziel', '2 · … Tag'];
+  const list = [...new Set([...texts, ...EXTRA])];
+  const samples = list.map((de) => [de]);
+  const cards = {};
+  const days = ['2026-01-05', '2026-12-31', '2027-03-08', '2028-02-29', '2026-05-01', '2026-09-20', '2026-10-10'];
+  for (const id of long) {
+    T.useLang(id, id === 'de' ? null : JSON.parse(readFileSync(langFile(id), 'utf8')));
+    if (id !== 'de') list.forEach((de, k) => samples[k].push(T.tr(de)));
+    const q = [...new Set([...found.map((x) => x.q).filter((_, i) => i % 7 === 0), ...TYPED, ...Object.values(T.extra('words') ?? {}).flat(), ...UNITS.flatMap((u) => [T.tr(u.title), ...u.skills.map((x) => T.tr(x.title))]), '36,000', '36 000', '1 200', '€1,234', 'how do i calculate interest', 'jak obliczyć odsetki', 'ŻÓŁĆ'])];
+    cards[id] = {
+      missing: [...T.missing],
+      dates: days.map((d) => [T.shortDate(d), T.shortDateYear(d), T.longDate(d), T.monthDate(d), T.dayName(d), T.dayShort(d), T.monthName(+d.slice(5, 7))]),
+      numbers: [0, 5, 1234, 1234567, 0.5, 1234.25].map((n) => T.num(n)),
+      counts: [0, 1, 2, 5, 12, 22, 1000].map((n) => T.count(n, 'Aufgabe', 'Aufgaben')),
+      times: [0, 45000, 60000, 3600000, 3900000, 7500000].map((ms) => T.duration(ms)).concat([0, 6400, 12345].map((ms) => T.seconds(ms))),
+      typing: ['', '0,', '1250', '1250,5', '1234567,891'].map((x) => T.typing(x)),
+      spoken: ['**Zinsen** · 100 : 12', 'K × p ÷ 100', 'a − b ≈ c → d', 'qⁿ', 'K₁ · K₂'].map((x) => T.spoken(x)),
+      search: q.map((x) => ({ q: x, hits: search(x).map((h) => `${h.id} ${h.kind} ${show(h.title)} | ${show(h.text)}`) })),
+      formulas: formulas().flatMap((g) => g.topics.map((t) => [String(g.unit), t.id, ...t.formulas])),
+    };
+  }
+  T.useLang('de');
+  writeFileSync(new URL('../ios/KopfkapitalCore/Tests/KopfkapitalCoreTests/Fixtures/lang.json', import.meta.url), JSON.stringify({ samples, days, cards }));
+  console.log(`${samples.length} Texte in ${long.length} Sprachen`);
 }

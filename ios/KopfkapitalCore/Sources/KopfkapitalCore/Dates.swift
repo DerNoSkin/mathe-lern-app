@@ -87,7 +87,6 @@ public enum Day {
         return calendar.component(.weekday, from: parse(s)) - 1
     }
 
-    public static let weekdays = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
     static let months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 
     /// Anzahl Kalendertage von `from` bis `to` (beide mitgezählt); 0, wenn `to` vor `from` liegt.
@@ -100,26 +99,25 @@ public enum Day {
     /// Montag der Woche, in der `s` liegt
     public static func monday(_ s: String) -> String { add(s, -((weekday(s) + 6) % 7)) }
 
-    /// "2026-12-21" → "21.12."
-    public static func short(_ s: String) -> String {
+    private static func parts(_ s: String) -> (d: Int, m: Int, y: Int)? {
         let p = s.split(separator: "-").compactMap { Int($0) }
-        guard p.count == 3 else { return s }
-        return "\(p[2]).\(p[1])."
+        guard p.count == 3, p[1] >= 1, p[1] <= 12 else { return nil }
+        return (p[2], p[1], p[0])
     }
 
-    public static let monthsShort = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+    /// "2026-12-21" → "21.12." (in der gewählten Sprache, ebenso die folgenden)
+    public static func short(_ s: String) -> String { parts(s).map { I18n.rules.dayMonth($0.d, $0.m) } ?? s }
+
+    /// "2026-12-21" → "21.12.2026"
+    public static func shortYear(_ s: String) -> String { parts(s).map { I18n.rules.dayYear($0.d, $0.m, $0.y) } ?? s }
+
+    static let monthsShort = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 
     /// "2026-12-21" → "Dezember 2026"
-    public static func month(_ s: String) -> String {
-        let c = calendar.dateComponents([.year, .month], from: parse(s))
-        return "\(months[(c.month ?? 1) - 1]) \(c.year ?? 2000)"
-    }
+    public static func month(_ s: String) -> String { parts(s).map { "\(I18n.rules.months[$0.m - 1]) \($0.y)" } ?? s }
 
     /// "2026-12-21" → "21. Dezember 2026"
-    public static func long(_ s: String) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: parse(s))
-        return "\(c.day ?? 1). \(months[(c.month ?? 1) - 1]) \(c.year ?? 2000)"
-    }
+    public static func long(_ s: String) -> String { parts(s).map { I18n.rules.long($0.d, $0.m, $0.y) } ?? s }
 }
 
 /// Millisekunden → "m:ss"

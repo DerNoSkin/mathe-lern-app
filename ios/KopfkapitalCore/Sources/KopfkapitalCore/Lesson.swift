@@ -15,7 +15,7 @@ public struct ExamGrade: Equatable {
 
     public init(points: Int) {
         n = ([92, 81, 67, 50, 30].firstIndex { points >= $0 } ?? 5) + 1
-        text = ["sehr gut", "gut", "befriedigend", "ausreichend", "mangelhaft", "ungenügend"][n - 1]
+        text = [tr("sehr gut"), tr("gut"), tr("befriedigend"), tr("ausreichend"), tr("mangelhaft"), tr("ungenügend")][n - 1]
     }
 }
 
@@ -59,7 +59,8 @@ public struct LessonSession: Codable {
         private enum CodingKeys: String, CodingKey { case q, given }
     }
 
-    public static let praise = ["Richtig!", "Stark!", "Genau!", "Sauber gerechnet!", "Perfekt!", "Klasse!", "Treffer!"]
+    /// Auf Deutsch, so steht das Lob auch in unterbrochenen Lektionen
+    static let praise = [de("Richtig!"), de("Stark!"), de("Genau!"), de("Sauber gerechnet!"), de("Perfekt!"), de("Klasse!"), de("Treffer!")]
     public static let blitzSeconds: TimeInterval = 60
     /// Längste gezählte Antwortzeit: Wer zwischendurch die App verlässt, verfälscht die Statistik nicht.
     public static let answerCapMs = 60_000
@@ -385,13 +386,13 @@ public struct LessonSession: Codable {
     /// Lernpfad-Lektion (zählt für die Prognose „Wann bin ich durch?“)
     public var isPathLesson: Bool { kind == .skill || kind == .review }
 
-    /// Text unter „Nicht ganz“ bzw. bei einer Combo.
+    /// Text unter „Nicht ganz“ bzw. bei einer Combo (in der gewählten Sprache)
     public var feedbackSub: String {
         let q = question
         var sub = ""
-        if q.type == .tf { sub = (ok == true && q.correctBool == true) ? "" : q.answerText }
-        else if ok != true { sub = "Richtig ist: \(q.answerText)" }
-        if ok == true && hints == 0 && combo >= 3 { sub = "\(combo) richtig in Folge!" + (sub.isEmpty ? "" : " " + sub) }
+        if q.type == .tf { sub = (ok == true && q.correctBool == true) ? "" : tr(q.answerText) }
+        else if ok != true { sub = tr("Richtig ist: %a", tr(q.answerText)) }
+        if ok == true && hints == 0 && combo >= 3 { sub = tr("\(combo) richtig in Folge!") + (sub.isEmpty ? "" : " " + sub) }
         return sub
     }
 

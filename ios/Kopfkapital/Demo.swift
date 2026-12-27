@@ -12,6 +12,13 @@ enum Demo {
         return a[i + 1]
     }()
 
+    /// Sprache im Vorführmodus („-kkLang en“), sonst Deutsch
+    static let lang: Lang = {
+        let a = ProcessInfo.processInfo.arguments
+        guard let i = a.firstIndex(of: "-kkLang"), i + 1 < a.count else { return .de }
+        return Lang(rawValue: a[i + 1]) ?? .de
+    }()
+
     /// Im Vorführmodus steht alles still, damit Bilder und Tests gleich bleiben. „-kkLively“ zeigt die Bewegung wie im Alltag.
     static let still = scene != nil && !ProcessInfo.processInfo.arguments.contains("-kkLively")
     /// Rechenzeit in Ruhe messen (siehe `DemoProbe`)

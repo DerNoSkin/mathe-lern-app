@@ -97,12 +97,12 @@ public enum SyncProblem: String, Error, CaseIterable {
 
     public var text: String {
         switch self {
-        case .offline: return "Gerade keine Verbindung. Sobald du wieder online bist, geht es weiter."
-        case .auth: return "GitHub nimmt den Schlüssel nicht mehr an. Erstelle einen neuen und füge ihn hier ein."
-        case .scope: return "Dem Schlüssel fehlt das Recht „gist“. Erstelle ihn über den Knopf oben neu."
-        case .busy: return "GitHub macht gerade eine Pause. In ein paar Minuten geht es von selbst weiter."
-        case .broken: return "Die gemeinsame Datei ist beschädigt. Lösche sie auf gist.github.com, dann wird sie neu angelegt."
-        case .error: return "Der Abgleich hat nicht geklappt. Er wird später noch einmal versucht."
+        case .offline: return tr("Gerade keine Verbindung. Sobald du wieder online bist, geht es weiter.")
+        case .auth: return tr("GitHub nimmt den Schlüssel nicht mehr an. Erstelle einen neuen und füge ihn hier ein.")
+        case .scope: return tr("Dem Schlüssel fehlt das Recht „gist“. Erstelle ihn über den Knopf oben neu.")
+        case .busy: return tr("GitHub macht gerade eine Pause. In ein paar Minuten geht es von selbst weiter.")
+        case .broken: return tr("Die gemeinsame Datei ist beschädigt. Lösche sie auf gist.github.com, dann wird sie neu angelegt.")
+        case .error: return tr("Der Abgleich hat nicht geklappt. Er wird später noch einmal versucht.")
         }
     }
 }
