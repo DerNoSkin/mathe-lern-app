@@ -183,12 +183,14 @@ struct TopBar: View {
         let lit = n.xp > 0
         HStack(spacing: 10) {
             Taler(mood: .happy, size: 32, mini: true)
-            Text(title)
-                .font(rounded(19))
-                .foregroundColor(K.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Spacer(minLength: 4)
+            // Lange Titel (vor allem auf Polnisch) werden auf kleinen iPhones erst kleiner, dann zweizeilig statt abgeschnitten
+            ViewThatFits(in: .horizontal) {
+                Text(title).font(rounded(19)).lineLimit(1)
+                Text(title).font(rounded(16)).lineLimit(1)
+                Text(title).font(rounded(15)).lineLimit(2).minimumScaleFactor(0.75)
+            }
+            .foregroundColor(K.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button { store.tab = .profile } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "flame.fill")

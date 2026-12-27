@@ -188,19 +188,14 @@ final class FlowTests: XCTestCase {
         back(to: app.buttons["Los geht’s"], "Begrüßung")
     }
 
-    /// „Zurück“ im Einstieg. Geschieht nichts, festhalten, was über dem Knopf liegt und ob ein zweiter Tipp hilft.
+    /// „Zurück“ im Einstieg. Getippt wird in die Mitte des gemeldeten Bereichs, so wie VoiceOver und Sprachsteuerung es tun:
+    /// Der Knopf darf deshalb nicht den ganzen Kopf samt Fortschrittsbalken umfassen.
     private func back(to target: XCUIElement, _ what: String, line: UInt = #line) {
         let b = app.buttons["Zurück"]
+        wait(b, "Zurück (\(what))", line: line)
+        XCTAssertLessThan(b.frame.width, 60, "„Zurück“ ist breiter als der Pfeil", line: line)
         tap(b, "Zurück (\(what))", line: line)
-        if target.waitForExistence(timeout: 8) { return }
-        photo("Zurück ohne Wirkung")
-        let f = b.frame
-        print("KKDIAG Zurück (\(what)) ohne Wirkung bei \(f), antippbar \(b.isHittable) – \(elements(covering: CGPoint(x: f.midX, y: f.midY)))")
-        b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let second = target.waitForExistence(timeout: 8)
-        if !second { b.press(forDuration: 0.3) }
-        print("KKDIAG Zurück (\(what)): zweiter Tipp \(second), langer Druck \(target.waitForExistence(timeout: 8))")
-        XCTFail("„Zurück“ ohne Wirkung: \(what)", line: line)
+        wait(target, "nach „Zurück“: \(what)", line: line)
     }
 
     /// Training, Wissen und Profil mit vorhandenem Lernstand.
@@ -401,7 +396,7 @@ final class FlowTests: XCTestCase {
         for scene in ["path", "lesson"] {
             launch(scene, options: ["-kkLively", "-kkProbe"])
             // Bis die Messung fertig ist, nichts abfragen: Jede Abfrage kostet die App Rechenzeit
-            Thread.sleep(forTimeInterval: 32)
+            Thread.sleep(forTimeInterval: 48)
             let probe = app.staticTexts["kk.probe"]
             wait(probe, "Messwert \(scene)")
             if Int(probe.label) == nil { Thread.sleep(forTimeInterval: 5) }
@@ -462,7 +457,7 @@ final class FlowTests: XCTestCase {
         wait(app.staticTexts["Streak started!"], "Serien-Bildschirm auf Englisch")
         tap(app.buttons["Continue"], "Continue (Serie)")
         tap(app.buttons["Great"], "Great (Erfolg)")
-        wait(element(beginningWith: "Today: 10 of 30 XP"), "Kopfzeile auf Englisch")
+        wait(element(beginningWith: "Today: 10\u{A0}of 30\u{A0}XP"), "Kopfzeile auf Englisch")
         checkGaps("Englisch")
 
         tap(app.tabBars.buttons["Profile"], "Tab Profile")
