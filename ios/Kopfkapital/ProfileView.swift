@@ -51,8 +51,10 @@ struct ProfileView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var sync: SyncService
     @State private var memo = TabMemo<ProfileData>()
-    /// Karten sind eingeblendet (nur beim ersten Erscheinen des Tabs)
-    @State private var appeared = false
+    /// Karten sind eingeblendet (nur beim ersten Erscheinen des Tabs, nicht nach einem Sprachwechsel)
+    @State private var appeared = LangPicker.switched
+    /// Nach einem Sprachwechsel bleibt der Sprung zurück zu den Einstellungen unsichtbar
+    @State private var placed = !LangPicker.switched
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var code = ""
     @State private var restoreOpen = false
@@ -75,29 +77,29 @@ struct ProfileView: View {
             page {
                 if let d { overview(d) }
 
-                SectionTitle(text: "Einstellungen")
-                settings
+                SectionTitle(text: tr("Einstellungen"))
+                settings.id("settings")
 
-                SectionTitle(text: "Abgleich mit der Web-App").id("sync")
+                SectionTitle(text: tr("Abgleich mit der Web-App")).id("sync")
                 SyncSection()
 
-                SectionTitle(text: "Sicherung")
+                SectionTitle(text: tr("Sicherung"))
                 if let d { backup(d.code) }
 
                 if let i = Installation.info {
-                    SectionTitle(text: "Installation").id("installation")
+                    SectionTitle(text: tr("Installation")).id("installation")
                     ProfileInstallation(info: i)
                 }
 
                 Button(role: .destructive) { confirmReset = true } label: {
-                    Label("Fortschritt zurücksetzen", systemImage: "trash")
+                    Label(tr("Fortschritt zurücksetzen"), systemImage: "trash")
                 }
                 .buttonStyle(GhostButtonStyle(fg: K.bad))
                 .padding(.top, 8)
 
                 Button { store.showNews() } label: {
                     (Text("Kopfkapital \(Installation.version) · ").font(.system(size: 13)).foregroundColor(K.ink2)
-                        + Text("Was ist neu?").font(rounded(13)).foregroundColor(K.pri))
+                        + Text(tr("Was ist neu?")).font(rounded(13)).foregroundColor(K.pri))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -106,6 +108,13 @@ struct ProfileView: View {
             .onAppear {
                 appeared = true
                 checkPermission()
+                // Nur wenn hier umgestellt wurde, nicht im Einstieg darüber
+                if LangPicker.switched && store.screen == nil {
+                    LangPicker.switched = false
+                    returnToSettings(proxy)
+                } else {
+                    placed = true
+                }
                 // Vorführmodus: für Bildschirmfotos zu einem Abschnitt springen
                 guard let a = Demo.profileAnchor else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { proxy.scrollTo(a, anchor: .center) }
@@ -113,36 +122,38 @@ struct ProfileView: View {
         }
         // Zurück aus den iPhone-Einstellungen: Erlaubnis kann sich geändert haben
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in checkPermission() }
-        .alert("Fortschritt übernehmen?", isPresented: $confirmRestore) {
-            Button("Übernehmen") {
+        .alert(tr("Fortschritt übernehmen?"), isPresented: $confirmRestore) {
+            Button(tr("Übernehmen")) {
                 // Erst den Dialog schließen lassen, sonst kann die Fehlermeldung nicht erscheinen
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { doRestore() }
             }
-            Button("Abbrechen", role: .cancel) {}
+            Button(tr("Abbrechen"), role: .cancel) {}
         } message: {
-            Text("Der Stand aus dem Code wird mit deinem aktuellen Fortschritt zusammengeführt. Dabei geht nichts verloren.")
+            Text(tr("Der Stand aus dem Code wird mit deinem aktuellen Fortschritt zusammengeführt. Dabei geht nichts verloren."))
         }
-        .alert("Das hat nicht geklappt", isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
+        .alert(tr("Das hat nicht geklappt"), isPresented: Binding(get: { errorText != nil }, set: { if !$0 { errorText = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(errorText ?? "")
         }
-        .alert("Fortschritt zurücksetzen?", isPresented: $confirmReset) {
-            Button("Zurücksetzen", role: .destructive) {
+        .alert(tr("Fortschritt zurücksetzen?"), isPresented: $confirmReset) {
+            Button(tr("Zurücksetzen"), role: .destructive) {
                 // Wie beim Übernehmen: Solange der Dialog noch schließt, könnte das Vollbild mit dem Einstieg nicht erscheinen
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.resetAll() }
             }
-            Button("Abbrechen", role: .cancel) {}
+            Button(tr("Abbrechen"), role: .cancel) {}
         } message: {
-            Text("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht\(sync.connected ? ", und der Stand in der Web-App" : ""). Das lässt sich nicht rückgängig machen.")
+            Text(sync.connected
+                ? tr("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht, und der Stand in der Web-App. Das lässt sich nicht rückgängig machen.")
+                : tr("Alle Lektionen, XP, Serien und Erfolge werden gelöscht – auch die Kopie, die eine Neuinstallation übersteht. Das lässt sich nicht rückgängig machen."))
         }
-        .alert("Mitteilungen sind aus", isPresented: $notifDenied) {
-            Button("Einstellungen öffnen") {
+        .alert(tr("Mitteilungen sind aus"), isPresented: $notifDenied) {
+            Button(tr("Einstellungen öffnen")) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
-            Button("Abbrechen", role: .cancel) {}
+            Button(tr("Abbrechen"), role: .cancel) {}
         } message: {
-            Text("Erlaube Mitteilungen für Kopfkapital in den iPhone-Einstellungen, damit die Erinnerung ankommt.")
+            Text(tr("Erlaube Mitteilungen für Kopfkapital in den iPhone-Einstellungen, damit die Erinnerung ankommt."))
         }
     }
 
@@ -163,19 +174,19 @@ struct ProfileView: View {
             .padding(.top, 4)
             .entrance(appeared, index: 2)
         Button { store.tab = .stats } label: {
-            Label("Alle Statistiken ansehen", systemImage: "chart.bar.fill")
+            Label(tr("Alle Statistiken ansehen"), systemImage: "chart.bar.fill")
         }
         .buttonStyle(GhostButtonStyle(fg: K.pri))
         .entrance(appeared, index: 3)
 
         VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(text: "Einheiten")
+            SectionTitle(text: tr("Einheiten"))
             ProfileUnits(progress: d.units)
                 .equatable()
         }
         .entrance(appeared, index: 4)
 
-        SectionTitle(text: "Erfolge", trailing: "\(d.gotCount) von \(d.got.count)")
+        SectionTitle(text: tr("Erfolge"), trailing: tr("\(d.gotCount) von \(d.got.count)"))
         ProfileAchievements(got: d.got)
             .equatable()
     }
@@ -189,19 +200,32 @@ struct ProfileView: View {
                 .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
+        .opacity(placed ? 1 : 0)
         .background(K.bg)
         .safeAreaInset(edge: .top, spacing: 0) { TopBar(title: "Kopfkapital") }
     }
 
     // MARK: Einstellungen
 
+    /// Die neu aufgebaute Liste beginnt oben: ohne Bewegung zurück zu den Einstellungen. Wie hoch die Kacheln darüber sind,
+    /// steht erst nach dem ersten Sprung fest (LazyVGrid), deshalb gleich noch einmal.
+    private func returnToSettings(_ proxy: ScrollViewProxy) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            proxy.scrollTo("settings", anchor: .center)
+            DispatchQueue.main.async {
+                proxy.scrollTo("settings", anchor: .center)
+                placed = true
+            }
+        }
+    }
+
     private var settings: some View {
         let s = store.state.settings
         let goalAnim: Animation? = reduceMotion ? nil : Motion.snappy
         let reminderOn: Bool = s.reminder && notifAllowed
         return VStack(spacing: 0) {
-            ProfileSettingRow(icon: "target", title: "Tagesziel (XP)") {
-                Picker("Tagesziel", selection: Binding(get: { s.goal }, set: { g in
+            ProfileSettingRow(icon: "target", title: tr("Tagesziel (XP)")) {
+                Picker(tr("Tagesziel"), selection: Binding(get: { s.goal }, set: { g in
                     guard g != store.state.settings.goal else { return }
                     Haptics.selection()
                     // Ring oben und Ziellinie im Diagramm gleiten zum neuen Ziel
@@ -215,8 +239,12 @@ struct ProfileView: View {
                 .frame(maxWidth: 200)
             }
             Divider().padding(.leading, 54)
-            ProfileSettingRow(icon: "speaker.wave.2.fill", title: "Töne") {
-                Toggle("Töne", isOn: Binding(get: { s.sound }, set: { v in
+            ProfileSettingRow(icon: "globe", title: tr("Sprache")) {
+                LangPicker(short: true).frame(maxWidth: 150)
+            }
+            Divider().padding(.leading, 54)
+            ProfileSettingRow(icon: "speaker.wave.2.fill", title: tr("Töne")) {
+                Toggle(tr("Töne"), isOn: Binding(get: { s.sound }, set: { v in
                     store.state.settings.sound = v
                     store.commit()
                     // Keine eigene Vibration: Der Schalter von iOS gibt sie selbst
@@ -225,8 +253,8 @@ struct ProfileView: View {
                 .labelsHidden()
             }
             Divider().padding(.leading, 54)
-            ProfileSettingRow(icon: "iphone.radiowaves.left.and.right", title: "Vibration") {
-                Toggle("Vibration", isOn: Binding(get: { s.haptics }, set: { v in
+            ProfileSettingRow(icon: "iphone.radiowaves.left.and.right", title: tr("Vibration")) {
+                Toggle(tr("Vibration"), isOn: Binding(get: { s.haptics }, set: { v in
                     store.state.settings.haptics = v
                     store.commit()
                     // Nach dem Einschalten einmal zur Probe spürbar (ausgeschaltet bleibt es still)
@@ -235,21 +263,21 @@ struct ProfileView: View {
                 .labelsHidden()
             }
             Divider().padding(.leading, 54)
-            ProfileSettingRow(icon: "bell.fill", title: "Tägliche Erinnerung") {
-                Toggle("Tägliche Erinnerung", isOn: Binding(get: { reminderOn || reminderAsking }, set: { v in setReminder(v) }))
+            ProfileSettingRow(icon: "bell.fill", title: tr("Tägliche Erinnerung")) {
+                Toggle(tr("Tägliche Erinnerung"), isOn: Binding(get: { reminderOn || reminderAsking }, set: { v in setReminder(v) }))
                     .labelsHidden()
             }
             if reminderOn {
                 Divider().padding(.leading, 54)
-                ProfileSettingRow(icon: "clock.fill", title: "Uhrzeit") {
-                    DatePicker("Uhrzeit", selection: Binding(get: { reminderDate }, set: { d in
+                ProfileSettingRow(icon: "clock.fill", title: tr("Uhrzeit")) {
+                    DatePicker(tr("Uhrzeit"), selection: Binding(get: { reminderDate }, set: { d in
                         let c = Calendar.current.dateComponents([.hour, .minute], from: d)
                         store.state.settings.reminderHour = c.hour ?? 19
                         store.state.settings.reminderMinute = c.minute ?? 0
                         store.commit()
                     }), displayedComponents: .hourAndMinute)
                         .labelsHidden()
-                        .environment(\.locale, Locale(identifier: "de_DE"))
+                        .environment(\.locale, store.lang.locale)
                 }
             }
         }
@@ -294,7 +322,7 @@ struct ProfileView: View {
         }
         store.commit()
         let s = store.state.settings
-        store.showToast("Erinnerung um \(String(format: "%02d:%02d", s.reminderHour, s.reminderMinute)) Uhr")
+        store.showToast(tr("Erinnerung um %a", Day.clock(s.reminderHour, s.reminderMinute)))
     }
 
     /// Sind Mitteilungen noch erlaubt? (nur nötig, wenn die Erinnerung an ist)
@@ -322,11 +350,11 @@ struct ProfileView: View {
                     .background(Circle().fill(K.bg))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Dein Fortschritt wird auf diesem iPhone gespeichert. Auch wenn du die App löschst und hier neu installierst, ist er normalerweise wieder da.")
+                    Text(tr("Dein Fortschritt wird auf diesem iPhone gespeichert. Auch wenn du die App löschst und hier neu installierst, ist er normalerweise wieder da."))
                         .font(.system(size: 15))
                         .foregroundColor(K.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Der Sicherungscode enthält deinen kompletten Fortschritt – für ein anderes Gerät oder zur Sicherheit. Bewahre ihn zum Beispiel in deinen Notizen auf.")
+                    Text(tr("Der Sicherungscode enthält deinen kompletten Fortschritt – für ein anderes Gerät oder zur Sicherheit. Bewahre ihn zum Beispiel in deinen Notizen auf."))
                         .font(.system(size: 13))
                         .foregroundColor(K.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -338,11 +366,11 @@ struct ProfileView: View {
             HStack(spacing: 10) {
                 Button { copyCode(exportCode) } label: {
                     // Text bleibt „Kopieren“ (Bedienhilfe/Oberflächentest), nur das Symbol wird kurz zum Häkchen
-                    Label("Kopieren", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(tr("Kopieren"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(GhostButtonStyle())
-                ShareLink(item: exportCode, subject: Text("Kopfkapital-Sicherung"), message: Text("Mein Sicherungscode für Kopfkapital")) {
-                    Label("Teilen", systemImage: "square.and.arrow.up")
+                ShareLink(item: exportCode, subject: Text(tr("Kopfkapital-Sicherung")), message: Text(tr("Mein Sicherungscode für Kopfkapital"))) {
+                    Label(tr("Teilen"), systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(GhostButtonStyle())
             }
@@ -363,7 +391,7 @@ struct ProfileView: View {
                         }
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                        .accessibilityLabel("Sicherungscode")
+                        .accessibilityLabel(tr("Sicherungscode"))
                     HStack(spacing: 10) {
                         PasteButton(payloadType: String.self) { items in
                             // Kann außerhalb des Hauptthreads ankommen
@@ -374,14 +402,14 @@ struct ProfileView: View {
                         .buttonBorderShape(.capsule)
                         .tint(K.pri)
                         Spacer()
-                        Button("Fortschritt übernehmen") { confirmRestore = true }
+                        Button(tr("Fortschritt übernehmen")) { confirmRestore = true }
                             .font(rounded(15))
                             .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 .padding(.top, 10)
             } label: {
-                Text("Sicherungscode einfügen").font(rounded(16)).foregroundColor(K.ink)
+                Text(tr("Sicherungscode einfügen")).font(rounded(16)).foregroundColor(K.ink)
             }
             .tint(K.ink2)
             .padding(14)
@@ -393,7 +421,7 @@ struct ProfileView: View {
     private func copyCode(_ c: String) {
         UIPasteboard.general.string = c
         Haptics.success()
-        store.showToast("Sicherungscode kopiert")
+        store.showToast(tr("Sicherungscode kopiert"))
         copyTick += 1
         let tick = copyTick
         withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { copied = true }
@@ -409,11 +437,11 @@ struct ProfileView: View {
             code = ""
             withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { restoreOpen = false }
             Haptics.success()
-            store.showToast("Fortschritt übernommen")
+            store.showToast(tr("Fortschritt übernommen"))
             // Mit dem Code kann die Erinnerung eingeschaltet ankommen, ohne dass sie hier erlaubt ist
             checkPermission()
         } catch {
-            errorText = (error as? LocalizedError)?.errorDescription ?? "Der Code ist unvollständig oder beschädigt."
+            errorText = (error as? LocalizedError)?.errorDescription ?? tr("Der Code ist unvollständig oder beschädigt.")
             Haptics.error()
         }
     }
@@ -435,7 +463,7 @@ private struct ProfileInstallation: View {
                 .background(Circle().fill(K.bg))
             VStack(alignment: .leading, spacing: 4) {
                 Text(info.title).font(rounded(16)).foregroundColor(K.ink)
-                Text("Gültig bis \(info.until). Danach startet die App erst wieder, wenn du sie vom Mac neu aufspielst – einfach darüber, ohne sie vorher zu löschen. Dein Fortschritt bleibt dabei erhalten.")
+                Text(tr("Gültig bis %a. Danach startet die App erst wieder, wenn du sie vom Mac neu aufspielst – einfach darüber, ohne sie vorher zu löschen. Dein Fortschritt bleibt dabei erhalten.", info.until))
                     .font(.system(size: 14))
                     .foregroundColor(K.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -459,11 +487,11 @@ private struct ProfileHeader: View {
         HStack(spacing: 14) {
             Taler(mood: cheer ? .cheer : .happy, size: 88)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Dein Fortschritt").font(rounded(28)).foregroundColor(K.ink)
+                Text(tr("Dein Fortschritt")).font(rounded(28)).foregroundColor(K.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .accessibilityAddTraits(.isHeader)
-                Text("Dabei seit \(since)").font(.system(size: 15)).foregroundColor(K.ink3)
+                Text(tr("Dabei seit %a", since)).font(.system(size: 15)).foregroundColor(K.ink3)
             }
         }
     }
@@ -480,16 +508,16 @@ private struct ProfileStats: View, Equatable {
     let accuracy: Int?
 
     var body: some View {
-        let accText: String = accuracy.map { "\($0)\u{00A0}%" } ?? "–"
+        let accText: String = accuracy.map { tr("\($0)\(NB)%") } ?? "–"
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-            ProfileStatTile(label: "Lernserie", value: plural(streak, "Tag", "Tage"), sub: "Rekord: \(plural(best, "Tag", "Tage"))") {
+            ProfileStatTile(label: tr("Lernserie"), value: counted(streak, "Tag", "Tage"), sub: tr("Rekord: \(plural(best, "Tag", "Tage"))")) {
                 Image(systemName: "flame.fill").foregroundColor(K.flame)
             }
-            ProfileStatTile(label: "Gesamt-XP", value: fmt(Double(total)), sub: "heute \(fmt(Double(todayXP))) XP") { Coin(size: 16) }
-            ProfileStatTile(label: "Lektionen", value: fmt(Double(lessons)), sub: "\(fmt(Double(perfect))) davon fehlerfrei") {
+            ProfileStatTile(label: tr("Gesamt-XP"), value: num(total), sub: tr("heute \(fmt(Double(todayXP))) XP")) { Coin(size: 16) }
+            ProfileStatTile(label: tr("Lektionen"), value: num(lessons), sub: tr("\(fmt(Double(perfect))) davon fehlerfrei")) {
                 Image(systemName: "checkmark.circle.fill").foregroundColor(K.ok)
             }
-            ProfileStatTile(label: "Trefferquote", value: accText, sub: "aller Antworten") {
+            ProfileStatTile(label: tr("Trefferquote"), value: accText, sub: tr("aller Antworten")) {
                 Image(systemName: "target").foregroundColor(K.pri)
             }
         }
@@ -501,7 +529,9 @@ private struct ProfileShield: View, Equatable {
     let info: StreakInfo
 
     var body: some View {
-        let next = info.next > 0 ? "Noch \(plural(info.next, "Lerntag", "Lerntage")) in Folge bis zum nächsten." : "Dein Vorrat ist voll."
+        let next: String = info.next > 0 ? tr("Noch \(plural(info.next, "Lerntag", "Lerntage")) in Folge bis zum nächsten.") : tr("Dein Vorrat ist voll.")
+        let use: String = tr("Verpasst du einen Tag, bleibt deine Serie damit bestehen.")
+        let stock: String = tr("\(info.have) von \(StreakInfo.maxShields) vorhanden")
         HStack(spacing: 14) {
             Image(systemName: "shield.fill")
                 .font(.system(size: 20, weight: .bold))
@@ -509,8 +539,8 @@ private struct ProfileShield: View, Equatable {
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(K.pri))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Serienschutz").font(rounded(17)).foregroundColor(K.ink)
-                Text("\(next) Verpasst du einen Tag, bleibt deine Serie damit bestehen.")
+                Text(tr("Serienschutz")).font(rounded(17)).foregroundColor(K.ink)
+                Text("\(next) \(use)")
                     .font(.system(size: 14))
                     .foregroundColor(K.ink2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -525,7 +555,7 @@ private struct ProfileShield: View, Equatable {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.bg2))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(K.line, lineWidth: 1))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Serienschutz: \(info.have) von \(StreakInfo.maxShields) vorhanden. \(next)")
+        .accessibilityLabel("\(tr("Serienschutz")): \(stock). \(next)")
     }
 }
 
@@ -591,6 +621,51 @@ private struct ProfileSettingRow<Control: View>: View {
     }
 }
 
+/// Auswahl der Sprache: im Profil mit Kürzeln, auf der ersten Seite des Einstiegs mit ganzen Namen
+struct LangPicker: View {
+    @EnvironmentObject var store: Store
+    var short = false
+    /// Gerade umgestellt. Die App baut dabei alles neu auf (siehe RootView): Daran erkennt die Ansicht mit der Auswahl beim
+    /// Erscheinen, dass sie stehen bleiben soll, statt von vorne zu beginnen, und nimmt das Merkmal zurück.
+    static var switched = false
+
+    var body: some View {
+        let picker = Picker(tr("Sprache"), selection: Binding(get: { store.lang }, set: { choose($0) })) {
+            ForEach(Lang.allCases) { l in
+                Text(short ? l.rawValue.uppercased() : l.name).tag(l)
+            }
+        }
+        .pickerStyle(.segmented)
+        if short {
+            // VoiceOver liest „Deutsch“ statt „DE“
+            picker.accessibilityRepresentation { names }
+        } else {
+            picker
+        }
+    }
+
+    private var names: some View {
+        HStack(spacing: 0) {
+            ForEach(Lang.allCases) { l in
+                Button { choose(l) } label: {
+                    Text(l.name).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .accessibilityAddTraits(l == store.lang ? .isSelected : [])
+            }
+        }
+    }
+
+    private func choose(_ l: Lang) {
+        let old = store.lang
+        guard l != old else { return }
+        Haptics.selection()
+        LangPicker.switched = true
+        store.setLang(l)
+        // Wörterbuch nicht lesbar: Es bleibt bei der alten Sprache, und nichts wird neu aufgebaut
+        if store.lang == old { LangPicker.switched = false }
+    }
+}
+
 // MARK: Einheiten
 
 private struct ProfileUnits: View, Equatable {
@@ -608,8 +683,8 @@ private struct ProfileUnits: View, Equatable {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(progress.indices, id: \.self) { i in
                 let p = progress[i]
-                let title = Curriculum.units.indices.contains(i) ? Curriculum.units[i].title : ""
-                let pct = "\(p)\u{00A0}%"
+                let title = Curriculum.units.indices.contains(i) ? tr(Curriculum.units[i].title) : ""
+                let pct = tr("\(p)\(NB)%")
                 let v: Double = filled || reduceMotion ? Double(p) / 100 : 0
                 HStack(spacing: 12) {
                     Text("\(i + 1)")
@@ -627,7 +702,7 @@ private struct ProfileUnits: View, Equatable {
                         .frame(width: 48, alignment: .trailing)
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Einheit \(i + 1), \(title): \(p) Prozent geschafft")
+                .accessibilityLabel(tr("Einheit \(i + 1), %a: \(p) Prozent geschafft", title))
             }
         }
         .onAppear { filled = true }
@@ -660,6 +735,7 @@ private struct ProfileAchievementTile: View {
     @State private var shone = false
 
     var body: some View {
+        let status: String = has ? tr("Erreicht") : tr("Noch nicht erreicht")
         HStack(spacing: 10) {
             Image(systemName: has ? sf(a.icon) : "lock.fill")
                 .font(.system(size: 18, weight: .bold))
@@ -683,7 +759,7 @@ private struct ProfileAchievementTile: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(a.title): \(a.desc). \(has ? "Erreicht" : "Noch nicht erreicht")")
+        .accessibilityLabel("\(a.title): \(a.desc). \(status)")
         .onAppear { shine() }
         .onChange(of: has) { _ in shine() }
     }
@@ -744,9 +820,10 @@ private struct ProfileWeekChart: View, Equatable {
     /// Alles, was ein Balken braucht – vorher berechnet, damit der Diagramm-Baukasten einfach bleibt
     private struct Bar: Identifiable {
         let id: String
-        let xp: Int
         let shown: Int
         let label: String
+        /// „1.250 XP“
+        let amount: String
         let color: Color
         let note: String?
         let boxed: Bool
@@ -760,42 +837,46 @@ private struct ProfileWeekChart: View, Equatable {
         let highest: Int = max(goal, xps.max() ?? 0)
         let top: Int = niceMax(Int((Double(highest) / 0.85).rounded(.up)))
         let sum = xps.reduce(0, +)
+        let goalName: String = tr("Tagesziel")
+        let goalAmount: String = amount(goal)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("XP der letzten 7 Tage").font(rounded(17)).foregroundColor(K.ink)
+                Text(tr("XP der letzten 7 Tage")).font(rounded(17)).foregroundColor(K.ink)
                 Spacer()
-                Text("zusammen \(fmt(Double(sum))) XP").font(.system(size: 13)).foregroundColor(K.ink3)
+                Text(tr("zusammen \(fmt(Double(sum))) XP")).font(.system(size: 13)).foregroundColor(K.ink3)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             Chart {
                 ForEach(bars) { d in
-                    BarMark(x: .value("Tag", d.id), y: .value("XP", d.shown), width: .ratio(0.55))
+                    BarMark(x: .value(tr("Tag"), d.id), y: .value("XP", d.shown), width: .ratio(0.55))
                         .foregroundStyle(d.color)
                         .cornerRadius(4)
                         .accessibilityLabel(d.label)
-                        .accessibilityValue("\(d.xp) XP")
+                        .accessibilityValue(d.amount)
                         .annotation(position: .top, alignment: d.align, spacing: 3) {
                             if let note = d.note {
                                 ProfileChartNote(text: note, boxed: d.boxed)
                             }
                         }
                 }
-                RuleMark(y: .value("Tagesziel", goal))
+                RuleMark(y: .value(goalName, goal))
                     .foregroundStyle(K.gold2)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
-                        Text("Tagesziel \(goal)").font(rounded(11, .heavy)).foregroundColor(K.goldInk)
+                        Text(tr("Tagesziel \(goal)")).font(rounded(11, .heavy)).foregroundColor(K.goldInk)
                             .padding(.horizontal, 4)
                             .background(RoundedRectangle(cornerRadius: 4).fill(K.bg2))
                     }
-                    .accessibilityLabel("Tagesziel")
-                    .accessibilityValue("\(goal) XP")
+                    .accessibilityLabel(goalName)
+                    .accessibilityValue(goalAmount)
             }
             .chartYScale(domain: 0 ... top)
             .chartYAxis {
                 AxisMarks(position: .leading, values: [0, top / 2, top]) { v in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 1)).foregroundStyle(K.line)
                     AxisValueLabel {
-                        if let n = v.as(Int.self) { Text(fmt(Double(n))).font(.system(size: 11)).foregroundColor(K.ink3) }
+                        if let n = v.as(Int.self) { Text(num(n)).font(.system(size: 11)).foregroundColor(K.ink3) }
                     }
                 }
             }
@@ -823,13 +904,13 @@ private struct ProfileWeekChart: View, Equatable {
             }
             .frame(height: 180)
             .animation(Motion.grow.delay(0.15), value: grown)
-            DisclosureGroup("Als Tabelle anzeigen", isExpanded: $showTable.animation(Motion.pick(Motion.smooth, reduceMotion))) {
+            DisclosureGroup(tr("Als Tabelle anzeigen"), isExpanded: $showTable.animation(Motion.pick(Motion.smooth, reduceMotion))) {
                 VStack(spacing: 0) {
                     ForEach(bars) { d in
                         HStack {
                             Text(d.label).font(.system(size: 14)).foregroundColor(K.ink2)
                             Spacer()
-                            Text("\(fmt(Double(d.xp))) XP").font(rounded(14).monospacedDigit()).foregroundColor(K.ink)
+                            Text(d.amount).font(rounded(14).monospacedDigit()).foregroundColor(K.ink)
                         }
                         .padding(.vertical, 6)
                         .accessibilityElement(children: .combine)
@@ -857,11 +938,12 @@ private struct ProfileWeekChart: View, Equatable {
             let isSel = sel == id
             let isToday = id == t
             let name = label(id)
+            let xpText = amount(xp)
             let note: String?
             if isSel {
-                note = "\(fmt(Double(xp))) XP · \(name)"
+                note = "\(xpText) · \(name)"
             } else if sel == nil && isToday && xp > 0 && up {
-                note = fmt(Double(xp))
+                note = num(xp)
             } else {
                 note = nil
             }
@@ -877,7 +959,7 @@ private struct ProfileWeekChart: View, Equatable {
                 align = .center
             }
             let color: Color = isToday ? K.pri : K.pri.opacity(isSel ? 0.85 : 0.45)
-            return Bar(id: id, xp: xp, shown: up ? xp : 0, label: name, color: color, note: note, boxed: isSel, align: align)
+            return Bar(id: id, shown: up ? xp : 0, label: name, amount: xpText, color: color, note: note, boxed: isSel, align: align)
         }
     }
 
@@ -892,6 +974,8 @@ private struct ProfileWeekChart: View, Equatable {
             withAnimation(Motion.pick(Motion.smooth, reduceMotion)) { selected = nil }
         }
     }
+
+    private func amount(_ xp: Int) -> String { tr("\(fmt(Double(xp))) XP") }
 
     /// „Mo, 14.12.“
     private func label(_ d: String) -> String { "\(Day.name(d)), \(Day.short(d))" }

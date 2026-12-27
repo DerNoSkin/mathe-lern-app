@@ -6,10 +6,13 @@ import XCTest
 
 final class FlowTests: XCTestCase {
     private var app: XCUIApplication!
+    /// Beschriftungen der Lektion in der gerade gewählten Sprache (leer: deutsch)
+    private var words: [String: String] = [:]
 
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
+        words = [:]
     }
 
     private func launch(_ scene: String, blitz seconds: Int? = nil, options: [String] = []) {
@@ -18,6 +21,8 @@ final class FlowTests: XCTestCase {
     }
 
     // MARK: Helfer
+
+    private func word(_ german: String) -> String { words[german] ?? german }
 
     private func button(containing text: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
@@ -87,12 +92,13 @@ final class FlowTests: XCTestCase {
         let s = sol.label
         if s.hasPrefix("input:") {
             let v = wrong ? "9999" : String(s.dropFirst(6))
-            for ch in v { tap(app.buttons[ch == "," ? "Komma" : String(ch)].firstMatch, "Taste \(ch)") }
+            for ch in v { tap(app.buttons[ch == "," ? word("Komma") : String(ch)].firstMatch, "Taste \(ch)") }
         } else if s.hasPrefix("choice:") {
             let right = String(s.dropFirst(7))
             if wrong {
+                let no = [word("Prüfen"), word("Weiter"), word("Lektion beenden"), right]
                 let other = app.buttons.allElementsBoundByIndex.first { b in
-                    b.frame.minY > 150 && !["Prüfen", "Weiter", "Lektion beenden", right].contains(b.label) && !b.label.isEmpty
+                    b.frame.minY > 150 && !no.contains(b.label) && !b.label.isEmpty
                 }
                 tap(other ?? app.buttons[right].firstMatch, "falsche Antwort")
             } else {
@@ -100,33 +106,33 @@ final class FlowTests: XCTestCase {
             }
         } else if s.hasPrefix("tf:") {
             let yes = (s == "tf:1") != wrong
-            tap(app.buttons[yes ? "Stimmt" : "Stimmt nicht"].firstMatch, "Stimmt-Knopf")
+            tap(app.buttons[word(yes ? "Stimmt" : "Stimmt nicht")].firstMatch, "Stimmt-Knopf")
         } else {
             XCTFail("Unbekannte Lösung: \(s)")
         }
-        let submit = app.buttons["Prüfen"]
+        let submit = app.buttons[word("Prüfen")]
         if check, submit.waitForExistence(timeout: 2) { tap(submit, "Prüfen") }
     }
 
     /// Lektion bis zum Ende spielen; die erste Antwort absichtlich falsch. `result`: woran das Ergebnis zu erkennen ist
     private func playLesson(firstWrong: Bool, result: XCUIElement? = nil) {
-        let result = result ?? app.staticTexts["Lektion geschafft!"]
+        let result = result ?? app.staticTexts[word("Lektion geschafft!")]
         var first = firstWrong
         for _ in 0 ..< 30 {
             answer(wrong: first)
-            if first { wait(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nicht ganz'")).firstMatch, "Rückmeldung „Nicht ganz“") }
+            if first { wait(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word("Nicht ganz"))).firstMatch, "Rückmeldung „Nicht ganz“") }
             first = false
-            let next = app.buttons.matching(NSPredicate(format: "label == 'Weiter' OR label == 'Verstanden'")).firstMatch
+            let next = app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", word("Weiter"), word("Verstanden"))).firstMatch
             tap(next, "Weiter nach der Rückmeldung")
             // Ergebnis oder nächste Aufgabe („Prüfen“ gibt es nur, solange gefragt wird)
-            if appears(result, before: app.buttons["Prüfen"], "Ergebnis oder nächste Aufgabe") { return }
+            if appears(result, before: app.buttons[word("Prüfen")], "Ergebnis oder nächste Aufgabe") { return }
         }
         XCTFail("Lektion endet nicht")
     }
 
     private func quitLesson() {
-        tap(app.buttons["Lektion beenden"], "Lektion beenden")
-        tap(app.alerts.buttons["Beenden"], "Beenden im Dialog")
+        tap(app.buttons[word("Lektion beenden")], "Lektion beenden")
+        tap(app.alerts.buttons[word("Beenden")], "Beenden im Dialog")
     }
 
     // MARK: Tests
@@ -396,6 +402,63 @@ final class FlowTests: XCTestCase {
         wait(app.staticTexts["Das ist neu"], "Neuerungen aus dem Profil")
         tap(app.buttons["Alles klar"], "Alles klar (Profil)")
         tap(app.tabBars.buttons["Lernen"], "Tab Lernen")
+    }
+
+    /// Sprachen: Auf der ersten Seite Englisch wählen und die erste Lektion spielen, im Profil auf Polnisch umstellen,
+    /// alle Tabs ansehen und trainieren. Kein gezeigter Text darf ohne Übersetzung sein.
+    func testEnglishAndPolish() {
+        launch("onboarding", options: ["-kkGaps"])
+        tap(app.buttons["English"], "English (erste Seite)")
+        words = ["Komma": "Decimal point", "Prüfen": "Check", "Weiter": "Continue", "Verstanden": "Got it", "Stimmt": "True", "Stimmt nicht": "False",
+                 "Nicht ganz": "Not quite", "Lektion geschafft!": "Lesson complete!", "Lektion beenden": "Quit lesson", "Beenden": "Quit"]
+        tap(app.buttons["Let’s go"], "Let’s go (Begrüßung)")
+        wait(app.staticTexts["How much would you like to practise each day?"], "Tagesziel auf Englisch")
+        tap(button(containing: "Serious"), "Tagesziel 30")
+        tap(app.buttons["Continue"], "Continue (Tagesziel)")
+        tap(button(containing: "From the beginning"), "Ganz von vorne")
+        wait(app.staticTexts["New skill"], "Lernkarte auf Englisch")
+        tap(app.buttons["Let’s go"], "Let’s go (Lernkarte)")
+        playLesson(firstWrong: true)
+        tap(app.buttons["Continue"].firstMatch, "Continue (Ergebnis)")
+        wait(app.staticTexts["Streak started!"], "Serien-Bildschirm auf Englisch")
+        tap(app.buttons["Continue"], "Continue (Serie)")
+        tap(app.buttons["Great"], "Great (Erfolg)")
+        wait(element(beginningWith: "Today: 10 of 30 XP"), "Kopfzeile auf Englisch")
+        checkGaps("Englisch")
+
+        tap(app.tabBars.buttons["Profile"], "Tab Profile")
+        let polish = app.buttons["Polski"]
+        for _ in 0 ..< 12 where !polish.isHittable { app.swipeUp() }
+        tap(polish, "Polski (Einstellungen)", scrolls: true)
+        words = ["Komma": "Przecinek", "Prüfen": "Sprawdź", "Weiter": "Dalej", "Verstanden": "Rozumiem", "Stimmt": "Prawda", "Stimmt nicht": "Fałsz",
+                 "Nicht ganz": "Nie do końca", "Lektion beenden": "Zakończ lekcję", "Beenden": "Zakończ"]
+        wait(app.tabBars.buttons["Nauka"], "Tab-Leiste auf Polnisch")
+        let stays = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: polish)
+        XCTAssertEqual(XCTWaiter().wait(for: [stays], timeout: 5), .completed, "Nach dem Umstellen sind die Einstellungen nicht mehr zu sehen")
+        tap(app.tabBars.buttons["Statystyki"], "Tab Statystyki")
+        wait(element(beginningWith: "Czas nauki:"), "Kachel Lernzeit auf Polnisch")
+        tap(app.tabBars.buttons["Wiedza"], "Tab Wiedza")
+        let field = app.textFields["Szukaj w kartach wiedzy"]
+        tap(field, "Suchfeld auf Polnisch")
+        field.typeText("odsetki\n")
+        tap(app.tabBars.buttons["Trening"], "Tab Trening")
+        tap(button(containing: "Trening dnia"), "Tagestraining auf Polnisch")
+        for k in 0 ..< 4 {
+            answer(wrong: k == 0)
+            tap(app.buttons.matching(NSPredicate(format: "label == 'Dalej' OR label == 'Rozumiem'")).firstMatch, "Weiter auf Polnisch")
+        }
+        quitLesson()
+        wait(app.tabBars.buttons["Trening"], "zurück im Training")
+        checkGaps("Polnisch")
+    }
+
+    /// Die App nennt über „-kkGaps“ jeden gezeigten Text ohne Übersetzung.
+    private func checkGaps(_ language: String) {
+        let gaps = app.staticTexts["kk.gaps"].firstMatch
+        wait(gaps, "Liste fehlender Übersetzungen")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label != '…'"), object: gaps)
+        _ = XCTWaiter().wait(for: [ready], timeout: 3)
+        XCTAssertEqual(gaps.label, "–", "\(language): ohne Übersetzung")
     }
 
     /// Sicherung: Code kopieren, ungültigen Code ablehnen.

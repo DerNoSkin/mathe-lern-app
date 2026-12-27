@@ -13,11 +13,12 @@ struct CardView: View {
     @State private var acted = false
 
     var body: some View {
-        let u = Curriculum.units[skill.unit]
+        let title = tr(skill.title)
+        let unit = tr("Einheit \(skill.unit + 1) · %a", tr(Curriculum.units[skill.unit].title))
         let uc = K.unit(skill.unit)
         let edge = K.unitEdge(skill.unit)
         // Sehr lange Wörter („Verteilungsrechnung“) passen neben der Münze nur etwas kleiner in eine Zeile
-        let long = skill.title.split(separator: " ").contains { $0.count >= 18 }
+        let long = title.split(separator: " ").contains { $0.count >= 18 }
         let started = store.state.skillLv(skill.id) >= 1
         VStack(spacing: 0) {
             HStack(spacing: 2) {
@@ -30,8 +31,8 @@ struct CardView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
-                .accessibilityLabel("Schließen")
-                Text(intro ? "Neue Fertigkeit" : "Lernkarte")
+                .accessibilityLabel(tr("Schließen"))
+                Text(intro ? tr("Neue Fertigkeit") : tr("Lernkarte"))
                     .font(rounded(17))
                     .foregroundColor(K.ink2)
                 Spacer()
@@ -42,10 +43,10 @@ struct CardView: View {
                     HStack(alignment: .top, spacing: 14) {
                         CoinBadge(skill: skill, size: 72, color: uc)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Einheit \(skill.unit + 1) · \(u.title)").reading(13, .semibold, .rounded).foregroundColor(K.ink3)
-                            Text(skill.title).font(rounded(long ? 25 : 28)).foregroundColor(K.ink).fixedSize(horizontal: false, vertical: true)
+                            Text(unit).reading(13, .semibold, .rounded).foregroundColor(K.ink3)
+                            Text(title).font(rounded(long ? 25 : 28)).foregroundColor(K.ink).fixedSize(horizontal: false, vertical: true)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(skill.desc).reading(16).foregroundColor(K.ink2).fixedSize(horizontal: false, vertical: true)
+                            Text(tr(skill.desc)).reading(16).foregroundColor(K.ink2).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .padding(.bottom, 4)
@@ -62,15 +63,15 @@ struct CardView: View {
             // Knopf unten: fest, ohne Einblend-Animation und sofort antippbar
             Group {
                 if intro {
-                    Button("Los geht’s") { act { store.cardGo() } }
+                    Button(tr("Los geht’s")) { act { store.cardGo() } }
                         .buttonStyle(ChunkyButtonStyle(color: uc, edge: edge))
                 } else if started {
                     Button { act { store.practice(skill.id) } } label: {
-                        HStack { Label("Jetzt üben", systemImage: "dumbbell.fill"); XPTag(xp: 10) }
+                        HStack { Label(tr("Jetzt üben"), systemImage: "dumbbell.fill"); XPTag(xp: 10) }
                     }
                     .buttonStyle(ChunkyButtonStyle(color: uc, edge: edge))
                 } else {
-                    Button("Schließen") { act { store.closeCard() } }
+                    Button(tr("Schließen")) { act { store.closeCard() } }
                         .buttonStyle(GhostButtonStyle(fg: K.ink2))
                 }
             }
@@ -97,13 +98,15 @@ struct CardView: View {
     }
 }
 
+/// Baustein einer Lernkarte. Die Texte sind deutsch und werden hier übersetzt.
 struct CardBlockView: View {
     let block: CardBlock
     let color: Color
 
     var body: some View {
         switch block {
-        case let .p(t):
+        case let .p(text):
+            let t = tr(text)
             Text(rich(t))
                 .reading(17)
                 .foregroundColor(K.ink)
@@ -111,10 +114,11 @@ struct CardBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(spoken(t))
         case let .f(t):
-            CardViewFormula(text: t, color: color)
+            CardViewFormula(text: tr(t), color: color)
         case let .ex(q, steps):
-            CardViewExample(question: q, steps: steps, color: color)
-        case let .tip(t):
+            CardViewExample(question: tr(q), steps: steps.map { tr($0) }, color: color)
+        case let .tip(text):
+            let t = tr(text)
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "lightbulb.fill")
                     .foregroundColor(K.gold2)
@@ -130,9 +134,9 @@ struct CardBlockView: View {
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.goldSoft))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Tipp: " + spoken(t))
+            .accessibilityLabel(tr("Tipp: %a", spoken(t)))
         case let .table(rows):
-            CardViewTable(rows: rows)
+            CardViewTable(rows: rows.map { r in r.map { tr($0) } })
         }
     }
 }
@@ -174,7 +178,7 @@ private struct CardViewFormula: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(color.opacity(0.1)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(color.opacity(0.45), lineWidth: 2))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Formel: " + spoken(text))
+        .accessibilityLabel(tr("Formel: %a", spoken(text)))
     }
 }
 
@@ -209,7 +213,7 @@ private struct CardViewExample: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("BEISPIEL")
+            Text(tr("BEISPIEL"))
                 .font(rounded(12, .heavy))
                 .kerning(0.8)
                 .foregroundColor(color)
@@ -218,7 +222,7 @@ private struct CardViewExample: View {
                 .reading(17, .semibold, .rounded, digits: true)
                 .foregroundColor(K.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel("Beispiel: " + spoken(question))
+                .accessibilityLabel(tr("Beispiel: %a", spoken(question)))
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(steps.indices, id: \.self) { i in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -233,7 +237,7 @@ private struct CardViewExample: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Schritt \(i + 1): " + spoken(steps[i]))
+                    .accessibilityLabel(tr("Schritt \(i + 1): %a", spoken(steps[i])))
                 }
             }
         }

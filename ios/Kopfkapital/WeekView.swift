@@ -24,7 +24,7 @@ struct WeekSheet: View {
     var body: some View {
         let r = state.weekReview(from)
         FittedSheet(height: 640) {
-            SheetTitle(text: "Deine Woche")
+            SheetTitle(text: tr("Deine Woche"))
             HStack(spacing: 14) {
                 Taler(mood: r.now.xp < (r.before?.xp ?? 0) ? .happy : .cheer, size: 84)
                     .accessibilityHidden(true)
@@ -41,7 +41,7 @@ struct WeekSheet: View {
             WeekTiles(n: r.now, b: r.before)
             if let t = r.topic { WeekTopic(topic: t) }
             if r.before != nil {
-                Text("Pfeile: Vergleich mit der Woche davor.").font(.system(size: 13)).foregroundColor(K.ink3)
+                Text(tr("Pfeile: Vergleich mit der Woche davor.")).font(.system(size: 13)).foregroundColor(K.ink3)
             }
         }
     }
@@ -63,7 +63,7 @@ struct WeekSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(name): \(on ? "gelernt" : "nicht gelernt")")
+                .accessibilityLabel("\(name): \(on ? tr("gelernt") : tr("nicht gelernt"))")
             }
         }
         .padding(12)
@@ -79,29 +79,31 @@ private struct WeekTiles: View {
 
     var body: some View {
         let days = max(1, n.activeDays)
-        let perDay: String = fmt((Double(n.xp) / Double(days)).rounded())
+        let xpPerDay: String = tr("Ø %a pro Lerntag", num((Double(n.xp) / Double(days)).rounded()))
+        let timePerDay: String = tr("Ø %a pro Lerntag", duration(n.ms / days))
+        let right: String = tr("\(fmt(Double(n.correct))) richtig")
         // In Sekunden verglichen wie in der Statistik
         let time: StatsDelta? = StatsDelta.amount(n.ms / 1000, b.map { $0.ms / 1000 }) { duration($0 * 1000) }
-        let accText: String = n.accuracy.map { "\(wholePercent($0))\(NB)%" } ?? "–"
+        let accText: String = n.accuracy.map { tr("\(wholePercent($0))\(NB)%") } ?? "–"
         let speedText: String = n.avgAnswerMs.map { seconds($0) } ?? "–"
         VStack(spacing: 10) {
             HStack(spacing: 10) {
-                StatsTile(label: "Lerntage", icon: "calendar", tint: K.pri, value: "\(n.activeDays) von 7",
-                          delta: StatsDelta.amount(n.activeDays, b?.activeDays) { "\($0)" }, sub: "in dieser Woche")
-                StatsTile(label: "XP", icon: "star.fill", tint: K.gold, value: fmt(Double(n.xp)),
-                          delta: StatsDelta.amount(n.xp, b?.xp) { fmt(Double($0)) }, sub: "Ø \(perDay) pro Lerntag")
+                StatsTile(label: tr("Lerntage"), icon: "calendar", tint: K.pri, value: tr("\(n.activeDays) von 7"),
+                          delta: StatsDelta.amount(n.activeDays, b?.activeDays) { num($0) }, sub: tr("in dieser Woche"))
+                StatsTile(label: "XP", icon: "star.fill", tint: K.gold, value: num(n.xp),
+                          delta: StatsDelta.amount(n.xp, b?.xp) { num($0) }, sub: xpPerDay)
             }
             HStack(spacing: 10) {
-                StatsTile(label: "Aufgaben", icon: "checklist", tint: K.pri, value: fmt(Double(n.answers)),
-                          delta: StatsDelta.amount(n.answers, b?.answers) { fmt(Double($0)) }, sub: "\(fmt(Double(n.correct))) richtig")
-                StatsTile(label: "Lernzeit", icon: "clock.fill", tint: K.pri, value: duration(n.ms),
-                          delta: time, sub: "Ø \(duration(n.ms / days)) pro Lerntag")
+                StatsTile(label: tr("Aufgaben"), icon: "checklist", tint: K.pri, value: num(n.answers),
+                          delta: StatsDelta.amount(n.answers, b?.answers) { num($0) }, sub: right)
+                StatsTile(label: tr("Lernzeit"), icon: "clock.fill", tint: K.pri, value: duration(n.ms),
+                          delta: time, sub: timePerDay)
             }
             HStack(spacing: 10) {
-                StatsTile(label: "Trefferquote", icon: "target", tint: K.pri, value: accText,
-                          delta: StatsDelta.accuracy(n.accuracy, b?.accuracy), sub: "aller Antworten")
-                StatsTile(label: "Ø Antwortzeit", icon: "stopwatch.fill", tint: K.pri, value: speedText,
-                          delta: StatsDelta.speed(n.avgAnswerMs, b?.avgAnswerMs), sub: "pro Aufgabe")
+                StatsTile(label: tr("Trefferquote"), icon: "target", tint: K.pri, value: accText,
+                          delta: StatsDelta.accuracy(n.accuracy, b?.accuracy), sub: tr("aller Antworten"))
+                StatsTile(label: tr("Ø Antwortzeit"), icon: "stopwatch.fill", tint: K.pri, value: speedText,
+                          delta: StatsDelta.speed(n.avgAnswerMs, b?.avgAnswerMs), sub: tr("pro Aufgabe"))
             }
         }
     }
@@ -115,10 +117,10 @@ private struct WeekTopic: View {
             VStack(alignment: .leading, spacing: 10) {
                 switch topic {
                 case let .better(t):
-                    Label("Am meisten verbessert", systemImage: "chart.line.uptrend.xyaxis").font(rounded(16)).foregroundColor(K.ink)
+                    Label(tr("Am meisten verbessert"), systemImage: "chart.line.uptrend.xyaxis").font(rounded(16)).foregroundColor(K.ink)
                     StatsTrendRow(t: t)
                 case let .strong(s):
-                    Label("Deine Stärke", systemImage: "star.fill").font(rounded(16)).foregroundColor(K.goldInk)
+                    Label(tr("Deine Stärke"), systemImage: "star.fill").font(rounded(16)).foregroundColor(K.goldInk)
                     StatsSkillRow(s: s, action: nil)
                 }
             }
@@ -144,7 +146,7 @@ struct WeekRow: View {
                 HStack(spacing: 12) {
                     Image(systemName: "calendar").font(.system(size: 20, weight: .semibold)).foregroundColor(K.pri).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Wochenrückblick").font(rounded(16)).foregroundColor(K.ink)
+                        Text(tr("Wochenrückblick")).font(rounded(16)).foregroundColor(K.ink)
                         Text(weekSpan(from)).font(.system(size: 13)).foregroundColor(K.ink2)
                     }
                     Spacer(minLength: 0)

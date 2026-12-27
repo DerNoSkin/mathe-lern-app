@@ -103,6 +103,32 @@ final class LangTests: XCTestCase {
         }
     }
 
+    /// Mitteilungen und Installationshinweis in allen Lebenslagen: übersetzt, ohne Reste und ohne „Uhr“
+    func testRemindersAndInstallation() {
+        let now = Day.calendar.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 15))!
+        for l in [Lang.en, .pl] {
+            I18n.use(l)
+            var said: [String] = [Day.clock(7, 5)]
+            for streak in [0, 1, 2, 5, 22] {
+                for xp in [0, 5, 40] {
+                    var s = AppState(today: "2026-11-01")
+                    s.settings.reminder = true
+                    for back in stride(from: streak, to: 0, by: -1) { s.addDay(xp: 20, n: 2, today: Day.add("2026-12-27", -back)) }
+                    if xp > 0 { s.addDay(xp: xp, n: 1, today: "2026-12-27") }
+                    for days in 0 ..< 8 {
+                        let end = now.addingTimeInterval(Double(days) * 86400 + 3600)
+                        said += ReminderPlan.entries(s, now: now, expires: end).flatMap { [$0.title, $0.body] }
+                        if let i = InstallationTerm.info(expires: end, now: now) { said += [i.title, i.until] }
+                    }
+                }
+            }
+            said += [InstallationTerm.info(expires: now.addingTimeInterval(-60), now: now)?.title ?? "–"]
+            XCTAssertGreaterThan(Set(said).count, 20)
+            XCTAssertEqual(I18n.missing.sorted(), [], "\(l)")
+            XCTAssertEqual(said.filter { $0.contains("Uhr") || $0.contains("%a") || $0.contains("{") }, [])
+        }
+    }
+
     func testWordsAreFilledInOnce() {
         XCTAssertEqual(tr("Heute: %a", "12 % %b"), "Heute: 12 % %b")
         XCTAssertEqual(tr("%a von %b", "3", "%a"), "3 von %a")

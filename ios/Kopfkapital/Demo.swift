@@ -24,6 +24,9 @@ enum Demo {
     /// Rechenzeit in Ruhe messen (siehe `DemoProbe`)
     static let probe = scene != nil && ProcessInfo.processInfo.arguments.contains("-kkProbe")
 
+    /// Fehlende Übersetzungen für die Oberflächentests nennen (siehe `DemoGaps`)
+    static let gaps = scene != nil && ProcessInfo.processInfo.arguments.contains("-kkGaps")
+
     /// Dauer der Blitzrunde – in den Oberflächentests über „-kkBlitz <Sekunden>“ wählbar (der Simulator tippt langsam)
     static let blitzSeconds: TimeInterval = {
         let a = ProcessInfo.processInfo.arguments
@@ -190,10 +193,11 @@ enum Demo {
     }
 
     /// Lösung als Text für die Oberflächentests: „input:2,5“, „choice:<Text>“ oder „tf:1“
+    /// Antworten zur Auswahl so, wie sie auf dem Knopf stehen; Zahlen in deutscher Schreibweise
     static func solution(_ q: Question) -> String {
         switch q.type {
         case .input: return "input:" + js(q.answer ?? 0).replacingOccurrences(of: ".", with: ",")
-        case .choice: return "choice:" + (q.options?[q.correctIndex ?? 0] ?? "")
+        case .choice: return "choice:" + tr(q.options?[q.correctIndex ?? 0] ?? "")
         case .tf: return "tf:" + ((q.correctBool ?? true) ? "1" : "0")
         }
     }
@@ -236,6 +240,24 @@ struct DemoProbe: View {
                         }
                     }
                 }
+        }
+    }
+}
+
+/// Prüfhilfe für die Sprachen (Startargument „-kkGaps“): nennt als unsichtbare Beschriftung „kk.gaps“ jeden deutschen Text,
+/// der seit dem Sprachwechsel gezeigt wurde und keine Übersetzung hat („–“: keiner).
+struct DemoGaps: View {
+    @State private var text = "…"
+    private let tick = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        if Demo.gaps {
+            Text(text)
+                .font(.system(size: 2))
+                .opacity(0.02)
+                .accessibilityIdentifier("kk.gaps")
+                .allowsHitTesting(false)
+                .onReceive(tick) { _ in text = I18n.missing.isEmpty ? "–" : I18n.missing.sorted().joined(separator: " | ") }
         }
     }
 }

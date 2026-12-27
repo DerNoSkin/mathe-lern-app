@@ -40,7 +40,7 @@ struct LearnView: View {
     var body: some View {
         let path = plan.path(frozen ?? store.state, pops: pops, wake: wake)
         let all = path.current >= Curriculum.nodes.count
-        let title = all ? "Alles geschafft" : Curriculum.units[Curriculum.nodes[path.current].unit].title
+        let title = all ? tr("Alles geschafft") : tr(Curriculum.units[Curriculum.nodes[path.current].unit].title)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 8) {
@@ -308,7 +308,7 @@ private struct UnitSection: View, Equatable {
             UnitBanner(i: u.i, done: u.done, locked: u.locked, onGuide: onGuide)
             if u.locked {
                 Button(action: onJump) {
-                    Label("Einstufungstest: direkt hierher springen", systemImage: "bolt.fill")
+                    Label(tr("Einstufungstest: direkt hierher springen"), systemImage: "bolt.fill")
                         .font(rounded(15, .semibold))
                         .foregroundColor(K.ink2)
                         .frame(maxWidth: .infinity, minHeight: 46)
@@ -340,7 +340,7 @@ private struct UnitSection: View, Equatable {
             .padding(.bottom, 30)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Einheit \(u.i + 1): \(Curriculum.units[u.i].title)")
+        .accessibilityLabel(tr("Einheit \(u.i + 1): %a", tr(Curriculum.units[u.i].title)))
     }
 }
 
@@ -352,15 +352,16 @@ private struct UnitBanner: View {
 
     var body: some View {
         let u = Curriculum.units[i]
+        let title = tr(u.title)
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Einheit \(i + 1)\(done ? " · geschafft" : "")")
+                Text(done ? tr("Einheit \(i + 1) · geschafft") : tr("Einheit \(i + 1)"))
                     .font(rounded(14))
                     .opacity(0.85)
-                Text(u.title)
+                Text(title)
                     .font(rounded(24))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(u.desc)
+                Text(tr(u.desc))
                     .font(.system(size: 15))
                     .opacity(0.92)
                     .padding(.top, 4)
@@ -369,7 +370,7 @@ private struct UnitBanner: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(locked ? "gesperrt" : "")
+            .accessibilityValue(locked ? tr("gesperrt") : "")
             Button(action: onGuide) {
                 Image(systemName: "book.fill")
                     .font(.system(size: 22, weight: .semibold))
@@ -381,7 +382,7 @@ private struct UnitBanner: View {
                     .foregroundColor(locked ? K.ink3 : .white)
             }
             .buttonStyle(PressableStyle())
-            .accessibilityLabel("Lernkarten: \(u.title)")
+            .accessibilityLabel(tr("Lernkarten zu %a", title))
         }
         .foregroundColor(locked ? K.ink2 : .white)
         .padding(16)
@@ -406,14 +407,13 @@ private struct PathNodeView: View, Equatable {
     var body: some View {
         let st = n.state
         let sk: Skill? = n.skill.map { Curriculum.skill($0) }
-        let name = sk?.title ?? "Tresor: \(Curriculum.units[n.unit].title)"
-        let status = st == .done ? "geschafft" : st == .lock ? "gesperrt" : sk != nil ? "Stufe \(n.lv) von \(Curriculum.levels)" : "bereit"
+        let name: String = sk.map { tr($0.title) } ?? tr("Tresor: %a", tr(Curriculum.units[n.unit].title))
         let face: Color = st == .done ? K.gold : st == .lock ? K.lock : K.unit(n.unit)
         let edge: Color = st == .done ? K.gold2 : st == .lock ? K.lock2 : K.unitEdge(n.unit)
         let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         ZStack {
             if st == .cur {
-                PathCurrentAccent(text: n.lv > 0 ? "Weiter" : "Start", color: K.unitInk(n.unit), wake: n.wake)
+                PathCurrentAccent(text: n.lv > 0 ? tr("Weiter") : tr("Start"), color: K.unitInk(n.unit), wake: n.wake)
                     .transition(accentTransition)
             }
             if sk != nil && st != .lock {
@@ -439,10 +439,19 @@ private struct PathNodeView: View, Equatable {
             }
             .buttonStyle(NodeButtonStyle(face: face, edge: edge, ring: st != .lock))
             .accessibilityLabel("\(name) – \(status)")
-            .accessibilityValue(st == .cur ? "aktuell" : "")
+            .accessibilityValue(st == .cur ? tr("aktuell") : "")
         }
         .frame(width: 100, height: 100)
         .modifier(PathPopModifier(count: CGFloat(n.pop), color: st == .done ? K.gold : K.unit(n.unit)))
+    }
+
+    /// Zustand für VoiceOver
+    private var status: String {
+        switch n.state {
+        case .done: return tr("geschafft")
+        case .lock: return tr("gesperrt")
+        case .cur: return n.skill != nil ? tr("Stufe \(n.lv) von \(Curriculum.levels)") : tr("bereit")
+        }
     }
 
     /// Sprechblase und Schein erscheinen beim Freischalten mit kleinem Zoom und blenden ruhig aus
@@ -631,12 +640,12 @@ private struct Finale: View {
     var body: some View {
         VStack(spacing: 10) {
             Taler(mood: .cheer, size: 120, animated: false)
-            Text("Alles geschafft!").font(rounded(26)).foregroundColor(K.ink)
-            Text("Du hast alle Einheiten gemeistert. Halte dein Kopfkapital im Training frisch.")
+            Text(tr("Alles geschafft!")).font(rounded(26)).foregroundColor(K.ink)
+            Text(tr("Du hast alle Einheiten gemeistert. Halte dein Kopfkapital im Training frisch."))
                 .font(.system(size: 16))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
-            Button("Zum Training") { store.tab = .train }
+            Button(tr("Zum Training")) { store.tab = .train }
                 .buttonStyle(ChunkyButtonStyle())
                 .padding(.top, 6)
         }
@@ -739,6 +748,7 @@ struct NodeSheet: View {
         let n = Curriculum.nodes[k]
         let st: NodeState = s.nodeDone(n) ? .done : k == s.currentNode ? .cur : .lock
         let u = Curriculum.units[n.unit]
+        let unit = tr("Einheit \(n.unit + 1) · %a", tr(u.title))
         let coinColor: Color = st == .done ? K.gold : st == .lock ? K.lock : K.unit(n.unit)
         let fg: Color = st == .done ? K.onGold : st == .lock ? K.lockInk : .white
         let uc = K.unit(n.unit)
@@ -751,56 +761,56 @@ struct NodeSheet: View {
                 let sk = Curriculum.skill(id)
                 let lv = min(s.skillLv(id), Curriculum.levels)
                 let seen = s.skills[id]?.seen == true
-                SheetHead(color: coinColor, small: "Einheit \(n.unit + 1) · \(u.title)", title: sk.title, desc: sk.desc) {
+                SheetHead(color: coinColor, small: unit, title: tr(sk.title), desc: tr(sk.desc)) {
                     SkillSymbol(skill: sk, size: 26, color: fg)
                 }
                 HStack(spacing: 10) {
                     Pips(lv: st == .done ? Curriculum.levels : lv, gold: st == .done, color: K.unitInk(n.unit))
-                    Text(st == .done ? "Gemeistert" : "Stufe \(lv) von \(Curriculum.levels)")
+                    Text(st == .done ? tr("Gemeistert") : tr("Stufe \(lv) von \(Curriculum.levels)"))
                         .font(rounded(14, .semibold)).foregroundColor(K.ink2)
                 }
                 .accessibilityElement(children: .combine)
                 switch st {
                 case .cur:
                     Button { run { store.startNode(k) } } label: {
-                        HStack { Text(seen ? "Lektion \(lv + 1) starten" : "Mit der Lernkarte starten"); XPTag(xp: 10) }
+                        HStack { Text(seen ? tr("Lektion \(lv + 1) starten") : tr("Mit der Lernkarte starten")); XPTag(xp: 10) }
                     }
                     .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
                     if seen {
-                        Button { run { store.showCard(id) } } label: { Label("Lernkarte ansehen", systemImage: "book.fill") }
+                        Button { run { store.showCard(id) } } label: { Label(tr("Lernkarte ansehen"), systemImage: "book.fill") }
                             .buttonStyle(GhostButtonStyle(fg: K.ink2))
                     }
                 case .done:
                     Button { run { store.practice(id) } } label: {
-                        HStack { Label("Nochmal üben", systemImage: "arrow.clockwise"); XPTag(xp: 10) }
+                        HStack { Label(tr("Nochmal üben"), systemImage: "arrow.clockwise"); XPTag(xp: 10) }
                     }
                     .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
-                    Button { run { store.showCard(id) } } label: { Label("Lernkarte ansehen", systemImage: "book.fill") }
+                    Button { run { store.showCard(id) } } label: { Label(tr("Lernkarte ansehen"), systemImage: "book.fill") }
                         .buttonStyle(GhostButtonStyle(fg: K.ink2))
                 case .lock:
-                    Note(icon: "lock.fill", text: "Schließe zuerst die vorherigen Lektionen ab – oder überspringe Einheiten mit dem Einstufungstest.")
-                    Button { run { store.showCard(id) } } label: { Label("Lernkarte vorab lesen", systemImage: "book.fill") }
+                    Note(icon: "lock.fill", text: tr("Schließe zuerst die vorherigen Lektionen ab – oder überspringe Einheiten mit dem Einstufungstest."))
+                    Button { run { store.showCard(id) } } label: { Label(tr("Lernkarte vorab lesen"), systemImage: "book.fill") }
                         .buttonStyle(GhostButtonStyle(fg: K.ink2))
                 }
             case .review:
-                SheetHead(color: coinColor, small: "Einheit \(n.unit + 1) · \(u.title)", title: "Tresor: \(u.title)",
-                          desc: "Gemischte Wiederholung der ganzen Einheit – plus ein paar Aufgaben aus früheren Einheiten.") {
+                SheetHead(color: coinColor, small: unit, title: tr("Tresor: %a", tr(u.title)),
+                          desc: tr("Gemischte Wiederholung der ganzen Einheit – plus ein paar Aufgaben aus früheren Einheiten.")) {
                     Image(systemName: st == .lock ? "lock.fill" : "lock.shield.fill").font(.system(size: 26, weight: .bold)).foregroundColor(fg)
                 }
                 switch st {
                 case .cur:
-                    Button { run { store.startNode(k) } } label: { HStack { Text("Tresor öffnen"); XPTag(xp: 15) } }
+                    Button { run { store.startNode(k) } } label: { HStack { Text(tr("Tresor öffnen")); XPTag(xp: 15) } }
                         .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
                 case .done:
                     if let d = s.reviews[u.id], d.count == 10 {
-                        Note(icon: "checkmark", text: "Geknackt am \(Day.long(d)).")
+                        Note(icon: "checkmark", text: tr("Geknackt am %a.", Day.long(d)))
                     }
                     Button { run { store.startReview(n.unit) } } label: {
-                        HStack { Label("Nochmal wiederholen", systemImage: "arrow.clockwise"); XPTag(xp: 15) }
+                        HStack { Label(tr("Nochmal wiederholen"), systemImage: "arrow.clockwise"); XPTag(xp: 15) }
                     }
                     .buttonStyle(ChunkyButtonStyle(color: uc, edge: ue))
                 case .lock:
-                    Note(icon: "lock.fill", text: "Der Tresor öffnet sich, wenn alle Lektionen dieser Einheit geschafft sind.")
+                    Note(icon: "lock.fill", text: tr("Der Tresor öffnet sich, wenn alle Lektionen dieser Einheit geschafft sind."))
                 }
             }
         }
@@ -816,15 +826,16 @@ struct JumpSheet: View {
     var body: some View {
         let from = store.state.currentUnit
         let u = Curriculum.units[target]
-        let range = from + 1 == target ? "Einheit \(from + 1)" : "den Einheiten \(from + 1) bis \(target)"
+        let what: String = from + 1 == target
+            ? tr("Aufgaben aus Einheit \(target). Mit höchstens 2 Fehlern wird alles davor freigeschaltet.")
+            : tr("Aufgaben aus den Einheiten \(from + 1) bis \(target). Mit höchstens 2 Fehlern wird alles davor freigeschaltet.")
         FittedSheet {
-            SheetHead(color: K.unit(target), small: "Einstufungstest", title: "Direkt zu „\(u.title)“",
-                      desc: "Aufgaben aus \(range). Mit höchstens 2 Fehlern wird alles davor freigeschaltet.") {
+            SheetHead(color: K.unit(target), small: tr("Einstufungstest"), title: tr("Direkt zu „%a“", tr(u.title)), desc: what) {
                 Image(systemName: "bolt.fill").font(.system(size: 26, weight: .bold)).foregroundColor(.white)
             }
-            Button { run { store.startJump(target) } } label: { HStack { Text("Test starten"); XPTag(xp: 20) } }
+            Button { run { store.startJump(target) } } label: { HStack { Text(tr("Test starten")); XPTag(xp: 20) } }
                 .buttonStyle(ChunkyButtonStyle(color: K.unit(target), edge: K.unitEdge(target)))
-            Button("Abbrechen") { dismiss() }
+            Button(tr("Abbrechen")) { dismiss() }
                 .buttonStyle(GhostButtonStyle(fg: K.ink2))
         }
     }

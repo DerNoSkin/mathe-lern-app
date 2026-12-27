@@ -45,10 +45,10 @@ struct CustomTrainingView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { footer }
             .background(K.sheet.ignoresSafeArea())
-            .navigationTitle("Eigenes Training")
+            .navigationTitle(tr("Eigenes Training"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Schließen") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Schließen")) { dismiss() } }
             }
         }
         .presentationDetents([.large])
@@ -60,21 +60,21 @@ struct CustomTrainingView: View {
     @ViewBuilder
     private var settings: some View {
         HStack(spacing: 14) {
-            Text("Aufgaben").font(rounded(16)).foregroundColor(K.ink)
+            Text(tr("Aufgaben")).font(rounded(16)).foregroundColor(K.ink)
             Spacer(minLength: 0)
-            Picker("Aufgaben", selection: Binding(get: { choice.count }, set: { change(count: $0) })) {
+            Picker(tr("Aufgaben"), selection: Binding(get: { choice.count }, set: { change(count: $0) })) {
                 ForEach(TrainingChoice.counts, id: \.self) { n in Text("\(n)").tag(n) }
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: 190)
         }
         VStack(alignment: .leading, spacing: 8) {
-            Text("Schwierigkeit").font(rounded(16)).foregroundColor(K.ink)
-            Picker("Schwierigkeit", selection: Binding(get: { choice.mode }, set: { change(mode: $0) })) {
+            Text(tr("Schwierigkeit")).font(rounded(16)).foregroundColor(K.ink)
+            Picker(tr("Schwierigkeit"), selection: Binding(get: { choice.mode }, set: { change(mode: $0) })) {
                 ForEach(TrainingChoice.Mode.allCases, id: \.self) { m in Text(m.title).tag(m) }
             }
             .pickerStyle(.segmented)
-            Text(choice.mode.hint + (choice.xp(s) < choice.count ? " Dafür gibt es die halben XP." : ""))
+            Text(choice.mode.hint + (choice.xp(s) < choice.count ? " " + tr("Dafür gibt es die halben XP.") : ""))
                 .font(.system(size: 13))
                 .foregroundColor(K.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -85,7 +85,7 @@ struct CustomTrainingView: View {
 
     @ViewBuilder
     private func topics(_ proxy: ScrollViewProxy) -> some View {
-        SectionTitle(text: "Themen", trailing: "\(choice.skills.count) gewählt")
+        SectionTitle(text: tr("Themen"), trailing: tr("\(choice.skills.count) gewählt"))
         if !presets.isEmpty {
             // Auf schmalen iPhones passen nicht alle drei nebeneinander
             ViewThatFits(in: .horizontal) {
@@ -103,7 +103,7 @@ struct CustomTrainingView: View {
             }
         }
         if s.startedSkills.count < Curriculum.allSkills.count {
-            Text("Weitere Themen kommen dazu, sobald du sie im Lernpfad begonnen hast.")
+            Text(tr("Weitere Themen kommen dazu, sobald du sie im Lernpfad begonnen hast."))
                 .font(.system(size: 13))
                 .foregroundColor(K.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -134,10 +134,10 @@ struct CustomTrainingView: View {
     /// Eine Einheit: Antippen wählt sie ganz, der Pfeil zeigt die einzelnen Themen
     private func unit(_ g: Started, isOpen: Bool, onFold: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-        let title: String = Curriculum.units[g.id].title
+        let title: String = tr(Curriculum.units[g.id].title)
         let n: Int = g.ids.filter { choice.skills.contains($0) }.count
         let all: Bool = n == g.ids.count
-        let part: String = n > 0 && !all ? "\(n) von \(g.ids.count) Themen" : plural(g.ids.count, "Thema", "Themen")
+        let part: String = n > 0 && !all ? tr("\(n) von \(g.ids.count) Themen") : counted(g.ids.count, "Thema", "Themen")
         let insert: AnyTransition = reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.offset(y: -8))
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -160,8 +160,8 @@ struct CustomTrainingView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(title): einzelne Themen")
-                .accessibilityValue(isOpen ? "aufgeklappt" : "zugeklappt")
+                .accessibilityLabel(tr("%a: einzelne Themen", title))
+                .accessibilityValue(isOpen ? tr("aufgeklappt") : tr("zugeklappt"))
             }
             if isOpen {
                 VStack(spacing: 0) {
@@ -169,7 +169,7 @@ struct CustomTrainingView: View {
                         let on: Bool = choice.skills.contains(id)
                         Button { pick([id], on: !on) } label: {
                             row(on ? "checkmark.circle.fill" : "circle", g.id, on: on) {
-                                Text(Curriculum.skill(id).title).font(rounded(16, .semibold)).foregroundColor(K.ink)
+                                Text(tr(Curriculum.skill(id).title)).font(rounded(16, .semibold)).foregroundColor(K.ink)
                             }
                             .frame(minHeight: 48)
                         }
@@ -208,9 +208,9 @@ struct CustomTrainingView: View {
     private var footer: some View {
         Button { start() } label: {
             if choice.skills.isEmpty {
-                Text("Wähle mindestens ein Thema")
+                Text(tr("Wähle mindestens ein Thema"))
             } else {
-                HStack { Text("\(choice.count) Aufgaben starten"); XPTag(xp: choice.xp(s)) }
+                HStack { Text(tr("\(choice.count) Aufgaben starten")); XPTag(xp: choice.xp(s)) }
             }
         }
         .buttonStyle(ChunkyButtonStyle())

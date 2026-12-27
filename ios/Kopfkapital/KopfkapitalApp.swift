@@ -104,7 +104,7 @@ struct RootView: View {
             OverlayHost().environmentObject(store).environment(\.locale, store.lang.locale)
         }
         .overlay(alignment: .bottom) { ToastView() }
-        .overlay(alignment: .topLeading) { if !covered { DemoProbe() } }
+        .overlay(alignment: .topLeading) { if !covered { DemoProbe(); DemoGaps() } }
         // Bleibt die App über Mitternacht offen: Kopfzeile (XP von heute, Serie) auffrischen
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             store.objectWillChange.send()
@@ -148,7 +148,7 @@ struct OverlayHost: View {
         .onAppear { last = store.screen }
         .onChange(of: store.screen) { s in if let s { last = s } }
         .overlay(alignment: .bottom) { ToastView(inCover: true) }
-        .overlay(alignment: .topLeading) { DemoProbe() }
+        .overlay(alignment: .topLeading) { DemoProbe(); DemoGaps() }
     }
 
     /// Wie ein Umblättern (bei „Bewegung reduzieren“ nur Überblendung)

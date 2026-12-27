@@ -202,11 +202,11 @@ struct SyncSection: View {
         }
         .onAppear { if Demo.scene == "sync-setup" { setup = true } }
         .sheet(isPresented: $setup) { SyncSheet().environmentObject(store).environmentObject(sync) }
-        .alert("Abgleich trennen?", isPresented: $confirmOff) {
-            Button("Trennen", role: .destructive) { sync.disconnect() }
-            Button("Abbrechen", role: .cancel) {}
+        .alert(tr("Abgleich trennen?"), isPresented: $confirmOff) {
+            Button(tr("Trennen"), role: .destructive) { sync.disconnect() }
+            Button(tr("Abbrechen"), role: .cancel) {}
         } message: {
-            Text("Dein Fortschritt bleibt auf diesem iPhone. Er wird nur nicht mehr mit der Web-App abgeglichen.")
+            Text(tr("Dein Fortschritt bleibt auf diesem iPhone. Er wird nur nicht mehr mit der Web-App abgeglichen."))
         }
     }
 
@@ -219,7 +219,7 @@ struct SyncSection: View {
                 .frame(width: 34, height: 34)
                 .background(Circle().fill(K.bg))
                 .accessibilityHidden(true)
-            Text("Lerne hier und in der Web-App mit demselben Lernstand. Einmal einrichten, danach läuft es von selbst.")
+            Text(tr("Lerne hier und in der Web-App mit demselben Lernstand. Einmal einrichten, danach läuft es von selbst."))
                 .font(.system(size: 15))
                 .foregroundColor(K.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -227,7 +227,7 @@ struct SyncSection: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(K.priSoft))
-        Button { setup = true } label: { Label("Abgleich einrichten", systemImage: "key.fill") }
+        Button { setup = true } label: { Label(tr("Abgleich einrichten"), systemImage: "key.fill") }
             .buttonStyle(GhostButtonStyle())
     }
 
@@ -242,7 +242,7 @@ struct SyncSection: View {
                     .foregroundColor(K.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Dein Lernstand gleicht sich nach jeder Lektion und beim Öffnen der App ab.")
+            Text(tr("Dein Lernstand gleicht sich nach jeder Lektion und beim Öffnen der App ab."))
                 .font(.system(size: 13))
                 .foregroundColor(K.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -252,34 +252,34 @@ struct SyncSection: View {
         .background(shape.fill(K.bg2))
         .overlay(shape.strokeBorder(K.line, lineWidth: 1))
         HStack(spacing: 10) {
-            Button { sync.run() } label: { Label("Jetzt abgleichen", systemImage: "arrow.clockwise") }
+            Button { sync.run() } label: { Label(tr("Jetzt abgleichen"), systemImage: "arrow.clockwise") }
                 .buttonStyle(GhostButtonStyle())
                 .disabled(sync.status == .busy)
-            Button { copyKey() } label: { Label("Schlüssel kopieren", systemImage: "doc.on.doc") }
+            Button { copyKey() } label: { Label(tr("Schlüssel kopieren"), systemImage: "doc.on.doc") }
                 .buttonStyle(GhostButtonStyle())
         }
         if sync.status == .failed(.auth) || sync.status == .failed(.scope) {
-            Button { setup = true } label: { Label("Neuen Schlüssel eintragen", systemImage: "key.fill") }
+            Button { setup = true } label: { Label(tr("Neuen Schlüssel eintragen"), systemImage: "key.fill") }
                 .buttonStyle(GhostButtonStyle())
         }
-        Button("Abgleich trennen", role: .destructive) { confirmOff = true }
+        Button(tr("Abgleich trennen"), role: .destructive) { confirmOff = true }
             .buttonStyle(GhostButtonStyle(fg: K.bad))
     }
 
     private var state: (icon: String, color: Color, text: String) {
         switch sync.status {
-        case .busy: return ("arrow.triangle.2.circlepath", K.pri, "Wird abgeglichen …")
+        case .busy: return ("arrow.triangle.2.circlepath", K.pri, tr("Wird abgeglichen …"))
         case let .failed(p): return ("exclamationmark.triangle.fill", K.goldInk, p.text)
-        case .idle, .ok: return ("checkmark.circle.fill", K.ok, "Abgeglichen \(when)")
+        case .idle, .ok: return ("checkmark.circle.fill", K.ok, tr("Abgeglichen %a", when))
         }
     }
 
     private var when: String {
-        guard let at = sync.at else { return "noch nie" }
+        guard let at = sync.at else { return tr("noch nie") }
         let c = Calendar.current.dateComponents([.hour, .minute], from: at)
-        let time = String(format: "%d:%02d Uhr", c.hour ?? 0, c.minute ?? 0)
+        let time = String(format: "%d:%02d", c.hour ?? 0, c.minute ?? 0)
         let day = Day.str(at)
-        return day == Day.str() ? "heute, \(time)" : "am \(Day.short(day)), \(time)"
+        return day == Day.str() ? tr("heute, %a Uhr", time) : tr("am %a, %b Uhr", Day.short(day), time)
     }
 
     private func copyKey() {
@@ -287,7 +287,7 @@ struct SyncSection: View {
         // Nur kurz in der Zwischenablage (auch für den Mac, falls die Web-App dort läuft)
         UIPasteboard.general.setItems([["public.utf8-plain-text": t]], options: [.expirationDate: Date().addingTimeInterval(300)])
         Haptics.success()
-        store.showToast("Schlüssel kopiert – füge ihn in der Web-App ein")
+        store.showToast(tr("Schlüssel kopiert – füge ihn in der Web-App ein"))
     }
 }
 
@@ -310,10 +310,10 @@ private struct SyncSheet: View {
                 // Der Knopf bleibt über der Tastatur stehen, auch auf kleinen iPhones
                 .safeAreaInset(edge: .bottom, spacing: 0) { confirm }
                 .background(K.sheet.ignoresSafeArea())
-                .navigationTitle("Abgleich einrichten")
+                .navigationTitle(tr("Abgleich einrichten"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Abbrechen")) { dismiss() } }
                 }
         }
         .presentationDetents([.large])
@@ -322,11 +322,11 @@ private struct SyncSheet: View {
 
     private var steps: some View {
         VStack(alignment: .leading, spacing: 16) {
-            text("Dein Lernstand liegt dann in deinem eigenen GitHub-Konto. Beide Apps holen ihn sich dort.")
-            step(1, "Hast du den Abgleich in der Web-App schon eingerichtet? Dann kopiere dort im Profil den Schlüssel. Sonst erstelle ihn bei GitHub: „gist“ ist schon angekreuzt. Wähle bei „Expiration“ „No expiration“ und tippe unten auf „Generate token“.")
-            Button { openURL(Self.create) } label: { Label("Schlüssel bei GitHub erstellen", systemImage: "arrow.up.right.square") }
+            text(tr("Dein Lernstand liegt dann in deinem eigenen GitHub-Konto. Beide Apps holen ihn sich dort."))
+            step(1, tr("Hast du den Abgleich in der Web-App schon eingerichtet? Dann kopiere dort im Profil den Schlüssel. Sonst erstelle ihn bei GitHub: „gist“ ist schon angekreuzt. Wähle bei „Expiration“ „No expiration“ und tippe unten auf „Generate token“."))
+            Button { openURL(Self.create) } label: { Label(tr("Schlüssel bei GitHub erstellen"), systemImage: "arrow.up.right.square") }
                 .buttonStyle(GhostButtonStyle())
-            step(2, "Füge den Schlüssel hier ein (er beginnt mit „ghp_“).")
+            step(2, tr("Kopiere den Schlüssel (er beginnt mit „ghp_“) und füge ihn hier ein."))
             HStack(spacing: 10) {
                 TextField("ghp_…", text: $key)
                     .font(.system(size: 15, design: .monospaced))
@@ -335,7 +335,7 @@ private struct SyncSheet: View {
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(K.bg2))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(K.line, lineWidth: 1.5))
-                    .accessibilityLabel("Schlüssel von GitHub")
+                    .accessibilityLabel(tr("Schlüssel von GitHub"))
                 PasteButton(payloadType: String.self) { items in
                     // Kann außerhalb des Hauptthreads ankommen
                     guard let t = items.first else { return }
@@ -351,7 +351,7 @@ private struct SyncSheet: View {
                     .foregroundColor(K.badInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Der Schlüssel bleibt auf diesem iPhone. Der Lernstand liegt als nicht gelistete Datei bei GitHub: Man findet sie nicht über die Suche, aber wer den genauen Link hat, könnte sie lesen. Sie enthält nur deinen Lernfortschritt.")
+            Text(tr("Der Schlüssel bleibt auf diesem iPhone. Der Lernstand liegt als nicht gelistete Datei bei GitHub: Man findet sie nicht über die Suche, aber wer den genauen Link hat, könnte sie lesen. Sie enthält nur deinen Lernfortschritt."))
                 .font(.system(size: 13))
                 .foregroundColor(K.ink3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -372,7 +372,7 @@ private struct SyncSheet: View {
     }
 
     private var confirm: some View {
-        Button(working ? "Verbinde …" : "Verbinden") { connect() }
+        Button(working ? tr("Verbinde …") : tr("Verbinden")) { connect() }
             .buttonStyle(ChunkyButtonStyle())
             .disabled(working || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .padding(.horizontal, 20)
@@ -383,7 +383,7 @@ private struct SyncSheet: View {
     private func connect() {
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard SyncPlan.isToken(k) else {
-            problem = "Das sieht nicht wie ein Schlüssel von GitHub aus. Er beginnt mit „ghp_“."
+            problem = tr("Das sieht nicht wie ein Schlüssel von GitHub aus. Er beginnt mit „ghp_“.")
             Haptics.error()
             return
         }
@@ -398,7 +398,7 @@ private struct SyncSheet: View {
             } else {
                 Haptics.success()
                 dismiss()
-                store.showToast(sync.status == .ok ? "Abgleich ist eingerichtet" : "Gespeichert – abgeglichen wird, sobald du online bist")
+                store.showToast(sync.status == .ok ? tr("Abgleich ist eingerichtet") : tr("Gespeichert – abgeglichen wird, sobald du online bist"))
             }
         }
     }

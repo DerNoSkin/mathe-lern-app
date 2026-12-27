@@ -484,7 +484,7 @@ struct SkillSymbol: View {
 
     var body: some View {
         Group {
-            if let sym = skill.sym {
+            if let sym = skill.sym.map(I18n.symbol) {
                 let n = sym.count
                 let fontSize: CGFloat = n >= 3 ? size * 0.62 : (n == 2 ? size * 0.8 : size)
                 Text(sym)

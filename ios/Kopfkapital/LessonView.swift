@@ -81,12 +81,12 @@ private struct LessonStage: View {
         .background(K.bg.ignoresSafeArea())
         .overlay(alignment: .bottomLeading) { solutionHint(q) }
         .overlay(alignment: .top) { flashView }
-        .alert(l.kind == .exam ? "Probeprüfung abbrechen?" : "Lektion beenden?", isPresented: $showQuit) {
-            Button(l.kind == .exam ? "Abbrechen" : "Beenden", role: .destructive) { store.quitLesson() }
-            Button(l.kind == .exam ? "Weiterrechnen" : "Weiterlernen", role: .cancel) {}
+        .alert(l.kind == .exam ? tr("Probeprüfung abbrechen?") : tr("Lektion beenden?"), isPresented: $showQuit) {
+            Button(l.kind == .exam ? tr("Abbrechen") : tr("Beenden"), role: .destructive) { store.quitLesson() }
+            Button(l.kind == .exam ? tr("Weiterrechnen") : tr("Weiterlernen"), role: .cancel) {}
         } message: {
-            Text(l.kind == .exam ? "Wenn du jetzt aufhörst, wird sie nicht gewertet."
-                : "Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren.")
+            Text(l.kind == .exam ? tr("Wenn du jetzt aufhörst, wird sie nicht gewertet.")
+                : tr("Wenn du jetzt aufhörst, geht der Fortschritt dieser Lektion verloren."))
         }
         .onAppear {
             armClock(l)
@@ -120,22 +120,22 @@ private struct LessonStage: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Lektion beenden")
+            .accessibilityLabel(tr("Lektion beenden"))
             if let end = l.blitzEnd {
                 LessonTimeBar(start: l.start, end: end)
                 BlitzScore(score: l.score)
             } else {
                 Meter(value: l.progress, color: K.ok, height: 16, animation: Motion.grow)
                     .accessibilityElement()
-                    .accessibilityLabel("Fortschritt")
-                    .accessibilityValue("\(Int((l.progress * 100).rounded())) Prozent")
+                    .accessibilityLabel(tr("Fortschritt"))
+                    .accessibilityValue(tr("\(Int((l.progress * 100).rounded())) Prozent"))
                 if l.kind == .exam {
                     let n = min(l.done + 1, l.slots)
                     Text("\(n) / \(l.slots)")
                         .font(rounded(16).monospacedDigit())
                         .foregroundColor(K.ink2)
                         .fixedSize()
-                        .accessibilityLabel("Aufgabe \(n) von \(l.slots)")
+                        .accessibilityLabel(tr("Aufgabe \(n) von \(l.slots)"))
                 } else if l.combo >= 3 {
                     ComboBadge(combo: l.combo)
                         .transition(comboTransition)
@@ -164,7 +164,7 @@ private struct LessonStage: View {
         .animation(Motion.fade, value: ready)
         .padding(.leading, -8)
         .padding(.trailing, -10)
-        .accessibilityLabel(l.hints > 0 ? "Nächsten Schritt zeigen" : "Tipp zeigen")
+        .accessibilityLabel(l.hints > 0 ? tr("Nächsten Schritt zeigen") : tr("Tipp zeigen"))
     }
 
     // MARK: Ziffernblock und Prüfen-Knopf
@@ -175,10 +175,11 @@ private struct LessonStage: View {
     private func controls(_ l: LessonSession, silent: Bool) -> some View {
         let blitz = l.kind == .blitz
         let input = l.question.type == .input
+        let title: String = blitz ? "OK" : l.kind == .exam ? tr("Weiter") : tr("Prüfen")
         VStack(spacing: 8) {
             if input { Keypad(onKey: { key($0) }).equatable().accessibilityHidden(silent) }
             if input || !blitz {
-                CheckButton(title: blitz ? "OK" : l.kind == .exam ? "Weiter" : "Prüfen", ready: l.canSubmit, onTap: { submit() }).equatable().accessibilityHidden(silent)
+                CheckButton(title: title, ready: l.canSubmit, onTap: { submit() }).equatable().accessibilityHidden(silent)
             }
         }
         .padding(.horizontal, 16)
@@ -207,6 +208,9 @@ private struct LessonStage: View {
             Text(f.text)
                 .font(rounded(26, .heavy))
                 .foregroundColor(f.good ? K.okInk : K.badInk)
+                // Zahlen bleiben auf einer Zeile, der Satz bei „Stimmt nicht“ darf auf zwei
+                .lineLimit(f.text.hasPrefix("= ") ? 1 : 2)
+                .minimumScaleFactor(0.7)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 8)
                 .background(Capsule().fill(f.good ? K.okSoft : K.badSoft))
@@ -295,7 +299,7 @@ private struct LessonStage: View {
         SoundPlayer.shared.play(.tap)
         Haptics.tap()
         StayAwake.poke()
-        UIAccessibility.post(notification: .announcement, argument: "Tipp: " + text)
+        UIAccessibility.post(notification: .announcement, argument: tr("Tipp: %a", tr(text)))
         store.keepLesson()
     }
 
@@ -332,11 +336,14 @@ private struct LessonStage: View {
         }
     }
 
+    /// `text`: „+1“ oder die Lösung, auf Deutsch
     private func showFlash(_ text: String, good: Bool) {
-        let f = Flash(text: text, good: good)
+        // Das „= “ davor kennt das Wörterbuch nicht: Übersetzt wird nur die Lösung („= 3 Monate“)
+        let answer: String? = text.hasPrefix("= ") ? tr(String(text.dropFirst(2))) : nil
+        let f = Flash(text: answer.map { "= " + $0 } ?? tr(text), good: good)
         withAnimation(Motion.pick(Motion.snappy, reduceMotion)) { flash = f }
-        let said = text.hasPrefix("= ") ? "Richtig ist " + String(text.dropFirst(2)) : text
-        UIAccessibility.post(notification: .announcement, argument: good ? "Richtig" : "Falsch. " + said)
+        let wrong: String = answer.map { tr("Falsch. Richtig ist %a", $0) } ?? tr("Falsch, %a", tr(text))
+        UIAccessibility.post(notification: .announcement, argument: good ? tr("Richtig") : wrong)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
             if flash == f {
                 withAnimation(Motion.fade) { flash = nil }
@@ -523,8 +530,8 @@ private struct LessonTimeBar: View {
         .modifier(LessonPulse(x: 0, y: calm ? 0 : 0.25, animatableData: beats))
         .animation(beat, value: beats)
         .accessibilityElement()
-        .accessibilityLabel("Restzeit")
-        .accessibilityValue("\(Int(seconds)) Sekunden")
+        .accessibilityLabel(tr("Restzeit"))
+        .accessibilityValue(tr("\(Int(seconds)) Sekunden"))
         .accessibilityAddTraits(.updatesFrequently)
     }
 }
@@ -546,7 +553,7 @@ private struct BlitzScore: View {
         .modifier(LessonPulse(x: swell, y: swell, animatableData: CGFloat(score)))
         .animation(beat, value: score)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Punkte: \(score)")
+        .accessibilityLabel(tr("Punkte: \(score)"))
     }
 }
 
@@ -567,7 +574,7 @@ private struct ComboBadge: View {
         .modifier(LessonPulse(x: swell, y: swell, animatableData: CGFloat(combo)))
         .animation(beat, value: combo)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(combo) richtig in Folge")
+        .accessibilityLabel(tr("\(combo) richtig in Folge"))
     }
 }
 
@@ -613,19 +620,21 @@ private struct QuestionBody: View {
 
     var body: some View {
         let q = l.question
-        let big = q.expr || (q.story.isEmpty && q.prompt.count <= 30)
+        // Die Aufgabe selbst ist immer deutsch, übersetzt wird erst hier
+        let prompt = tr(q.prompt)
+        let big = q.expr || (q.story.isEmpty && prompt.count <= 30)
         let fb = l.phase == .feedback
         let mood: Taler.Mood = fb ? (l.ok == true ? .cheer : .sad) : .think
         VStack(alignment: .leading, spacing: 14) {
             if l.isRetry {
-                Label("Fehler von vorhin – neue Aufgabe", systemImage: "arrow.clockwise")
+                Label(tr("Fehler von vorhin – neue Aufgabe"), systemImage: "arrow.clockwise")
                     .font(rounded(13, .semibold))
                     .foregroundColor(K.goldInk)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(K.goldSoft))
             }
-            Text(q.label)
+            Text(tr(q.label))
                 .font(rounded(20))
                 .foregroundColor(K.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -637,10 +646,10 @@ private struct QuestionBody: View {
                     Taler(mood: mood, size: 64)
                     VStack(alignment: .leading, spacing: 8) {
                         if !q.story.isEmpty {
-                            Text(q.story).font(.system(size: 16)).foregroundColor(K.ink)
+                            Text(tr(q.story)).font(.system(size: 16)).foregroundColor(K.ink)
                         }
                         if !big {
-                            Text(q.prompt).font(rounded(19, .semibold)).foregroundColor(K.ink)
+                            Text(prompt).font(rounded(19, .semibold)).foregroundColor(K.ink)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -651,8 +660,8 @@ private struct QuestionBody: View {
                 }
             }
             if big {
-                Text(q.prompt)
-                    .font(rounded(42, .semibold))
+                Text(prompt)
+                    .font(rounded(Self.promptSize(prompt), .semibold))
                     .foregroundColor(K.ink)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
@@ -661,7 +670,7 @@ private struct QuestionBody: View {
                     .padding(.top, 6)
             }
             if let claim = q.claim {
-                Text(claim)
+                Text(tr(claim))
                     .font(rounded(22))
                     .foregroundColor(K.ink)
                     .multilineTextAlignment(.center)
@@ -683,6 +692,15 @@ private struct QuestionBody: View {
             }
             .id(Self.answerID)
         }
+    }
+
+    /// Große Aufgabe: 42 pt. Nur ein sehr langes Wort („Oprocentowanie“) macht sie kleiner, sonst bräche es mittendrin um.
+    private static func promptSize(_ s: String) -> CGFloat {
+        // Geschützte Leerzeichen („1 234,50 €“) trennen nicht
+        let longest = s.split(separator: " ").map(\.count).max() ?? 0
+        guard longest > 11 else { return 42 }
+        let room: CGFloat = UIScreen.main.bounds.width - 40
+        return min(42, (room / (CGFloat(longest) * 0.6)).rounded(.down))
     }
 }
 
@@ -730,16 +748,21 @@ private struct AnswerBox: View {
         let shake: CGFloat = state == false && !reduceMotion ? 8 : 0
         let swell: CGFloat = state == true && !reduceMotion ? 0.04 : 0
         let answered = CGFloat(l.right + l.wrong)
-        let typed = fmtTyping(l.input)
-        let size = LessonTypedSize.fit(typed, unit: q.unit, expr: q.expr)
+        let typed = typing(l.input)
+        let unit = tr(q.unit)
+        // €5 statt 5 €
+        let before = I18n.lang == .en && q.unit == "€"
+        let size = LessonTypedSize.fit(typed, unit: unit, expr: q.expr)
+        let said = before ? unit + typed : "\(typed) \(unit)"
         let effect: Animation? = reduceMotion ? nil : Motion.keyframes(0.45)
-        let typing: Animation? = reduceMotion ? nil : Motion.snappy
+        let pop: Animation? = reduceMotion ? nil : Motion.snappy
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if q.expr { Text("=").font(rounded(36)).foregroundColor(K.ink3) }
+            if before { unitText(unit) }
+            // Wird es doch einmal eng, gibt die Einheit nach und nicht die Zahl
             LessonTyped(text: typed, size: size, color: color, strike: state == false, caret: state == nil)
-            if !q.unit.isEmpty {
-                Text(q.unit).font(rounded(20, .semibold)).foregroundColor(K.ink2)
-            }
+                .layoutPriority(1)
+            if !before && !unit.isEmpty { unitText(unit) }
         }
         .lineLimit(1)
         .padding(.horizontal, 20)
@@ -751,10 +774,14 @@ private struct AnswerBox: View {
         .modifier(LessonPulse(x: swell, y: swell, animatableData: answered))
         .animation(effect, value: answered)
         .frame(maxWidth: .infinity)
-        .animation(typing, value: typed)
+        .animation(pop, value: typed)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Deine Antwort")
-        .accessibilityValue(l.input.isEmpty ? "leer" : "\(typed) \(q.unit)")
+        .accessibilityLabel(tr("Deine Antwort"))
+        .accessibilityValue(l.input.isEmpty ? tr("leer") : said)
+    }
+
+    private func unitText(_ s: String) -> some View {
+        Text(s).font(rounded(20, .semibold)).foregroundColor(K.ink2).minimumScaleFactor(0.6)
     }
 }
 
@@ -841,7 +868,9 @@ private struct LessonCaret: View {
 private enum LessonTypedSize {
     static func fit(_ text: String, unit: String, expr: Bool) -> CGFloat {
         let screen: CGFloat = UIScreen.main.bounds.width
-        let unitWidth: CGFloat = unit.isEmpty ? 0 : CGFloat(unit.count) * 12 + 8
+        // Lange Einheiten („percentage points“) sind je Zeichen etwas schmaler
+        let perChar: CGFloat = unit.count > 13 ? 10.5 : 12
+        let unitWidth: CGFloat = unit.isEmpty ? 0 : CGFloat(unit.count) * perChar + 8
         let exprWidth: CGFloat = expr ? 30 : 0
         // Ränder der Aufgabe (2 × 20) und des Feldes (2 × 20), Cursor und etwas Luft
         let room: CGFloat = screen - 80 - unitWidth - exprWidth - 16
@@ -954,7 +983,7 @@ private struct OptionButton<Content: View>: View {
         let shake: CGFloat = lk == .wrong && !reduceMotion ? 8 : 0
         let swell: CGFloat = lk == .right && !reduceMotion ? 0.04 : 0
         let effect: Animation? = reduceMotion ? nil : Motion.keyframes(0.45)
-        let verdict: String = lk == .right ? "richtig" : lk == .wrong ? "falsch" : ""
+        let verdict: String = lk == .right ? tr("richtig") : lk == .wrong ? tr("falsch") : ""
         Button { onChoose(pick) } label: { label }
             .buttonStyle(OptionStyle(look: lk, height: height))
             .disabled(l.phase == .feedback)
@@ -972,7 +1001,7 @@ private struct Options: View {
 
     var body: some View {
         let q = l.question
-        let opts = q.options ?? []
+        let opts = (q.options ?? []).map { tr($0) }
         let one = opts.contains { $0.count > 12 }
         let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: one ? 1 : 2)
         LazyVGrid(columns: cols, spacing: 10) {
@@ -995,7 +1024,7 @@ private struct TrueFalse: View {
         HStack(spacing: 10) {
             ForEach([true, false], id: \.self) { v in
                 OptionButton(l: l, pick: .bool(v), correct: v == q.correctBool, height: 72, onChoose: onChoose) {
-                    Label(v ? "Stimmt" : "Stimmt nicht", systemImage: v ? "checkmark" : "xmark")
+                    Label(v ? tr("Stimmt") : tr("Stimmt nicht"), systemImage: v ? "checkmark" : "xmark")
                 }
             }
         }
@@ -1019,7 +1048,7 @@ private struct Keypad: View, Equatable {
                     ForEach(Self.rows[r], id: \.self) { k in
                         Button { onKey(k) } label: { face(k) }
                             .buttonStyle(KeyStyle())
-                            .accessibilityLabel(k == "del" ? "Löschen" : k == "," ? "Komma" : k)
+                            .accessibilityLabel(k == "del" ? tr("Löschen") : k == "," ? tr("Komma") : k)
                     }
                 }
             }
@@ -1032,7 +1061,8 @@ private struct Keypad: View, Equatable {
         if k == "del" {
             Image(systemName: "delete.left").font(.system(size: 22, weight: .semibold))
         } else {
-            Text(k).font(rounded(26, .semibold))
+            // Die Taste zeigt „,“ oder „.“, die Lektion bekommt immer „,“
+            Text(k == "," ? decimalSign : k).font(rounded(26, .semibold))
         }
     }
 
@@ -1057,7 +1087,7 @@ private struct CheckButton: View, Equatable {
         Button(title, action: { onTap() })
             .buttonStyle(ChunkyButtonStyle(color: K.ok, edge: K.ok2))
             .disabled(!ready)
-            .accessibilityHint(ready ? "" : "Erst eine Antwort eingeben")
+            .accessibilityHint(ready ? "" : tr("Erst eine Antwort eingeben"))
     }
 }
 
@@ -1112,6 +1142,7 @@ private struct FeedbackPanel: View {
         let q = l.question
         let ok = l.ok == true
         let sub = l.feedbackSub
+        let title: String = !ok ? tr("Nicht ganz") : l.praiseText.isEmpty ? tr("Richtig!") : tr(l.praiseText)
         let shown = iconIn || reduceMotion
         let iconScale: CGFloat = shown ? 1 : 0.4
         VStack(alignment: .leading, spacing: 12) {
@@ -1123,7 +1154,7 @@ private struct FeedbackPanel: View {
                     .background(Circle().fill(ok ? K.ok : K.bad))
                     .scaleEffect(iconScale)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(ok ? (l.praiseText.isEmpty ? "Richtig!" : l.praiseText) : "Nicht ganz")
+                    Text(title)
                         .font(rounded(22))
                         .foregroundColor(ok ? K.okInk : K.badInk)
                     if !sub.isEmpty {
@@ -1139,7 +1170,7 @@ private struct FeedbackPanel: View {
             if !q.steps.isEmpty {
                 way(q.steps)
             }
-            Button(ok ? "Weiter" : "Verstanden", action: { proceed(ok) })
+            Button(ok ? tr("Weiter") : tr("Verstanden"), action: { proceed(ok) })
                 .buttonStyle(ChunkyButtonStyle(color: ok ? K.ok : K.bad, edge: ok ? K.ok2 : K.bad2))
         }
         .padding(.horizontal, 16)
@@ -1150,7 +1181,7 @@ private struct FeedbackPanel: View {
             if !reduceMotion {
                 withAnimation((ok ? Motion.bouncy : Motion.smooth).delay(0.08)) { iconIn = true }
             }
-            UIAccessibility.post(notification: .announcement, argument: ok ? "Richtig" : "Nicht ganz. \(sub)")
+            UIAccessibility.post(notification: .announcement, argument: ok ? tr("Richtig") : "\(title). \(sub)")
         }
     }
 
@@ -1171,7 +1202,7 @@ private struct FeedbackPanel: View {
                 withAnimation(toggle) { showWay.toggle() }
             } label: {
                 HStack(spacing: 8) {
-                    Text("Lösungsweg").font(rounded(16)).foregroundColor(K.ink2)
+                    Text(tr("Lösungsweg")).font(rounded(16)).foregroundColor(K.ink2)
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 14, weight: .bold))
@@ -1182,8 +1213,8 @@ private struct FeedbackPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Lösungsweg")
-            .accessibilityValue(showWay ? "aufgeklappt" : "zugeklappt")
+            .accessibilityLabel(tr("Lösungsweg"))
+            .accessibilityValue(showWay ? tr("aufgeklappt") : tr("zugeklappt"))
             // Eigener Rahmen, der beim Aufklappen mitwächst und den hereingleitenden Inhalt abschneidet
             VStack(alignment: .leading, spacing: 0) {
                 if showWay {
@@ -1212,7 +1243,7 @@ private struct LessonSteps: View {
     }
 }
 
-/// Nummerierte Schritte eines Lösungswegs
+/// Nummerierte Schritte eines Lösungswegs (`steps` auf Deutsch, wie sie in der Aufgabe stehen)
 struct StepList: View {
     let steps: [String]
 
@@ -1221,7 +1252,7 @@ struct StepList: View {
             ForEach(steps.indices, id: \.self) { i in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text("\(i + 1).").font(rounded(15)).foregroundColor(K.ink3)
-                    Text(steps[i]).font(.system(size: 16)).foregroundColor(K.ink)
+                    Text(tr(steps[i])).font(.system(size: 16)).foregroundColor(K.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

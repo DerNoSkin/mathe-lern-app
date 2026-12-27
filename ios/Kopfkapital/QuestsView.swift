@@ -29,7 +29,7 @@ struct QuestBar: View {
                 onQuests()
             } label: {
                 HStack(spacing: 10) {
-                    Text(done == 3 ? "Tagesaufgaben geschafft" : "Tagesaufgaben").fixedSize()
+                    Text(done == 3 ? tr("Tagesaufgaben geschafft") : tr("Tagesaufgaben")).fixedSize()
                     HStack(spacing: 5) {
                         ForEach(list.indices, id: \.self) { i in
                             Meter(value: list[i].part, color: list[i].done ? K.gold : K.pri, height: 8)
@@ -45,7 +45,7 @@ struct QuestBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            .accessibilityLabel("Tagesaufgaben: \(done) von 3 geschafft")
+            .accessibilityLabel(tr("Tagesaufgaben: \(done) von 3 geschafft"))
             if let week {
                 hint(week)
                     .transition(.opacity)
@@ -63,7 +63,7 @@ struct QuestBar: View {
                 hide(from)
                 onWeek(from)
             } label: {
-                Label("Dein Wochenrückblick ist da", systemImage: "calendar")
+                Label(tr("Dein Wochenrückblick ist da"), systemImage: "calendar")
                     .font(rounded(15))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -80,7 +80,7 @@ struct QuestBar: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Wochenrückblick ausblenden")
+            .accessibilityLabel(tr("Wochenrückblick ausblenden"))
         }
         .buttonStyle(PressableStyle())
         .foregroundColor(K.pri)
@@ -119,17 +119,19 @@ struct QuestSheet: View {
     var body: some View {
         let list = state.quests()
         let days = state.questDays
-        let all = list.allSatisfy(\.done)
+        let hint: String = list.allSatisfy(\.done)
+            ? tr("Alle geschafft! Morgen warten drei neue auf dich.")
+            : tr("Jede Lektion zählt mit. Morgen warten drei neue auf dich.")
+        let before: String = days > 0 ? " " + tr("Bisher hast du an \(plural(days, "Tag", "Tagen")) alle drei geschafft.") : ""
         FittedSheet(height: 330) {
-            SheetTitle(text: "Tagesaufgaben")
+            SheetTitle(text: tr("Tagesaufgaben"))
             VStack(spacing: 0) {
                 ForEach(list) { q in
                     if q.kind != list[0].kind { Divider() }
                     QuestRow(q: q, text: state.text(q))
                 }
             }
-            Text((all ? "Alle geschafft!" : "Jede Lektion zählt mit.") + " Morgen warten drei neue auf dich."
-                + (days > 0 ? " Bisher hast du an \(plural(days, "Tag", "Tagen")) alle drei geschafft." : ""))
+            Text(hint + before)
                 .font(.system(size: 14))
                 .foregroundColor(K.ink2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -143,6 +145,7 @@ private struct QuestRow: View {
 
     var body: some View {
         let value = min(q.value, q.goal)
+        let status: String = q.done ? tr("geschafft") : tr("\(value) von \(q.goal)")
         HStack(spacing: 12) {
             ZStack {
                 Circle().fill(q.done ? K.okSoft : K.priSoft)
@@ -166,7 +169,7 @@ private struct QuestRow: View {
         }
         .padding(.vertical, 12)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(text): \(q.done ? "geschafft" : "\(value) von \(q.goal)")")
+        .accessibilityLabel("\(text): \(status)")
     }
 }
 
@@ -180,7 +183,7 @@ struct SheetTitle: View {
             Text(text).font(rounded(22)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
             Spacer()
             Button { dismiss() } label: {
-                Text("Fertig").font(rounded(17, .semibold)).foregroundColor(K.pri).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                Text(tr("Fertig")).font(rounded(17, .semibold)).foregroundColor(K.pri).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
             }
         }
     }

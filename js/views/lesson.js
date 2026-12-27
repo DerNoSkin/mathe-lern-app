@@ -323,10 +323,12 @@ export function lessonView() {
   // ---------- Blitzrunde ----------
   function flash(r) {
     $('.flash', el)?.remove();
-    const f = h(`<div class="flash${r.ok ? '' : ' no'}" aria-hidden="true">${esc(tr(r.flash))}</div>`);
+    // Das „= “ davor kennt das Wörterbuch nicht: Übersetzt wird nur die Lösung („= 3 Monate“)
+    const answer = r.flash.startsWith('= ') ? tr(r.flash.slice(2)) : null;
+    const f = h(`<div class="flash${r.ok ? '' : ' no'}" aria-hidden="true">${esc(answer ? `= ${answer}` : tr(r.flash))}</div>`);
     el.append(f);
     setTimeout(() => f.remove(), 950);
-    live.textContent = r.ok ? tr('Richtig') : tr('Falsch, %a', tr(r.flash));
+    live.textContent = r.ok ? tr('Richtig') : answer ? tr('Falsch. Richtig ist %a', answer) : tr('Falsch, %a', tr(r.flash));
     const s = $('.score span', el);
     s.textContent = l.score;
     if (r.ok) play($('.score', el), 'pulse', 460);

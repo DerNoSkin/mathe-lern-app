@@ -3,8 +3,10 @@ import SwiftUI
 
 // Wissen: Suche, alle Lernkarten und die Formelsammlung zum Nachschlagen.
 
-private enum KnowPart: String, CaseIterable {
-    case cards = "Lernkarten", formulas = "Formeln"
+private enum KnowPart: CaseIterable {
+    case cards, formulas
+
+    var title: String { self == .cards ? tr("Lernkarten") : tr("Formeln") }
 }
 
 /// Was der Tab vom Lernstand braucht, fertig gerechnet
@@ -23,7 +25,7 @@ struct KnowView: View {
     /// Abschnitte sind eingeblendet (nur beim ersten Erscheinen)
     @State private var shown = false
     @State private var part: KnowPart = Demo.scene == "formulas" ? .formulas : .cards
-    @State private var query = Demo.scene == "search" ? "Zins" : ""
+    @State private var query = Demo.scene == "search" ? tr("Zins") : ""
     /// Suchfeld hat die Tastatur
     @FocusState private var typing: Bool
 
@@ -34,15 +36,15 @@ struct KnowView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Wissen").font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+                    Text(tr("Wissen")).font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
                         .entrance(shown)
                     KnowSearchField(query: $query, typing: $typing)
                         .entrance(shown)
                     if query.contains(where: { !$0.isWhitespace }) {
                         KnowHits(query: query, onCard: card).equatable()
                     } else {
-                        Picker("Ansicht", selection: $part.animation(Motion.fade)) {
-                            ForEach(KnowPart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        Picker(tr("Ansicht"), selection: $part.animation(Motion.fade)) {
+                            ForEach(KnowPart.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .entrance(shown, index: 1)
@@ -76,16 +78,16 @@ struct KnowView: View {
     private func cards(_ d: KnowData, _ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if !d.weak.isEmpty {
-                SectionTitle(text: "Nochmal ansehen")
+                SectionTitle(text: tr("Nochmal ansehen"))
                     .entrance(shown, index: 2)
                 VStack(spacing: 0) {
                     ForEach(d.weak, id: \.id) { w in
-                        KnowRow(id: w.id, detail: AttributedString("zuletzt \(wholePercent(w.acc))\(NB)% richtig"), first: w.id == d.weak[0].id, onCard: card)
+                        KnowRow(id: w.id, detail: AttributedString(tr("zuletzt \(wholePercent(w.acc))\(NB)% richtig")), first: w.id == d.weak[0].id, onCard: card)
                     }
                 }
                 .modifier(KnowBox())
                 .entrance(shown, index: 2)
-                SectionTitle(text: "Alle Einheiten")
+                SectionTitle(text: tr("Alle Einheiten"))
                     .entrance(shown, index: 3)
             }
             ForEach(Curriculum.units.indices, id: \.self) { i in
@@ -169,11 +171,11 @@ private struct KnowUnitCards: View, Equatable {
             } label: {
                 HStack(spacing: 12) {
                     KnowNumber(i: i)
-                    Text(u.title).reading(17, .bold, .rounded).foregroundColor(K.ink).multilineTextAlignment(.leading)
+                    Text(tr(u.title)).reading(17, .bold, .rounded).foregroundColor(K.ink).multilineTextAlignment(.leading)
                     Spacer()
                     if done {
                         Image(systemName: "checkmark.circle.fill").foregroundColor(K.ok)
-                            .accessibilityLabel("geschafft")
+                            .accessibilityLabel(tr("geschafft"))
                     }
                     Image(systemName: "chevron.down")
                         .font(.system(size: 14, weight: .bold))
@@ -186,12 +188,12 @@ private struct KnowUnitCards: View, Equatable {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(isOpen ? "aufgeklappt" : "zugeklappt")
-            .accessibilityHint(isOpen ? "Zuklappen" : "Aufklappen")
+            .accessibilityValue(isOpen ? tr("aufgeklappt") : tr("zugeklappt"))
+            .accessibilityHint(isOpen ? tr("Zuklappen") : tr("Aufklappen"))
             if isOpen {
                 VStack(spacing: 0) {
                     ForEach(u.skills, id: \.id) { sk in
-                        KnowRow(id: sk.id, detail: AttributedString(sk.desc), onCard: onCard)
+                        KnowRow(id: sk.id, detail: AttributedString(tr(sk.desc)), onCard: onCard)
                     }
                 }
                 .transition(.asymmetric(insertion: insert, removal: AnyTransition.opacity.animation(Motion.fade)))
@@ -213,7 +215,7 @@ private struct KnowSearchField: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(K.ink2)
                 .accessibilityHidden(true)
-            TextField("Lernkarten durchsuchen", text: $query, prompt: Text("Thema, Formel oder Begriff").foregroundColor(K.ink2))
+            TextField(tr("Lernkarten durchsuchen"), text: $query, prompt: Text(tr("Thema, Formel oder Begriff")).foregroundColor(K.ink2))
                 .reading(17)
                 .foregroundColor(K.ink)
                 .focused(typing)
@@ -221,7 +223,7 @@ private struct KnowSearchField: View {
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .frame(maxWidth: .infinity, minHeight: 45)
-                .accessibilityLabel("Lernkarten durchsuchen")
+                .accessibilityLabel(tr("Lernkarten durchsuchen"))
             if !query.isEmpty {
                 Button {
                     query = ""
@@ -234,7 +236,7 @@ private struct KnowSearchField: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Suche löschen")
+                .accessibilityLabel(tr("Suche löschen"))
             }
         }
         .padding(.leading, 14)
@@ -258,9 +260,9 @@ private struct KnowHits: View, Equatable {
         if hits.isEmpty {
             VStack(spacing: 10) {
                 Taler(mood: .think, size: 88)
-                Text("Nichts gefunden").font(rounded(22)).foregroundColor(K.ink)
+                Text(tr("Nichts gefunden")).font(rounded(22)).foregroundColor(K.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("Versuch es mit einem kürzeren Wort, zum Beispiel „Zins“ oder „Rabatt“.")
+                Text(tr("Versuch es mit einem kürzeren Wort, zum Beispiel „Zins“ oder „Rabatt“."))
                     .reading(16)
                     .foregroundColor(K.ink2)
                     .multilineTextAlignment(.center)
@@ -275,7 +277,7 @@ private struct KnowHits: View, Equatable {
             }
             .modifier(KnowBox())
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(hits.count) Treffer")
+            .accessibilityLabel(counted(hits.count, "Treffer", "Treffer"))
         }
     }
 
@@ -296,7 +298,7 @@ private struct KnowHits: View, Equatable {
 
 // MARK: Formelsammlung
 
-/// Alle Formeln auf einen Blick. Ändert sich nie: wird bei Store-Änderungen übersprungen.
+/// Alle Formeln auf einen Blick. Ändert sich nur mit der Sprache (dann entsteht der Tab neu): wird bei Store-Änderungen übersprungen.
 private struct KnowFormulas: View, Equatable {
     let onCard: (String) -> Void
 
@@ -308,7 +310,7 @@ private struct KnowFormulas: View, Equatable {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
                         KnowNumber(i: g.unit)
-                        Text(Curriculum.units[g.unit].title).reading(17, .bold, .rounded).foregroundColor(K.ink)
+                        Text(tr(Curriculum.units[g.unit].title)).reading(17, .bold, .rounded).foregroundColor(K.ink)
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14)
@@ -323,7 +325,7 @@ private struct KnowFormulas: View, Equatable {
     }
 
     private func topic(_ t: FormulaGroup.Topic, first: Bool) -> some View {
-        let title = Curriculum.skill(t.id).title
+        let title = tr(Curriculum.skill(t.id).title)
         return Button { onCard(t.id) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -379,12 +381,13 @@ private struct KnowRow: View {
 
     var body: some View {
         let sk = Curriculum.skill(id)
+        let name = tr(sk.title)
         let said = String(detail.characters)
         Button { onCard(id) } label: {
             HStack(spacing: 12) {
                 CoinBadge(skill: sk, size: 40, color: K.unit(sk.unit))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title ?? AttributedString(sk.title)).reading(16, .bold, .rounded).foregroundColor(K.ink)
+                    Text(title ?? AttributedString(name)).reading(16, .bold, .rounded).foregroundColor(K.ink)
                     if formula {
                         KnowFormula(text: detail).reading(15, .bold, .rounded, digits: true).foregroundColor(K.ink)
                     } else {
@@ -402,7 +405,7 @@ private struct KnowRow: View {
         }
         .buttonStyle(PressableStyle())
         .overlay(alignment: .top) { if !first { K.line.frame(height: 1).padding(.leading, 66) } }
-        .accessibilityLabel(sk.title + ", " + (formula ? spoken(said) : said))
+        .accessibilityLabel(name + ", " + (formula ? spoken(said) : said))
     }
 }
 

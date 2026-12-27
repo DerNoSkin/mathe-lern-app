@@ -16,24 +16,30 @@ final class MonkeyTests: XCTestCase {
     func testRandomTapsFromPath() { run("path", seed: 1) }
     func testRandomTapsFromStart() { run("onboarding", seed: 2) }
 
-    private func run(_ scene: String, seed: UInt64, seconds: TimeInterval = 45) {
+    func testRandomTapsInEnglish() { run("path", seed: 3, language: "en") }
+    func testRandomTapsInPolish() { run("path", seed: 4, language: "pl") }
+
+    private func run(_ scene: String, seed: UInt64, language: String = "de", seconds: TimeInterval = 45) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-kkDemo", scene, "-kkBlitz", "8"]
+        app.launchArguments = ["-kkDemo", scene, "-kkBlitz", "8", "-kkLang", language, "-kkGaps"]
         app.launch()
         var dice = Dice(s: seed)
         var trail: [String] = []
         var stuck = 0
+        // Texte ohne Übersetzung, die unterwegs zu sehen waren (die App nennt sie als „kk.gaps“)
+        var gaps: Set<String> = []
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
             // Ein Bild der Oberfläche auf einmal statt einer Anfrage je Knopf: So schafft der Test viel mehr Tipps
             guard let snap = try? app.snapshot() else { continue }
             var all: [(label: String, frame: CGRect)] = []
-            collect(snap, into: &all)
+            collect(snap, into: &all, gaps: &gaps)
             let area = snap.frame.insetBy(dx: 2, dy: 50)
             // Verlässt die App (Safari, Teilen, Einstellungen, Systemfrage zu Mitteilungen) oder bricht nur ab
-            let leave = ["GitHub", "Teilen", "Einstellungen öffnen", "Einsetzen", "Erinnerung", "Deutsch", "English", "Polski"]
-            let rare = ["Lektion beenden", "Beenden", "Zurücksetzen", "zurücksetzen", "Schließen"]
+            let leave = ["GitHub", "Teilen", "Einstellungen öffnen", "Einsetzen", "Erinnerung", "Deutsch", "English", "Polski",
+                         "Share", "Open Settings", "Paste", "eminder", "Udostępnij", "Otwórz", "Wklej", "rzypomnie"]
+            let rare = ["Lektion beenden", "Beenden", "Zurücksetzen", "zurücksetzen", "Schließen", "Quit", "Reset", "Close", "Zakończ", "Zresetuj", "Zamknij"]
             let taps = all.filter { b in area.contains(CGPoint(x: b.frame.midX, y: b.frame.midY)) && !leave.contains { b.label.contains($0) } }
                 .filter { b in !rare.contains { b.label.contains($0) } || dice.roll(8) == 0 }
             guard !taps.isEmpty else {
@@ -48,12 +54,14 @@ final class MonkeyTests: XCTestCase {
             if dice.roll(8) == 0 { p.doubleTap() } else { p.tap() }
             XCTAssertEqual(app.state, .runningForeground, "App beendet nach \(trail.suffix(12).joined(separator: " › "))")
         }
-        print("KKMONKEY \(scene): \(trail.count) Tipps, zuletzt \(trail.suffix(6).joined(separator: " › "))")
+        XCTAssertEqual(gaps.sorted(), [], "Ohne Übersetzung (\(language))")
+        print("KKMONKEY \(scene) \(language): \(trail.count) Tipps, zuletzt \(trail.suffix(6).joined(separator: " › "))")
         XCTAssertGreaterThan(trail.count, 10)
     }
 
-    private func collect(_ e: XCUIElementSnapshot, into out: inout [(label: String, frame: CGRect)]) {
+    private func collect(_ e: XCUIElementSnapshot, into out: inout [(label: String, frame: CGRect)], gaps: inout Set<String>) {
+        if e.identifier == "kk.gaps", e.label != "–", e.label != "…" { gaps.formUnion(e.label.components(separatedBy: " | ")) }
         if e.elementType == .button || e.elementType == .switch, e.isEnabled, e.frame.width > 1 { out.append((e.label, e.frame)) }
-        for c in e.children { collect(c, into: &out) }
+        for c in e.children { collect(c, into: &out, gaps: &gaps) }
     }
 }

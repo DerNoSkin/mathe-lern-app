@@ -37,7 +37,7 @@ Beide laufen unabhängig voneinander. Wer mag, gleicht den Lernstand automatisch
 - **Statistik** als eigener Tab: Lernzeit, Trefferquote und Antworttempo für 7 Tage, 30 Tage oder insgesamt, jeweils mit Vergleich zum Zeitraum davor; deine Verbesserung seit den ersten Aufgaben, Stärken und Schwächen je Fertigkeit, Fortschritt im Lernpfad mit Prognose, Lernkalender, Tageszeiten und Rekorde.
 - **Wissen**: alle Lernkarten zum Nachschlagen, mit Suche (auch über Begriffe wie „MwSt“ oder „Dispo“) und einer Formelsammlung.
 - **Einstufungstest**: Wer Vorkenntnisse hat, springt direkt zu einer späteren Einheit (höchstens 2 Fehler).
-- **Deutsch, Englisch und Polnisch** (Web-App): neue Geräte starten in ihrer Sprache, umstellen lässt sie sich auf der ersten Seite und unter *Profil → Sprache*. Die iPhone-App ist noch deutsch.
+- **Deutsch, Englisch und Polnisch**: neue Geräte starten in ihrer Sprache, umstellen lässt sie sich auf der ersten Seite und unter *Profil → Sprache*.
 - **Fortschritt wird gespeichert** auf dem Gerät. Mit dem **Abgleich** bleiben iPhone-App und Web-App auf demselben Stand, mit dem **Sicherungscode** lässt er sich von Hand übertragen.
 - **Was ist neu?**: Nach jedem Update zeigt die App beim ersten Start einmal, was dazugekommen ist. Im Profil lässt es sich nachlesen.
 - Helles und dunkles Design (folgt der iPhone-Einstellung), Töne abschaltbar.

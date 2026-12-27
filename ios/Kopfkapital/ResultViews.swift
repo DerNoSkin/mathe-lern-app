@@ -43,7 +43,7 @@ struct ResultFlowView: View {
 /// Gemeinsamer Rahmen: Inhalt mittig, Knopf unten (sofort antippbar, reagiert nur auf den ersten Tipp).
 /// Den Auftritt machen die Bildschirme selbst: großes Bild, dann gestaffelt der Text (`.entrance`).
 private struct ResultFrame<Content: View>: View {
-    var button = "Weiter"
+    var button = tr("Weiter")
     var gold = false
     /// So lange nach dem Erscheinen wirkt der Knopf noch nicht (siehe `next`)
     var pause: TimeInterval = 0.3
@@ -67,7 +67,7 @@ private struct ResultFrame<Content: View>: View {
             }
             if !missed.isEmpty {
                 Button { reading = true } label: {
-                    Label("\(missed.count) Fehler ansehen", systemImage: "arrow.counterclockwise")
+                    Label(tr("\(missed.count) Fehler ansehen"), systemImage: "arrow.counterclockwise")
                 }
                 .buttonStyle(GhostButtonStyle())
                 .padding(.horizontal, 16)
@@ -111,10 +111,10 @@ private struct MissedSheet: View {
                 .padding(16)
             }
             .background(K.sheet.ignoresSafeArea())
-            .navigationTitle("\(list.count) Fehler zum Nachlesen")
+            .navigationTitle(tr("\(list.count) Fehler zum Nachlesen"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("Fertig")) { dismiss() } }
             }
         }
         .presentationDetents([.large])
@@ -128,12 +128,12 @@ private struct MissedCard: View {
     var body: some View {
         let q = m.q
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(Curriculum.skill(q.skill).title) · \(q.label)").font(rounded(13, .semibold)).foregroundColor(K.ink3)
-            if !q.story.isEmpty { Text(q.story).font(.system(size: 16)).foregroundColor(K.ink2) }
-            Text(q.prompt).font(rounded(20)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
-            if let claim = q.claim { Text(claim).font(rounded(17)).foregroundColor(K.ink) }
-            line("xmark", "Deine Antwort:", m.given, K.badInk)
-            line("checkmark", "Richtig:", q.answerText, K.okInk)
+            Text("\(tr(Curriculum.skill(q.skill).title)) · \(tr(q.label))").font(rounded(13, .semibold)).foregroundColor(K.ink3)
+            if !q.story.isEmpty { Text(tr(q.story)).font(.system(size: 16)).foregroundColor(K.ink2) }
+            Text(tr(q.prompt)).font(rounded(20)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+            if let claim = q.claim { Text(tr(claim)).font(rounded(17)).foregroundColor(K.ink) }
+            line("xmark", tr("Deine Antwort:"), tr(m.given), K.badInk)
+            line("checkmark", tr("Richtig:"), tr(q.answerText), K.okInk)
             if !q.steps.isEmpty {
                 Divider().padding(.vertical, 2)
                 StepList(steps: q.steps)
@@ -193,7 +193,7 @@ struct ResultScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .entrance(go, index: 2)
             if r.perfect {
-                Label("Fehlerfrei: +5 Bonus-XP", systemImage: "star.fill")
+                Label(tr("Fehlerfrei: +5 Bonus-XP"), systemImage: "star.fill")
                     .font(rounded(14))
                     .foregroundColor(K.goldInk)
                     .padding(.horizontal, 12)
@@ -204,7 +204,7 @@ struct ResultScreen: View {
                     .animation(Motion.pick(Motion.bouncy, reduceMotion).delay(0.4), value: go)
             }
             if r.tips > 0 {
-                Text("Alles richtig, davon \(plural(r.tips, "Aufgabe", "Aufgaben")) mit Tipp. Ohne Tipp gibt es 5 XP mehr.")
+                Text(tr("Alles richtig, davon \(plural(r.tips, "Aufgabe", "Aufgaben")) mit Tipp. Ohne Tipp gibt es 5 XP mehr."))
                     .font(.system(size: 17))
                     .foregroundColor(K.ink2)
                     .multilineTextAlignment(.center)
@@ -212,7 +212,7 @@ struct ResultScreen: View {
                     .entrance(go, index: 2)
             }
             if let q = r.quests.first {
-                Label(r.quests.count > 1 ? "\(r.quests.count) Tagesaufgaben geschafft" : "Tagesaufgabe geschafft: \(store.state.text(q))",
+                Label(r.quests.count > 1 ? tr("\(r.quests.count) Tagesaufgaben geschafft") : tr("Tagesaufgabe geschafft: %a", store.state.text(q)),
                       systemImage: "checkmark.circle.fill")
                     .font(rounded(14))
                     .foregroundColor(K.okInk)
@@ -233,15 +233,15 @@ struct ResultScreen: View {
                 }
                 if r.kind == .blitz || r.kind == .exam {
                     let points = r.kind == .exam ? r.accuracy : r.score
-                    ResultTile(label: "Punkte", spoken: "\(points)", index: 1, go: go) {
+                    ResultTile(label: tr("Punkte"), spoken: "\(points)", index: 1, go: go) {
                         count(Double(points), .plain, 1)
                     }
                 } else {
-                    ResultTile(label: "Treffer", spoken: "\(r.accuracy) Prozent", index: 1, go: go) {
+                    ResultTile(label: tr("Treffer"), spoken: tr("\(r.accuracy) Prozent"), index: 1, go: go) {
                         count(Double(r.accuracy), .percent, 1)
                     }
                 }
-                ResultTile(label: "Zeit", spoken: mmss(Double(r.ms)), index: 2, go: go) {
+                ResultTile(label: tr("Zeit"), spoken: mmss(Double(r.ms)), index: 2, go: go) {
                     count(Double(r.ms), .time, 2)
                 }
             }
@@ -270,61 +270,61 @@ struct ResultScreen: View {
     }
 
     private var texts: (title: String, sub: String, mood: Taler.Mood) {
-        let sk = r.skill.map { Curriculum.skill($0) }
+        let name = tr(r.skill.map { Curriculum.skill($0).title } ?? "")
         let L = Curriculum.levels
         switch r.kind {
         case .skill:
-            let name = sk?.title ?? ""
-            return ("Lektion geschafft!",
-                    r.lv >= L ? "„\(name)“ ist gemeistert – die nächste Lektion ist frei." : "„\(name)“: Stufe \(r.lv) von \(L) geschafft.", .cheer)
+            return (tr("Lektion geschafft!"),
+                    r.lv >= L ? tr("„%a“ ist gemeistert – die nächste Lektion ist frei.", name) : tr("„%a“: Stufe \(r.lv) von \(L) geschafft.", name), .cheer)
         case .review:
             let u = r.unit ?? 0
-            return ("Tresor geknackt!",
+            return (tr("Tresor geknackt!"),
                     u < Curriculum.units.count - 1
-                        ? "Einheit \(u + 1) ist abgeschlossen. Weiter geht’s mit „\(Curriculum.units[u + 1].title)“."
-                        : "Du hast den letzten Tresor geknackt!", .cheer)
+                        ? tr("Einheit \(u + 1) ist abgeschlossen. Weiter geht’s mit „%a“.", tr(Curriculum.units[u + 1].title))
+                        : tr("Du hast den letzten Tresor geknackt!"), .cheer)
         case .train:
-            return ("Training beendet!", "Regelmäßiges Wiederholen hält dein Kopfkapital frisch.", .cheer)
+            return (tr("Training beendet!"), tr("Regelmäßiges Wiederholen hält dein Kopfkapital frisch."), .cheer)
         case .mistakes:
             return mistakeTexts(fixed: r.fixed, open: store.state.openMistakes)
         case .custom:
-            let what = "\(plural(r.slots, "Aufgabe", "Aufgaben")) aus \(r.topics == 1 ? "einem Thema" : "\(r.topics) Themen")"
-            return ("Eigenes Training geschafft!",
-                    r.fixed > 0 ? "\(what), dabei \(plural(r.fixed, "offenen Fehler", "offene Fehler")) erledigt."
-                        : "\(what). Im Tab „Training“ startest du es mit einem Tipp noch einmal.", .cheer)
+            let what = r.topics == 1 ? tr("\(plural(r.slots, "Aufgabe", "Aufgaben")) aus einem Thema")
+                : tr("\(plural(r.slots, "Aufgabe", "Aufgaben")) aus \(r.topics) Themen")
+            return (tr("Eigenes Training geschafft!"),
+                    r.fixed > 0 ? tr("%a, dabei \(plural(r.fixed, "offenen Fehler", "offene Fehler")) erledigt.", what)
+                        : tr("%a. Im Tab „Training“ startest du es mit einem Tipp noch einmal.", what), .cheer)
         case .practice:
-            return ("Gut geübt!", "„\(sk?.title ?? "")“ sitzt immer besser.", .cheer)
+            return (tr("Gut geübt!"), tr("„%a“ sitzt immer besser.", name), .cheer)
         case .blitz:
-            let p = plural(r.score, "Punkt", "Punkte")
-            return ("Zeit um!", r.record ? "Neuer Rekord: \(p)!" : "\(p) – dein Rekord liegt bei \(r.blitzBest).", r.score > 0 ? .cheer : .happy)
+            return (tr("Zeit um!"),
+                    r.record ? tr("Neuer Rekord: \(plural(r.score, "Punkt", "Punkte"))!")
+                        : tr("\(plural(r.score, "Punkt", "Punkte")) – dein Rekord liegt bei \(r.blitzBest)."), r.score > 0 ? .cheer : .happy)
         case .exam:
             let g = ExamGrade(points: r.accuracy)
             guard g.passed else {
-                return ("Note \(g.n): \(g.text)",
-                        "\(r.accuracy) von 100 Punkten nach dem IHK\u{2011}Schlüssel. Ab 50 ist bestanden – schau dir deine Fehler an und versuch es noch einmal.", .think)
+                return (tr("Note \(g.n): %a", g.text),
+                        tr("\(r.accuracy) von 100 Punkten nach dem IHK\u{2011}Schlüssel. Ab 50 ist bestanden – schau dir deine Fehler an und versuch es noch einmal."), .think)
             }
-            let best = r.record ? "Das ist dein bestes Ergebnis!" : "Dein bestes Ergebnis: \(r.examBest) Punkte."
-            return ("Note \(g.n): \(g.text)!", "\(r.accuracy) von 100 Punkten nach dem IHK\u{2011}Schlüssel – bestanden. \(best)", .cheer)
+            let best = r.record ? tr("Das ist dein bestes Ergebnis!") : tr("Dein bestes Ergebnis: \(r.examBest) Punkte.")
+            return (tr("Note \(g.n): %a!", g.text), tr("\(r.accuracy) von 100 Punkten nach dem IHK\u{2011}Schlüssel – bestanden. %a", best), .cheer)
         case .jump:
             if r.failed {
-                return ("Knapp daneben",
-                        "Mehr als 2 Fehler – kein Problem. Arbeite dich Schritt für Schritt vor oder versuch den Test später noch einmal.", .think)
+                return (tr("Knapp daneben"),
+                        tr("Mehr als 2 Fehler – kein Problem. Arbeite dich Schritt für Schritt vor oder versuch den Test später noch einmal."), .think)
             }
-            return ("Test bestanden!", "Alles vor „\(Curriculum.units[r.target ?? 0].title)“ ist jetzt freigeschaltet.", .cheer)
+            return (tr("Test bestanden!"), tr("Alles vor „%a“ ist jetzt freigeschaltet.", tr(Curriculum.units[r.target ?? 0].title)), .cheer)
         }
     }
 
     /// Fehler-Training: Was sitzt jetzt, was ist noch offen?
     private func mistakeTexts(fixed: Int, open: Int) -> (title: String, sub: String, mood: Taler.Mood) {
-        let done = plural(fixed, "Aufgabe sitzt", "Aufgaben sitzen")
         if open == 0 {
-            return ("Alle Fehler erledigt!", fixed > 0 ? "\(done) jetzt, nichts ist mehr offen." : "Nichts ist mehr offen.", .cheer)
+            return (tr("Alle Fehler erledigt!"),
+                    fixed > 0 ? tr("\(plural(fixed, "Aufgabe sitzt", "Aufgaben sitzen")) jetzt, nichts ist mehr offen.") : tr("Nichts ist mehr offen."), .cheer)
         }
         if fixed == 0 {
-            let rest = plural(open, "Aufgabe ist", "Aufgaben sind")
-            return ("Fehler wiederholt!", "\(rest) noch offen. Mit jeder Wiederholung wird es leichter.", .happy)
+            return (tr("Fehler wiederholt!"), tr("\(plural(open, "Aufgabe ist", "Aufgaben sind")) noch offen. Mit jeder Wiederholung wird es leichter."), .happy)
         }
-        return ("Fehler wiederholt!", "\(done) jetzt, \(plural(open, "ist", "sind")) noch offen.", .cheer)
+        return (tr("Fehler wiederholt!"), tr("\(plural(fixed, "Aufgabe sitzt", "Aufgaben sitzen")) jetzt, \(plural(open, "ist", "sind")) noch offen."), .cheer)
     }
 }
 
@@ -342,6 +342,8 @@ private struct ResultTile<V: View>: View {
             Text(label.uppercased())
                 .font(rounded(12, .heavy))
                 .foregroundColor(gold ? K.goldInk : K.ink3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             value
                 .font(rounded(22, .heavy))
                 .foregroundColor(gold ? K.goldInk : K.ink)
@@ -380,7 +382,7 @@ private struct ResultCount: View, Animatable {
         let n = Int(value.rounded())
         switch style {
         case .plus: return "+\(n)"
-        case .percent: return "\(n)\u{00A0}%"
+        case .percent: return tr("\(n)\(NB)%")
         case .time: return mmss(value)
         case .plain: return "\(n)"
         }
@@ -542,9 +544,10 @@ struct StreakScreen: View {
             }
             .frame(height: 170)
             .accessibilityHidden(true)
-            Text(st == 1 ? "Serie gestartet!" : "\(st) Tage in Folge!")
+            Text(st == 1 ? tr("Serie gestartet!") : tr("\(fmt(Double(st))) Tage in Folge!"))
                 .font(rounded(30))
                 .foregroundColor(K.ink)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .entrance(lit, index: 1)
             Text(message(info, t))
@@ -563,10 +566,13 @@ struct StreakScreen: View {
                     let filled = learned && (on || d != t)
                     let check: CGFloat = filled ? 1 : 0.4
                     let dot: CGFloat = learned && !filled ? 0.85 : 1
+                    let status: String = learned ? tr("gelernt") : safe ? tr("Serienschutz") : tr("nicht gelernt")
                     VStack(spacing: 6) {
                         Text(Day.name(d))
                             .font(rounded(13, d == t ? .heavy : .semibold))
                             .foregroundColor(d == t ? K.flame : K.ink3)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         ZStack {
                             Circle().fill(filled ? K.flame : safe ? K.pri : K.bg3)
                             if safe {
@@ -584,7 +590,7 @@ struct StreakScreen: View {
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(Day.name(d)): \(learned ? "gelernt" : safe ? "Serienschutz" : "nicht gelernt")")
+                    .accessibilityLabel("\(Day.name(d)): \(status)")
                 }
             }
             .padding(14)
@@ -600,9 +606,9 @@ struct StreakScreen: View {
     }
 
     private func message(_ i: StreakInfo, _ today: String) -> String {
-        if i.earned { return "Du hast dir einen Serienschutz verdient: Verpasst du einmal einen Tag, bleibt deine Serie trotzdem bestehen." }
-        if i.saved.contains(Day.add(today, -1)) { return "Schön, dass du wieder da bist! Dein Serienschutz hat deine Serie gerettet." }
-        return i.run == 1 ? "Lerne morgen wieder, damit deine Serie wächst." : "Stark! Komm morgen wieder, um deine Serie zu verlängern."
+        if i.earned { return tr("Du hast dir einen Serienschutz verdient: Verpasst du einmal einen Tag, bleibt deine Serie trotzdem bestehen.") }
+        if i.saved.contains(Day.add(today, -1)) { return tr("Schön, dass du wieder da bist! Dein Serienschutz hat deine Serie gerettet.") }
+        return i.run == 1 ? tr("Lerne morgen wieder, damit deine Serie wächst.") : tr("Stark! Komm morgen wieder, um deine Serie zu verlängern.")
     }
 }
 
@@ -638,19 +644,20 @@ struct GoalScreen: View {
             .frame(width: 176, height: 176)
             .entrance(go)
             .accessibilityHidden(true)
-            Text("Tagesziel erreicht!")
+            Text(tr("Tagesziel erreicht!"))
                 .font(rounded(30))
                 .foregroundColor(K.ink)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .entrance(go, index: 1)
-            Text("Du hast heute \(x) XP gesammelt. So wächst dein Kopfkapital Tag für Tag.")
+            Text(tr("Du hast heute \(fmt(Double(x))) XP gesammelt. So wächst dein Kopfkapital Tag für Tag."))
                 .font(.system(size: 17))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
                 .entrance(go, index: 2)
             HStack(spacing: 6) {
                 Coin(size: 20)
-                Text("\(x) / \(g) XP").font(rounded(17)).foregroundColor(K.goldInk)
+                Text(tr("\(fmt(Double(x))) / \(g) XP")).font(rounded(17)).foregroundColor(K.goldInk)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
@@ -692,12 +699,13 @@ struct QuestsScreen: View {
             .frame(width: 176, height: 176)
             .entrance(go)
             .accessibilityHidden(true)
-            Text("Alles erledigt!")
+            Text(tr("Alles erledigt!"))
                 .font(rounded(30))
                 .foregroundColor(K.ink)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .entrance(go, index: 1)
-            Text("Alle drei Tagesaufgaben an einem Tag\(n > 1 ? ", schon zum \(n). Mal" : "")!")
+            Text(n > 1 ? tr("Alle drei Tagesaufgaben an einem Tag, schon zum \(fmt(Double(n))). Mal!") : tr("Alle drei Tagesaufgaben an einem Tag!"))
                 .font(.system(size: 17))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
@@ -753,7 +761,7 @@ struct AchievementScreen: View {
         let spin: Double = on ? 0 : 90
         let scale: CGFloat = on ? 1 : 0.6
         let burst: CGFloat = go && !reduceMotion ? 1 : 0
-        ResultFrame(button: "Super", gold: true, onNext: { store.nextFlow() }) {
+        ResultFrame(button: tr("Super"), gold: true, onNext: { store.nextFlow() }) {
             // Abzeichen dreht sich herein, dann springen Funken und ein Glanz huscht darüber
             ZStack {
                 ResultBurst(progress: burst)
@@ -776,9 +784,10 @@ struct AchievementScreen: View {
             }
             .frame(width: 150, height: 150)
             .accessibilityHidden(true)
-            Text("Neuer Erfolg!")
+            Text(tr("Neuer Erfolg!"))
                 .font(rounded(30))
                 .foregroundColor(K.ink)
+                .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
                 .entrance(go, index: 1)
             (Text(a.title).bold() + Text(" – \(a.desc)"))

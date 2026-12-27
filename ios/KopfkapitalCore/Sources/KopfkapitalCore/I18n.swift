@@ -464,8 +464,10 @@ extension Day {
     public static func name(_ s: String) -> String { I18n.rules.weekdays[weekday(s)] }
     /// Zwei Buchstaben, für den engen Lernkalender
     public static func initials(_ s: String) -> String { I18n.rules.days[weekday(s)] }
-    /// Uhrzeit: "14:05 Uhr"
-    public static func clock(_ hour: Int, _ minute: Int) -> String { tr(String(format: "%02d:%02d Uhr", hour, minute)) }
+    /// Uhrzeit: "14:05 Uhr", in den anderen Sprachen "14:05"
+    public static func clock(_ hour: Int, _ minute: Int) -> String {
+        String(format: "%02d:%02d", hour, minute) + (I18n.lang == .de ? " Uhr" : "")
+    }
     /// Kurzer Name eines Monats (1–12)
     public static func monthName(_ m: Int) -> String { I18n.rules.monthsShort[max(1, min(12, m)) - 1] }
 }

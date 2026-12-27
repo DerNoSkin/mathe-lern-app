@@ -101,7 +101,7 @@ private struct TrainPage: View, Equatable {
     private func page(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Training").font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
+                Text(tr("Training")).font(rounded(32)).foregroundColor(K.ink).accessibilityAddTraits(.isHeader)
                 if let d {
                     if d.sections.isEmpty {
                         empty.entrance(appeared)
@@ -125,12 +125,12 @@ private struct TrainPage: View, Equatable {
     private var empty: some View {
         VStack(spacing: 12) {
             Taler(mood: .think, size: 120)
-            Text("Noch nichts zu trainieren").font(rounded(22)).foregroundColor(K.ink)
-            Text("Schließe deine erste Lektion ab – dann kannst du hier gemischt wiederholen und dich in der Blitzrunde messen.")
+            Text(tr("Noch nichts zu trainieren")).font(rounded(22)).foregroundColor(K.ink)
+            Text(tr("Schließe deine erste Lektion ab – dann kannst du hier gemischt wiederholen und dich in der Blitzrunde messen."))
                 .font(.system(size: 16))
                 .foregroundColor(K.ink2)
                 .multilineTextAlignment(.center)
-            Button("Zur ersten Lektion") { store.tab = .learn }
+            Button(tr("Zur ersten Lektion")) { store.tab = .learn }
                 .buttonStyle(ChunkyButtonStyle())
                 .padding(.top, 6)
         }
@@ -140,21 +140,23 @@ private struct TrainPage: View, Equatable {
 
     @ViewBuilder
     private func content(_ d: TrainData, _ proxy: ScrollViewProxy) -> some View {
-        TrainCard(icon: "target", title: "Tagestraining", text: "10 gemischte Aufgaben. Was dir schwerfällt, kommt öfter dran.",
+        TrainCard(icon: "target", title: tr("Tagestraining"), text: tr("10 gemischte Aufgaben. Was dir schwerfällt, kommt öfter dran."),
                   tag: "+10 XP", color: K.pri, edge: K.pri2) { start { store.startDaily() } }
             .entrance(appeared, index: 0)
         // Offene Fehler ändern sich nur im Vollbild: Beim Zurückkehren ist die Kachel schon da oder schon weg,
         // ohne dass sichtbar etwas verrutscht. Violett wie Einheit 4 (weiße Schrift 7:1, im Abzeichen 4,6:1).
         if d.openMistakes > 0 {
-            TrainCard(icon: "arrow.counterclockwise", title: "Fehler wiederholen", text: "Neue Aufgaben derselben Art",
-                      tag: "\(d.openMistakes) offen", color: K.unit(3), edge: K.unitEdge(3), size: .slim) { start { store.startMistakes() } }
+            TrainCard(icon: "arrow.counterclockwise", title: tr("Fehler wiederholen"), text: tr("Neue Aufgaben derselben Art"),
+                      tag: tr("\(d.openMistakes) offen"), color: K.unit(3), edge: K.unitEdge(3), size: .slim) { start { store.startMistakes() } }
                 .entrance(appeared, index: 1)
         }
         HStack(spacing: 10) {
-            TrainCard(icon: "bolt.fill", title: "Blitzrunde", text: "60 Sekunden Tempo", tag: d.blitzBest > 0 ? "Rekord \(d.blitzBest)" : "Neu",
+            TrainCard(icon: "bolt.fill", title: tr("Blitzrunde"), text: tr("60 Sekunden Tempo"),
+                      tag: d.blitzBest > 0 ? tr("Rekord \(d.blitzBest)") : tr("Neu"),
                       color: K.gold, edge: K.gold2, fg: Color(hex: "#3d2a00"), size: d.examBest == nil ? .slim : .half) { start { store.startBlitz() } }
             if let best = d.examBest {
-                TrainCard(icon: "graduationcap.fill", title: "Probeprüfung", text: "20 Aufgaben mit Note", tag: best > 0 ? "Rekord \(best)" : "Neu",
+                TrainCard(icon: "graduationcap.fill", title: tr("Probeprüfung"), text: tr("20 Aufgaben mit Note"),
+                          tag: best > 0 ? tr("Rekord \(best)") : tr("Neu"),
                           color: K.unit(1), edge: K.unitEdge(1), size: .half) { start { store.startExam() } }
             }
         }
@@ -163,7 +165,7 @@ private struct TrainPage: View, Equatable {
         .entrance(appeared, index: 2)
         if !d.weak.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Label("Hier lohnt sich Übung", systemImage: "exclamationmark.triangle.fill")
+                Label(tr("Hier lohnt sich Übung"), systemImage: "exclamationmark.triangle.fill")
                     .font(rounded(17))
                     .foregroundColor(K.badInk)
                     .padding(.bottom, 4)
@@ -180,7 +182,7 @@ private struct TrainPage: View, Equatable {
         }
         own(choice?.checked(store.state))
             .entrance(appeared, index: 4)
-        SectionTitle(text: "Gezielt üben", trailing: "zuletzt richtig")
+        SectionTitle(text: tr("Gezielt üben"), trailing: tr("zuletzt richtig"))
             .entrance(appeared, index: 5)
         // Bei ein, zwei Einheiten lohnt sich das Zuklappen nicht
         let shown: Set<Int> = open ?? (d.sections.count <= 2 ? Set(d.sections.map(\.id)) : [])
@@ -205,17 +207,17 @@ private struct TrainPage: View, Equatable {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text("Eigenes Training").font(rounded(17)).foregroundColor(K.ink)
+                                Text(tr("Eigenes Training")).font(rounded(17)).foregroundColor(K.ink)
                                 Spacer(minLength: 0)
-                                if c != nil { Text("Ändern").font(rounded(15, .semibold)).foregroundColor(K.pri) }
+                                if c != nil { Text(tr("Ändern")).font(rounded(15, .semibold)).foregroundColor(K.pri) }
                             }
-                            Text(c?.name(store.state) ?? "Themen, Länge und Schwierigkeit bestimmst du.")
+                            Text(c?.name(store.state) ?? tr("Themen, Länge und Schwierigkeit bestimmst du."))
                                 .font(.system(size: 14))
                                 .foregroundColor(K.ink2)
                                 .lineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
                             if let c {
-                                Text("\(c.count) Aufgaben · \(c.mode.title.lowercased())")
+                                Text(tr("\(c.count) Aufgaben") + " · " + c.mode.title.lowercased())
                                     .font(rounded(13, .semibold))
                                     .foregroundColor(K.ink3)
                             }
@@ -234,7 +236,7 @@ private struct TrainPage: View, Equatable {
                 .buttonStyle(PressableStyle())
                 if let c {
                     Button { start { store.startCustom(c) } } label: {
-                        HStack { Text("Nochmal starten"); XPTag(xp: c.xp(store.state)) }
+                        HStack { Text(tr("Nochmal starten")); XPTag(xp: c.xp(store.state)) }
                     }
                     .buttonStyle(GhostButtonStyle())
                 }
@@ -254,7 +256,7 @@ private struct TrainPage: View, Equatable {
                         .foregroundColor(.white)
                         .frame(width: 34, height: 34)
                         .background(Circle().fill(K.unit(u.id)))
-                    Text(Curriculum.units[u.id].title).font(rounded(17)).foregroundColor(K.ink).multilineTextAlignment(.leading)
+                    Text(tr(Curriculum.units[u.id].title)).font(rounded(17)).foregroundColor(K.ink).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     Text(percent(u.acc)).font(rounded(15).monospacedDigit()).foregroundColor(K.ink2)
                     Image(systemName: "chevron.down")
@@ -268,8 +270,8 @@ private struct TrainPage: View, Equatable {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(isOpen ? "aufgeklappt" : "zugeklappt")
-            .accessibilityHint(isOpen ? "Zuklappen" : "Aufklappen")
+            .accessibilityValue(isOpen ? tr("aufgeklappt") : tr("zugeklappt"))
+            .accessibilityHint(isOpen ? tr("Zuklappen") : tr("Aufklappen"))
             if isOpen {
                 VStack(spacing: 0) {
                     ForEach(u.rows) { r in
@@ -303,7 +305,7 @@ private struct TrainPage: View, Equatable {
     }
 }
 
-private func percent(_ acc: Int?) -> String { acc.map { "\($0)\u{00A0}%" } ?? "–" }
+private func percent(_ acc: Int?) -> String { acc.map { tr("\($0)\(NB)%") } ?? "–" }
 
 private struct TrainCard: View {
     /// Groß, schlank über die volle Breite oder als halbe Kachel
@@ -442,13 +444,15 @@ private struct SkillRow: View, Equatable {
 
     var body: some View {
         let sk = Curriculum.skill(id)
+        let title = tr(sk.title)
+        let said: String = acc.map { tr("%a, zuletzt \($0) Prozent richtig", title) } ?? tr("%a, noch keine Antworten", title)
         let uc = K.unit(sk.unit)
         let rate: Double = filled || reduceMotion ? Double(acc ?? 0) / 100 : 0
         Button(action: action) {
             HStack(spacing: 12) {
                 CoinBadge(skill: sk, size: slim ? 32 : 40, color: uc)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(sk.title).font(rounded(16)).foregroundColor(K.ink).lineLimit(2)
+                    Text(title).font(rounded(16)).foregroundColor(K.ink).fixedSize(horizontal: false, vertical: true)
                     if !slim { Meter(value: rate, color: K.unitInk(sk.unit), height: 8, animation: Motion.grow.delay(0.15)) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -465,8 +469,8 @@ private struct SkillRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel("\(sk.title), \(acc.map { "zuletzt \($0) Prozent richtig" } ?? "noch keine Antworten")")
-        .accessibilityHint("Zum Üben antippen")
+        .accessibilityLabel(said)
+        .accessibilityHint(tr("Zum Üben antippen"))
         .onAppear { filled = true }
     }
 }

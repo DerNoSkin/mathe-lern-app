@@ -88,11 +88,11 @@ struct ResumeCard: View {
             }
         }
         .animation(Motion.fade, value: saved == nil)
-        .alert("Lektion verwerfen?", isPresented: $asking) {
-            Button("Verwerfen", role: .destructive) { store.dropLesson() }
-            Button("Behalten", role: .cancel) {}
+        .alert(tr("Lektion verwerfen?"), isPresented: $asking) {
+            Button(tr("Verwerfen"), role: .destructive) { store.dropLesson() }
+            Button(tr("Behalten"), role: .cancel) {}
         } message: {
-            Text("Die angefangene Lektion lässt sich dann nicht mehr fortsetzen.")
+            Text(tr("Die angefangene Lektion lässt sich dann nicht mehr fortsetzen."))
         }
         // Ein offener Dialog stünde dem Schnellstart im Weg (wie das Blatt im Lernpfad, auch hier ohne Animation)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
@@ -116,8 +116,8 @@ struct ResumeCard: View {
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(K.pri))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Weitermachen?").font(rounded(17)).foregroundColor(K.ink)
-                        Text(name).font(.system(size: 14)).foregroundColor(K.ink2).lineLimit(1)
+                        Text(tr("Weitermachen?")).font(rounded(17)).foregroundColor(K.ink)
+                        Text(name).font(.system(size: 14)).foregroundColor(K.ink2).lineLimit(1).minimumScaleFactor(0.85)
                         HStack(spacing: 8) {
                             Meter(value: l.progress, height: 8)
                             Text("\(l.done) / \(l.slots)").font(rounded(13, .semibold).monospacedDigit()).foregroundColor(K.ink3).fixedSize()
@@ -129,7 +129,7 @@ struct ResumeCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            .accessibilityLabel("Weitermachen: \(name), \(l.done) von \(l.slots) Aufgaben geschafft")
+            .accessibilityLabel(tr("Weitermachen: %a, \(l.done) von \(l.slots) Aufgaben geschafft", name))
             Button { asking = true } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .bold))
@@ -137,20 +137,22 @@ struct ResumeCard: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Lektion verwerfen")
+            .accessibilityLabel(tr("Lektion verwerfen"))
         }
         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(K.sheet))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(K.line, lineWidth: 1.5))
         .shadow(color: .black.opacity(0.1), radius: 12, y: 6)
     }
 
-    private static let names = ["train": "Tagestraining", "mistakes": "Fehler wiederholen", "exam": "Probeprüfung", "jump": "Einstufungstest", "custom": "Eigenes Training"]
+    private static let names = ["train": de("Tagestraining"), "mistakes": de("Fehler wiederholen"), "exam": de("Probeprüfung"), "jump": de("Einstufungstest"),
+                                "custom": de("Eigenes Training")]
 
     /// Neue Arten von Lektionen laufen mit: nach dem Thema benannt, sonst schlicht „Training“
     private static func title(_ l: LessonSession) -> String {
-        if let u = l.unit, l.kind == .review { return "Tresor: \(Curriculum.units[u].title)" }
-        if let name = names[l.kind.rawValue] { return name }
-        guard let id = l.skill else { return "Training" }
-        return Curriculum.skill(id).title + (l.kind == .skill ? " · Stufe \(l.lv)" : "")
+        if let u = l.unit, l.kind == .review { return tr("Tresor: %a", tr(Curriculum.units[u].title)) }
+        if let name = names[l.kind.rawValue] { return tr(name) }
+        guard let id = l.skill else { return tr("Training") }
+        let skill = tr(Curriculum.skill(id).title)
+        return l.kind == .skill ? tr("%a · Stufe \(l.lv)", skill) : skill
     }
 }
