@@ -275,11 +275,37 @@ jobs:
           set +e
           xcrun simctl boot "$SIM_BIG"; xcrun simctl bootstatus "$SIM_BIG" -b > /dev/null
           xcrun simctl install "$SIM_BIG" build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
-          for s in lesson path; do
-            pid=$(xcrun simctl launch --terminate-running-process "$SIM_BIG" de.kopfkapital.app.k7q2 -kkDemo $s -kkLively -kkProbe | awk '{print $NF}')
-            sleep 16
-            sample "$pid" 4 -file "ruhe-$s.txt" > /dev/null 2>&1
-            echo "::group::$s"; grep -v "^ *$" "ruhe-$s.txt" | sed -n '/Call graph/,/Binary Images/p' | cut -c1-220 | head -700; echo "::endgroup::"
+          # Verbrauchte Rechenzeit der App über eine gute Minute, dazu zweimal nachsehen, womit sie beschäftigt ist
+          verlauf=
+          for s in path lesson path; do
+            pid=$(xcrun simctl launch --terminate-running-process "$SIM_BIG" de.kopfkapital.app.k7q2 -kkDemo $s -kkLively | awk '{print $NF}')
+            zeile="$s:"
+            for t in 5 10 15 20 25 30 35 40 45 50 55 60; do
+              sleep 5
+              zeile="$zeile $t s=$(ps -o time= -p "$pid" | tr -d ' ')"
+              if [ $t = 20 ] || [ $t = 40 ]; then sample "$pid" 3 -file "ruhe-$s-$t.txt" > /dev/null 2>&1; fi
+            done
+            echo "$zeile"; verlauf="$verlauf$zeile%0A"
+          done
+          echo "::notice title=Rechenzeit im Verlauf::$verlauf"
+          for f in ruhe-*.txt; do
+            echo "::group::$f"
+            python3 - "$f" <<'PY'
+          import re, sys
+          rows = []
+          for l in open(sys.argv[1], errors="replace").read().split("Total number in stack")[0].splitlines():
+              m = re.match(r"^([ +!:|]*)(\d+) (.*)$", l)
+              if m: rows.append((len(m[1]), int(m[2]), m[3]))
+          idle = re.compile(r"mach_msg2_trap|semaphore_wait_trap|__workq_kernreturn|__psynch_cvwait|kevent")
+          total = max([r[1] for r in rows] or [1])
+          print("Wartend:", [(n, t[:24]) for _, n, t in rows if idle.match(t)][:12], "von", total)
+          shown = 0
+          for d, n, t in rows:
+              # Nur Zweige, in denen wirklich gerechnet wird
+              if 3 <= n < total * 0.9 and shown < 110:
+                  print(" " * min(d, 90) + str(n), t[:130]); shown += 1
+          PY
+            echo "::endgroup::"
           done
 
       # App im Simulator in verschiedenen Szenen starten und fotografieren.
@@ -293,8 +319,17 @@ jobs:
           APP=build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
           BID=de.kopfkapital.app.k7q2
           mkdir -p shots
-          # Intel-Macs brauchen länger, bis die App zu sehen ist
-          pause=3; if [ "$(uname -m)" = x86_64 ]; then pause=8; fi
+          # Fotografiert wird erst, wenn die App fertig aufgebaut hat, also kaum noch rechnet (höchstens 24 s)
+          cpu() { ps -o time= -p "$1" | awk -F: '{ print int(($1 * 60 + $2) * 100) }'; }
+          settle() {
+            local a b i
+            a=$(cpu "$1")
+            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+              sleep 2; b=$(cpu "$1")
+              if [ $(( ${b:-0} - ${a:-0} )) -lt 30 ]; then break; fi
+              a=$b
+            done
+          }
           # simctl mit Zeitgrenze: Bleibt ein Aufruf hängen, fehlt nur dieses eine Bild
           sim() { local t=$1; shift; perl -e 'alarm shift; exec @ARGV' "$t" xcrun simctl "$@"; }
           shoot() { # Gerät, Präfix, Sprache, Szenen …
@@ -306,27 +341,24 @@ jobs:
             sim 240 install "$U" "$APP" || { sleep 30; sim 240 install "$U" "$APP"; } || { echo "::error title=Bildschirmfotos::$P: App nicht installiert"; return 1; }
             for s in "$@"; do
               echo "$(date +%T) $P$s"
-              sim 60 launch --terminate-running-process "$U" "$BID" -kkDemo "$s" -kkLang "$L" > /dev/null || { echo "$P$s: nicht gestartet"; continue; }
-              sleep "$pause"
+              pid=$(sim 60 launch --terminate-running-process "$U" "$BID" -kkDemo "$s" -kkLang "$L" | awk '{ print $NF }')
+              if [ -z "$pid" ]; then echo "$P$s: nicht gestartet"; continue; fi
+              sleep 3; settle "$pid"; sleep 1
               sim 40 io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1 || echo "$P$s: kein Bild"
             done
           }
           ALL="onboarding path sheet intro lesson feedback feedback-long choice result streak goal quests resume exam grade missed blitz card train custom know search formulas profile expiry sync-on stats stats-charts stats-progress stats-skills stats-more stats-records news"
           case "$MSG" in *"[sprachen]"*) langs=1 ;; *) langs= ;; esac
-          # Das kleine iPhone läuft gleichzeitig mit (Polnisch braucht den meisten Platz)
-          small=
-          if [ -n "$SIM_SMALL" ]; then
-            (
-              shoot "$SIM_SMALL" se- de onboarding path lesson feedback feedback-long choice result train stats
-              if [ -n "$langs" ]; then shoot "$SIM_SMALL" pl- pl $ALL; fi
-            ) &
-            small=$!
-          fi
           shoot "$SIM_BIG" "" de onboarding path sheet intro lesson feedback feedback-long choice result streak goal ach blitz card train know profile expiry stats stats-charts stats-progress stats-skills stats-more stats-records
           if [ -n "$langs" ]; then shoot "$SIM_BIG" en- en $ALL; fi
           sim 60 ui "$SIM_BIG" appearance dark || true
           shoot "$SIM_BIG" dark- de path sheet lesson feedback result card train profile stats stats-more
-          if [ -n "$small" ]; then wait "$small" || true; fi
+          # Danach das kleine iPhone (Polnisch braucht den meisten Platz) – zwei Simulatoren zugleich sind den Intel-Macs zu viel
+          if [ -n "$SIM_SMALL" ]; then
+            sim 60 shutdown "$SIM_BIG" || true
+            shoot "$SIM_SMALL" se- de onboarding path lesson feedback feedback-long choice result train stats || true
+            if [ -n "$langs" ]; then shoot "$SIM_SMALL" pl- pl $ALL || true; fi
+          fi
           mkdir -p screenshots && find screenshots -maxdepth 1 -type f -delete
           for f in shots/*.png; do
             sips -s format jpeg -s formatOptions 72 -Z 1000 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null

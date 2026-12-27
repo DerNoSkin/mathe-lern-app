@@ -41,8 +41,14 @@ struct OnboardingView: View {
         // Der Kopf bleibt stehen (nur der Balken füllt sich), die Schritte gleiten darunter durch. Er liegt darüber,
         // statt Platz zu belegen – sonst rückte die Begrüßung beim Weiterblättern nach unten.
         .overlay(alignment: .top) {
-            // VoiceOver liest den Kopf trotzdem zuerst
-            if step != .hello { header.accessibilitySortPriority(1).transition(.opacity) }
+            // VoiceOver liest den Kopf trotzdem zuerst. Als Gruppe – sonst gilt der ganze Kopf samt Balken als „Zurück“, und
+            // VoiceOver und Sprachsteuerung tippen in seine Mitte statt auf den Pfeil
+            if step != .hello {
+                header
+                    .accessibilityElement(children: .contain)
+                    .accessibilitySortPriority(1)
+                    .transition(.opacity)
+            }
         }
         .onAppear { shown = true }
         .sheet(isPresented: $showRestore, onDismiss: {
