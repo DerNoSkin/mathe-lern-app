@@ -10,7 +10,7 @@ export default {
     'Prozente, Zinsen, Devisen: Eine kurze Lektion hält dich fit.': 'Percentages, interest, foreign exchange: one short lesson keeps you sharp.',
     'Taler freut sich auf eine Runde mit dir!': 'Taler is looking forward to practising with you!',
     'Ein paar Aufgaben am Tag machen den Unterschied.': 'A few questions a day make all the difference.',
-    'Dreisatz oder Zinsrechnung? Heute ist ein guter Tag zum Üben.': 'Rule of three or interest? Today is a good day to practise.',
+    'Dreisatz oder Zinsrechnung? Heute ist ein guter Tag zum Üben.': 'Proportion or interest? Today is a good day to practise.',
     'Bleib im Kopf beweglich – eine Lektion dauert nur ein paar Minuten.': 'Keep your mind agile – a lesson takes just a few minutes.',
     'Kleine Übung, große Wirkung: Rechne heute eine Lektion.': 'A little practice goes a long way: do a lesson today.',
     'Dein Tagesziel wartet. Los geht’s!': 'Your daily goal is waiting. Let’s go!',
@@ -20,7 +20,7 @@ export default {
     'Kopfkapital läuft morgen ab': 'Kopfkapital expires tomorrow',
     'Schließ dein iPhone an den Mac an und spiel die App neu auf – dein Fortschritt bleibt erhalten.': 'Connect your iPhone to your Mac and install the app again – you’ll keep your progress.',
     'Fast geschafft!': 'Almost there!',
-    'Noch # XP bis zu deinem Tagesziel – eine kurze Lektion genügt.': '{1} XP to go until your daily goal – one short lesson is all it takes.',
+    'Noch # XP bis zu deinem Tagesziel – eine kurze Lektion genügt.': '{1} XP left to reach your daily goal – one short lesson is all it takes.',
     'Bleib dran!': 'Keep it up!',
     '# Tage in Folge': '{1} {1:day|days} in a row',
     'Gestern ging’s los – lerne heute weiter, damit deine Serie wächst.': 'You got started yesterday – study again today to grow your streak.',
@@ -57,7 +57,7 @@ export default {
     'aktuell': 'current',
 
     // ---------- LessonView (nur VoiceOver) ----------
-    '# Prozent': '{1} percent',
+    '# Prozent': '{1} per cent',
     'Punkte: #': 'Points: {1}',
     'leer': 'empty',
     'richtig': 'correct',
@@ -106,7 +106,7 @@ export default {
     'Der Schlüssel bleibt auf diesem iPhone. Der Lernstand liegt als nicht gelistete Datei bei GitHub: Man findet sie nicht über die Suche, aber wer den genauen Link hat, könnte sie lesen. Sie enthält nur deinen Lernfortschritt.': 'The token stays on this iPhone. Your progress is stored on GitHub as an unlisted file: it can’t be found by searching, but anyone with the exact link could read it. It contains only your learning progress.',
 
     // ---------- TrainView (nur VoiceOver) ----------
-    '%a, zuletzt # Prozent richtig': '%a, {1} percent correct recently',
+    '%a, zuletzt # Prozent richtig': '%a, {1} per cent correct recently',
     '%a, noch keine Antworten': '%a, no answers yet',
     'Zum Üben antippen': 'Tap to practise',
   },

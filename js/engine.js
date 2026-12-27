@@ -4,9 +4,9 @@ import { rand, pick, shuffle, clean, hasMaxDec, withUnit, parseInput, ri, singul
 
 let qid = 0;
 
-/** Plausible falsche Antworten ergänzen. */
+/** Plausible falsche Antworten ergänzen (nie 0: Das verrät sich sofort). */
 export function makeWrong(a, given = [], n = 3, maxDec = 2) {
-  const ok = (x) => Number.isFinite(x) && x >= 0 && Math.abs(x - a) > 1e-9 && hasMaxDec(x, maxDec);
+  const ok = (x) => Number.isFinite(x) && x > 0 && Math.abs(x - a) > 1e-9 && hasMaxDec(x, maxDec);
   const out = [];
   const add = (x) => {
     x = clean(x);

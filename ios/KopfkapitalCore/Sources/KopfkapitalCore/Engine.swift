@@ -50,9 +50,9 @@ public enum Engine {
         }
     }
 
-    /// Plausible falsche Antworten ergänzen.
+    /// Plausible falsche Antworten ergänzen (nie 0: Das verrät sich sofort).
     public static func makeWrong(_ a: Double, _ given: [Double], _ n: Int = 3, _ maxDec: Int = 2) -> [Double] {
-        func ok(_ x: Double) -> Bool { x.isFinite && x >= 0 && abs(x - a) > 1e-9 && hasMaxDec(x, maxDec) }
+        func ok(_ x: Double) -> Bool { x.isFinite && x > 0 && abs(x - a) > 1e-9 && hasMaxDec(x, maxDec) }
         var out: [Double] = []
         func add(_ x0: Double) {
             let x = clean(x0)

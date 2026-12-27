@@ -217,7 +217,8 @@ const avg = {
     }
     devs.push(-sumDev);
     const vals = devs.map((d) => m + d);
-    if (vals.some((v) => v <= 0) || new Set(vals).size < 2) return avg.gen(lv);
+    // Ausreißer wie „380, 420 und 10 Besucher“ wirken erfunden
+    if (vals.some((v) => v < m / 3) || new Set(vals).size < 2) return avg.gen(lv);
     const sum = vals.reduce((a, b) => a + b, 0);
     const ctx = pick([
       ['Kontostände', '€'],

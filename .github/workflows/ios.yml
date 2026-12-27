@@ -9,6 +9,7 @@
 #   [netz]     Fortschritt übersteht Löschen und Neuinstallieren (Schlüsselbund)
 #   [skript]   Installationsskript mit den Werkzeugen eines echten Macs
 #   [alt]      zusätzlich mit einem älteren Xcode bauen
+#   [xcode27]  mit Xcode 27 statt 26
 name: iOS-App
 
 on:
@@ -26,8 +27,9 @@ permissions:
 
 jobs:
   build:
-    # Aktuelles Xcode: So sieht die App auch aus, wenn sie auf einem Mac mit neuem Xcode gebaut wird
-    runs-on: xcode-27
+    # Xcode 26.6 wie auf dem Mac, der die App installiert. Für Xcode 27 hat GitHub oft keinen freien Mac
+    # („not acquired by Runner“), deshalb nur auf Wunsch
+    runs-on: ${{ contains(github.event.head_commit.message, '[xcode27]') && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5

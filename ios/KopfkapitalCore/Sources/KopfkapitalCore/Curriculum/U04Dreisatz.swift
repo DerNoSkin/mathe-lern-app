@@ -171,7 +171,8 @@ enum U04 {
         }
         devs.append(-sumDev)
         let vals = devs.map { m + $0 }
-        if vals.contains(where: { $0 <= 0 }) || Set(vals).count < 2 { return avgGen(lv) }
+        // Ausreißer wie „380, 420 und 10 Besucher“ wirken erfunden
+        if vals.contains(where: { $0 < m / 3 }) || Set(vals).count < 2 { return avgGen(lv) }
         let sum = vals.reduce(0, +)
         let ctx = pick([("Kontostände", "€"), ("Tagesumsätze am Schalter", "€"), ("Besucherzahlen der Filiale", "")])
         let fv = vals.map { F($0, ctx.1) }
