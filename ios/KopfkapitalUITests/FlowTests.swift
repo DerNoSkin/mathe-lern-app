@@ -185,7 +185,7 @@ final class FlowTests: XCTestCase {
 
         tap(app.tabBars.buttons["Profil"], "Tab Profil")
         wait(app.staticTexts["Dein Fortschritt"], "Profil")
-        wait(element(beginningWith: "Lernserie: 7 Tage"), "Kachel Lernserie")
+        wait(element(beginningWith: "Lernserie: 7\u{A0}Tage, Rekord"), "Kachel Lernserie")
         tap(app.segmentedControls.buttons["50"], "Tagesziel 50", scrolls: true)
         wait(element(beginningWith: "Heute 10 von 50 XP"), "Kopfzeile mit neuem Tagesziel")
 

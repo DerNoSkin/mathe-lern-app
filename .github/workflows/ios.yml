@@ -3,7 +3,8 @@
 #
 # Mac-Minuten zählen bei privaten Repositorys zehnfach. Stichwörter in der Commit-Nachricht steuern deshalb, was läuft:
 #   [nur-bau]  nur Kerntests und Bauen, keine Oberflächentests
-#   [nur-test testReset]  von den Oberflächentests nur den genannten
+#   [nur-test testReset testTabs]  von den Oberflächentests nur die genannten
+#   [ruhe]     zeigt, womit sich die App in einer ruhenden Lektion beschäftigt
 #   [screens]  Bildschirmfotos nach ios/screenshots
 #   [sprachen] dazu dieselben Bildschirme auf Englisch und Polnisch
 #   [netz]     Fortschritt übersteht Löschen und Neuinstallieren (Schlüsselbund)
@@ -214,11 +215,15 @@ jobs:
           MSG: ${{ github.event.head_commit.message }}
         run: |
           set +e
-          # „[nur-test testReset]“ in der Commit-Nachricht: nur diesen einen Klicktest (spart Mac-Minuten)
-          only=$(printf '%s' "$MSG" | sed -nE 's/.*\[nur-test ([A-Za-z0-9]+)\].*/\1/p' | head -1)
+          # „[nur-test testReset testTabs]“ in der Commit-Nachricht: nur diese Klicktests (spart Mac-Minuten)
+          only=()
+          for t in $(printf '%s' "$MSG" | sed -nE 's/.*\[nur-test ([A-Za-z0-9 ]+)\].*/\1/p' | head -1); do
+            only+=("-only-testing:KopfkapitalUITests/FlowTests/$t")
+          done
+          rm -rf klicktests.xcresult
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
-            -destination "id=$SIM_BIG" -derivedDataPath build test-without-building \
-            ${only:+-only-testing:KopfkapitalUITests/FlowTests/$only} > test.log 2>&1
+            -destination "id=$SIM_BIG" -derivedDataPath build -resultBundlePath klicktests.xcresult test-without-building \
+            "${only[@]}" > test.log 2>&1
           code=$?
           enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
           grep -E "Test Case .*(passed|failed)|Executed [0-9]+ test" test.log | tail -20
@@ -231,7 +236,51 @@ jobs:
           probe=$(grep -oE "KKPROBE .*" test.log | cut -c1-200 | sort -u | head -12)
           if [ -n "$probe" ]; then echo "::notice title=Rechenzeit in Ruhe::$(printf '%s\n' "$probe" | enc)"; fi
           if [ $code -ne 0 ] && [ -z "$res" ]; then echo "::error title=Testlauf::$(tail -30 test.log | enc)"; fi
+          # Was beim Scheitern zu sehen war: letztes Bild je Test nach ios/screenshots/fehler
+          if [ $code -ne 0 ]; then
+            rm -rf anhang screenshots/fehler
+            xcrun xcresulttool export attachments --path klicktests.xcresult --output-path anhang > /dev/null 2>&1
+            python3 - <<'PY'
+          import json, os, subprocess
+          try:
+              tests = json.load(open("anhang/manifest.json"))
+          except Exception as e:
+              tests = []
+              print("Keine Anhänge:", e)
+          os.makedirs("screenshots/fehler", exist_ok=True)
+          for t in tests:
+              pics = [a for a in t.get("attachments", []) if a["exportedFileName"].lower().endswith((".png", ".jpg", ".jpeg", ".heic"))]
+              pics.sort(key=lambda a: a.get("timestamp", 0))
+              name = t.get("testIdentifier", "test").split("/")[-1].strip("()")
+              for i, a in enumerate(pics[-2:]):
+                  subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", "1000", "anhang/" + a["exportedFileName"],
+                                  "--out", f"screenshots/fehler/{name}-{i + 1}.jpg"], stdout=subprocess.DEVNULL)
+          print("Fehlerbilder:", os.listdir("screenshots/fehler"))
+          PY
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add screenshots/fehler
+            if git commit -q -m "iOS: Bilder gescheiterter Klicktests [skip ci]"; then
+              git pull -q --rebase origin "$GITHUB_REF_NAME"
+              git push -q origin "HEAD:$GITHUB_REF_NAME"
+            fi
+          fi
           exit $code
+
+      # Was rechnet noch, wenn eine Lektion ruht? Stichprobe aller Threads, 16 Sekunden nach dem Start
+      - name: Rechenzeit in Ruhe untersuchen
+        if: ${{ !cancelled() && steps.bauen.outcome == 'success' && matrix.teil == 'tests' && contains(github.event.head_commit.message, '[ruhe]') }}
+        working-directory: ios
+        run: |
+          set +e
+          xcrun simctl boot "$SIM_BIG"; xcrun simctl bootstatus "$SIM_BIG" -b > /dev/null
+          xcrun simctl install "$SIM_BIG" build/Build/Products/Debug-iphonesimulator/Kopfkapital.app
+          for s in lesson path; do
+            pid=$(xcrun simctl launch --terminate-running-process "$SIM_BIG" de.kopfkapital.app.k7q2 -kkDemo $s -kkLively -kkProbe | awk '{print $NF}')
+            sleep 16
+            sample "$pid" 4 -file "ruhe-$s.txt" > /dev/null 2>&1
+            echo "::group::$s"; grep -v "^ *$" "ruhe-$s.txt" | sed -n '/Call graph/,/Binary Images/p' | cut -c1-220 | head -700; echo "::endgroup::"
+          done
 
       # App im Simulator in verschiedenen Szenen starten und fotografieren.
       - name: Bildschirmfotos aus dem Simulator
@@ -246,16 +295,19 @@ jobs:
           mkdir -p shots
           # Intel-Macs brauchen länger, bis die App zu sehen ist
           pause=3; if [ "$(uname -m)" = x86_64 ]; then pause=8; fi
+          # simctl mit Zeitgrenze: Bleibt ein Aufruf hängen, fehlt nur dieses eine Bild
+          sim() { local t=$1; shift; perl -e 'alarm shift; exec @ARGV' "$t" xcrun simctl "$@"; }
           shoot() { # Gerät, Präfix, Sprache, Szenen …
             local U=$1 P=$2 L=$3; shift 3
-            xcrun simctl boot "$U" || true
-            xcrun simctl bootstatus "$U" -b
-            xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 || true
-            xcrun simctl install "$U" "$APP"
+            sim 60 boot "$U" || true
+            sim 420 bootstatus "$U" -b || echo "$P: Start nicht bestätigt"
+            sim 60 status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+            sim 180 install "$U" "$APP" || sim 180 install "$U" "$APP"
             for s in "$@"; do
-              xcrun simctl launch --terminate-running-process "$U" "$BID" -kkDemo "$s" -kkLang "$L" > /dev/null
+              echo "$(date +%T) $P$s"
+              sim 60 launch --terminate-running-process "$U" "$BID" -kkDemo "$s" -kkLang "$L" > /dev/null || { echo "$P$s: nicht gestartet"; continue; }
               sleep "$pause"
-              xcrun simctl io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1
+              sim 40 io "$U" screenshot "shots/$P$s.png" > /dev/null 2>&1 || echo "$P$s: kein Bild"
             done
           }
           ALL="onboarding path sheet intro lesson feedback feedback-long choice result streak goal quests resume exam grade missed blitz card train custom know search formulas profile expiry sync-on stats stats-charts stats-progress stats-skills stats-more stats-records news"
@@ -271,10 +323,10 @@ jobs:
           fi
           shoot "$SIM_BIG" "" de onboarding path sheet intro lesson feedback feedback-long choice result streak goal ach blitz card train know profile expiry stats stats-charts stats-progress stats-skills stats-more stats-records
           if [ -n "$langs" ]; then shoot "$SIM_BIG" en- en $ALL; fi
-          xcrun simctl ui "$SIM_BIG" appearance dark
+          sim 60 ui "$SIM_BIG" appearance dark || true
           shoot "$SIM_BIG" dark- de path sheet lesson feedback result card train profile stats stats-more
-          if [ -n "$small" ]; then wait "$small"; fi
-          rm -rf screenshots && mkdir screenshots
+          if [ -n "$small" ]; then wait "$small" || true; fi
+          mkdir -p screenshots && find screenshots -maxdepth 1 -type f -delete
           for f in shots/*.png; do
             sips -s format jpeg -s formatOptions 72 -Z 1000 "$f" --out "screenshots/$(basename "${f%.png}").jpg" > /dev/null
           done
