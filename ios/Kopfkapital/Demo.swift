@@ -278,8 +278,8 @@ struct DemoGaps: View {
 }
 
 /// Messhilfe für den Test „Sprache wechseln, so oft man will“ (Startargument „-kkSwitch 30“): schaltet im Profil reihum um wie
-/// ein Tipp auf die Auswahl und nennt am Ende als unsichtbare Beschriftung „kk.switch“ die längste Zeit, in der die App
-/// dabei nicht reagiert hat (Millisekunden).
+/// ein Tipp auf die Auswahl und nennt am Ende als unsichtbare Beschriftung „kk.switch“ die Rechenzeit eines Wechsels in
+/// Millisekunden: „mittlere/längste“. Rechenzeit statt Uhrzeit, damit ein überlasteter Mac das Ergebnis nicht verfälscht.
 struct DemoSwitch: View {
     @EnvironmentObject var store: Store
     @State private var text = "…"
@@ -292,29 +292,23 @@ struct DemoSwitch: View {
                 .accessibilityIdentifier("kk.switch")
                 .allowsHitTesting(false)
                 .onAppear {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { step(Demo.switches, 0) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { step(Demo.switches, []) }
                 }
         }
     }
 
-    private func step(_ left: Int, _ longest: Int) {
+    private func step(_ left: Int, _ costs: [Int]) {
         guard left > 0 else {
-            text = String(longest)
+            let sorted = costs.sorted()
+            text = "\(sorted[sorted.count / 2])/\(sorted[sorted.count - 1])"
             return
         }
         let all = Lang.allCases
         let next = all[((all.firstIndex(of: store.lang) ?? 0) + 1) % all.count]
-        let start = ProcessInfo.processInfo.systemUptime
+        let before = clock()
         LangPicker.choose(next, store, inProfile: true)
-        // Zehn Pulse im Abstand von 60 ms: Kommt einer zu spät, war die App so lange beschäftigt
-        pulse(10, start, 0) { late in step(left - 1, max(longest, late)) }
-    }
-
-    private func pulse(_ left: Int, _ last: TimeInterval, _ late: Int, _ done: @escaping (Int) -> Void) {
-        guard left > 0 else { return done(late) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            let now = ProcessInfo.processInfo.systemUptime
-            pulse(left - 1, now, max(late, Int((now - last) * 1000) - 60), done)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            step(left - 1, costs + [Int(Double(clock() - before) / Double(CLOCKS_PER_SEC) * 1000)])
         }
     }
 }

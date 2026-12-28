@@ -90,6 +90,13 @@ jobs:
           print(f"::notice title=Umgebung::{xcode}; iOS {rt['version']}; {big[1]}; {small[1]}")
           PY
 
+      # Ein frisch gestarteter Simulator lastet einen Intel-Mac viele Minuten lang aus. Startet er schon jetzt,
+      # ist er bis zu den Klicktests zur Ruhe gekommen
+      - name: Simulator schon hochfahren
+        if: ${{ matrix.teil == 'tests' && !contains(github.event.head_commit.message, '[nur-bau]') }}
+        run: |
+          perl -e 'alarm 120; exec @ARGV' xcrun simctl boot "$SIM_BIG" || true
+
       - name: Kern testen (swift test)
         if: ${{ matrix.teil == 'tests' }}
         working-directory: ios/KopfkapitalCore
@@ -224,7 +231,7 @@ jobs:
           # Simulator erst ganz hochfahren: Auf einem ausgelasteten Mac beendet iOS das Testprogramm sonst schon beim Start
           xcrun simctl boot "$SIM_BIG" 2>/dev/null
           perl -e 'alarm 420; exec @ARGV' xcrun simctl bootstatus "$SIM_BIG" -b > /dev/null 2>&1
-          for ((i = 0; i < 24; i++)); do
+          for ((i = 0; i < 72; i++)); do
             ruhe=$(ps -Ao %cpu | awk '{s += $1} END {print (s < 120) ? 1 : 0}')
             [ "$ruhe" = 1 ] && break
             sleep 5

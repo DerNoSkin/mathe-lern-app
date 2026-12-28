@@ -413,10 +413,13 @@ final class FlowTests: XCTestCase {
         Thread.sleep(forTimeInterval: 45)
         let result = app.staticTexts["kk.switch"]
         wait(result, "Messwert", timeout: 60)
-        for _ in 0 ..< 12 where Int(result.label) == nil { Thread.sleep(forTimeInterval: 5) }
-        guard let ms = Int(result.label) else { return XCTFail("Umschalten nicht fertig") }
-        print("KKPROBE Sprache wechseln: längste Pause \(ms) ms")
-        XCTAssertLessThan(ms, 5000, "Beim Umschalten reagiert die App zu lange nicht")
+        for _ in 0 ..< 24 where !result.label.contains("/") { Thread.sleep(forTimeInterval: 5) }
+        let ms = result.label.split(separator: "/").compactMap { Int($0) }
+        guard ms.count == 2 else { return XCTFail("Umschalten nicht fertig") }
+        print("KKPROBE Sprache wechseln: \(ms[0]) ms Rechenzeit, höchstens \(ms[1]) ms")
+        // Ein Intel-Mac rechnet im Simulator um ein Mehrfaches langsamer als ein iPhone
+        XCTAssertLessThan(ms[0], 1500, "Umschalten kostet zu viel Rechenzeit")
+        XCTAssertLessThan(ms[1], 4000, "Ein Wechsel kostet viel mehr Rechenzeit als die anderen")
         // Dreißig Wechsel durch drei Sprachen: wieder Deutsch, und die Auswahl lässt sich antippen
         tap(app.buttons["Polski"], "Polski (Einstellungen)", scrolls: true)
         wait(app.tabBars.buttons["Nauka"], "Tab-Leiste auf Polnisch")
