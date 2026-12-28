@@ -229,6 +229,7 @@ jobs:
             [ "$ruhe" = 1 ] && break
             sleep 5
           done
+          echo "::notice title=Rechner vor den Klicktests::$(uptime | sed 's/.*load/load/') – ruhig: $ruhe nach $((i * 5)) s, $(sysctl -n hw.ncpu) Kerne, $(memory_pressure 2>/dev/null | tail -1)"
           limit=3900
           [ ${#only[@]} -gt 0 ] && limit=$((900 + 480 * ${#only[@]}))
           for versuch in 1 2; do
