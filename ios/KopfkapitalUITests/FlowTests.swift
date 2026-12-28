@@ -472,7 +472,7 @@ final class FlowTests: XCTestCase {
         tap(app.tabBars.buttons["Statystyki"], "Tab Statystyki")
         wait(element(beginningWith: "Czas nauki:"), "Kachel Lernzeit auf Polnisch")
         tap(app.tabBars.buttons["Wiedza"], "Tab Wiedza")
-        let field = app.textFields["Szukaj w kartach wiedzy"]
+        let field = app.textFields["Szukaj w\u{A0}kartach wiedzy"]
         tap(field, "Suchfeld auf Polnisch")
         field.typeText("odsetki\n")
         tap(app.tabBars.buttons["Trening"], "Tab Trening")
