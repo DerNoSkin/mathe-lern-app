@@ -629,7 +629,7 @@ struct LangPicker: View {
     static var switched = false
 
     var body: some View {
-        let picker = Picker(tr("Sprache"), selection: Binding(get: { store.lang }, set: { choose($0) })) {
+        let picker = Picker(tr("Sprache"), selection: Binding(get: { store.lang }, set: { LangPicker.choose($0, store, inProfile: short) })) {
             ForEach(Lang.allCases) { l in
                 Text(short ? l.rawValue.uppercased() : l.name).tag(l)
             }
@@ -646,7 +646,7 @@ struct LangPicker: View {
     private var names: some View {
         HStack(spacing: 0) {
             ForEach(Lang.allCases) { l in
-                Button { choose(l) } label: {
+                Button { LangPicker.choose(l, store, inProfile: short) } label: {
                     Text(l.name).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .accessibilityAddTraits(l == store.lang ? .isSelected : [])
@@ -654,11 +654,11 @@ struct LangPicker: View {
         }
     }
 
-    private func choose(_ l: Lang) {
+    static func choose(_ l: Lang, _ store: Store, inProfile: Bool) {
         let old = store.lang
         guard l != old else { return }
         Haptics.selection()
-        LangPicker.switched = short
+        LangPicker.switched = inProfile
         store.setLang(l)
         // Wörterbuch nicht lesbar: Es bleibt bei der alten Sprache, und nichts wird neu aufgebaut
         if store.lang == old { LangPicker.switched = false }

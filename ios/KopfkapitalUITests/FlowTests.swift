@@ -406,6 +406,23 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// Sprache wechseln, so oft man will: Dreißigmal reihum im Profil, und die App reagiert jedes Mal gleich wieder.
+    func testSwitchingLanguages() {
+        launch("profile", options: ["-kkSwitch", "30", "-kkGaps"])
+        // Während die App selbst umschaltet, nichts abfragen: Jede Abfrage hält sie auf
+        Thread.sleep(forTimeInterval: 45)
+        let result = app.staticTexts["kk.switch"]
+        wait(result, "Messwert", timeout: 60)
+        for _ in 0 ..< 12 where Int(result.label) == nil { Thread.sleep(forTimeInterval: 5) }
+        guard let ms = Int(result.label) else { return XCTFail("Umschalten nicht fertig") }
+        print("KKPROBE Sprache wechseln: längste Pause \(ms) ms")
+        XCTAssertLessThan(ms, 5000, "Beim Umschalten reagiert die App zu lange nicht")
+        // Dreißig Wechsel durch drei Sprachen: wieder Deutsch, und die Auswahl lässt sich antippen
+        tap(app.buttons["Polski"], "Polski (Einstellungen)", scrolls: true)
+        wait(app.tabBars.buttons["Nauka"], "Tab-Leiste auf Polnisch")
+        checkGaps("Polnisch")
+    }
+
     /// Zurücksetzen: Nach dem Dialog kommt der Einstieg, und danach geht es ganz von vorne los.
     func testReset() {
         launch("profile")

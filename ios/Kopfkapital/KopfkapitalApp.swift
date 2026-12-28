@@ -104,7 +104,7 @@ struct RootView: View {
             OverlayHost().environmentObject(store).environment(\.locale, store.lang.locale)
         }
         .overlay(alignment: .bottom) { ToastView() }
-        .overlay(alignment: .topLeading) { if !covered { DemoProbe(); DemoGaps() } }
+        .overlay(alignment: .topLeading) { if !covered { DemoProbe(); DemoGaps(); DemoSwitch() } }
         // Bleibt die App über Mitternacht offen: Kopfzeile (XP von heute, Serie) auffrischen
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             store.objectWillChange.send()

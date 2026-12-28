@@ -27,6 +27,13 @@ enum Demo {
     /// Fehlende Übersetzungen für die Oberflächentests nennen (siehe `DemoGaps`)
     static let gaps = scene != nil && ProcessInfo.processInfo.arguments.contains("-kkGaps")
 
+    /// So oft selbst die Sprache wechseln („-kkSwitch 30“, siehe `DemoSwitch`)
+    static let switches: Int = {
+        let a = ProcessInfo.processInfo.arguments
+        guard scene != nil, let i = a.firstIndex(of: "-kkSwitch"), i + 1 < a.count else { return 0 }
+        return Int(a[i + 1]) ?? 0
+    }()
+
     /// Dauer der Blitzrunde – in den Oberflächentests über „-kkBlitz <Sekunden>“ wählbar (der Simulator tippt langsam)
     static let blitzSeconds: TimeInterval = {
         let a = ProcessInfo.processInfo.arguments
@@ -266,6 +273,48 @@ struct DemoGaps: View {
                 .accessibilityIdentifier("kk.gaps")
                 .allowsHitTesting(false)
                 .onReceive(tick) { _ in text = I18n.missing.isEmpty ? "–" : I18n.missing.sorted().joined(separator: " | ") }
+        }
+    }
+}
+
+/// Messhilfe für den Test „Sprache wechseln, so oft man will“ (Startargument „-kkSwitch 30“): schaltet im Profil reihum um wie
+/// ein Tipp auf die Auswahl und nennt am Ende als unsichtbare Beschriftung „kk.switch“ die längste Zeit, in der die App
+/// dabei nicht reagiert hat (Millisekunden).
+struct DemoSwitch: View {
+    @EnvironmentObject var store: Store
+    @State private var text = "…"
+
+    var body: some View {
+        if Demo.switches > 0 {
+            Text(text)
+                .font(.system(size: 2))
+                .opacity(0.02)
+                .accessibilityIdentifier("kk.switch")
+                .allowsHitTesting(false)
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { step(Demo.switches, 0) }
+                }
+        }
+    }
+
+    private func step(_ left: Int, _ longest: Int) {
+        guard left > 0 else {
+            text = String(longest)
+            return
+        }
+        let all = Lang.allCases
+        let next = all[((all.firstIndex(of: store.lang) ?? 0) + 1) % all.count]
+        let start = ProcessInfo.processInfo.systemUptime
+        LangPicker.choose(next, store, inProfile: true)
+        // Zehn Pulse im Abstand von 60 ms: Kommt einer zu spät, war die App so lange beschäftigt
+        pulse(10, start, 0) { late in step(left - 1, max(longest, late)) }
+    }
+
+    private func pulse(_ left: Int, _ last: TimeInterval, _ late: Int, _ done: @escaping (Int) -> Void) {
+        guard left > 0 else { return done(late) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            let now = ProcessInfo.processInfo.systemUptime
+            pulse(left - 1, now, max(late, Int((now - last) * 1000) - 60), done)
         }
     }
 }
