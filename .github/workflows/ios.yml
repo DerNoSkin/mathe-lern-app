@@ -223,9 +223,25 @@ jobs:
           rm -rf klicktests.xcresult
           xcodebuild -project Kopfkapital.xcodeproj -scheme Kopfkapital -configuration Debug \
             -destination "id=$SIM_BIG" -derivedDataPath build -resultBundlePath klicktests.xcresult test-without-building \
-            "${only[@]}" > test.log 2>&1
-          code=$?
+            "${only[@]}" > test.log 2>&1 &
+          xc=$!
           enc() { sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}'; }
+          # Hängt der Lauf, nicht bis zum Ende des Jobs warten: festhalten, wo Test und App gerade stehen, und abbrechen
+          limit=3900
+          [ ${#only[@]} -gt 0 ] && limit=$((900 + 480 * ${#only[@]}))
+          while [ $SECONDS -lt $limit ] && kill -0 $xc 2>/dev/null; do sleep 5; done
+          if kill -0 $xc 2>/dev/null; then
+            echo "::error title=Klicktests hängen, letzte Schritte::$(tail -25 test.log | cut -c1-240 | enc)"
+            mkdir -p screenshots/fehler
+            perl -e 'alarm 30; exec @ARGV' xcrun simctl io "$SIM_BIG" screenshot --type=jpeg screenshots/fehler/haenger.jpg > /dev/null 2>&1
+            sips -Z 1000 screenshots/fehler/haenger.jpg > /dev/null 2>&1
+            pid=$(pgrep -f 'Kopfkapital.app/Kopfkapital' | head -1)
+            echo "::warning title=Zustand der App::$( (ps -o pid,stat,time,%cpu -p "${pid:-1}"; perl -e 'alarm 40; exec @ARGV' sample "${pid:-1}" 2 2>/dev/null | grep -A45 'Call graph' | cut -c1-170) | enc)"
+            echo "::warning title=Rechner::$( (uptime; ps -Ao %cpu,time,comm -r | head -8) | enc)"
+            kill -TERM $xc; sleep 20; kill -9 $xc 2>/dev/null
+          fi
+          wait $xc
+          code=$?
           grep -E "Test Case .*(passed|failed)|Executed [0-9]+ test" test.log | tail -20
           res=$(grep -E "Test Case .*(passed|failed)" test.log | sed -E "s/.*-\[[^ ]+ ([^]]+)\].*(passed|failed).*\(([0-9.]+) seconds\).*/\1: \2 (\3 s)/" | sort -u)
           fails=$(grep -E ": error: " test.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -40)
@@ -238,7 +254,7 @@ jobs:
           if [ $code -ne 0 ] && [ -z "$res" ]; then echo "::error title=Testlauf::$(tail -30 test.log | enc)"; fi
           # Was beim Scheitern zu sehen war: letztes Bild je Test nach ios/screenshots/fehler
           if [ $code -ne 0 ]; then
-            rm -rf anhang screenshots/fehler
+            rm -rf anhang; [ -f screenshots/fehler/haenger.jpg ] || rm -rf screenshots/fehler
             xcrun xcresulttool export attachments --path klicktests.xcresult --output-path anhang > /dev/null 2>&1
             python3 - <<'PY'
           import json, os, subprocess

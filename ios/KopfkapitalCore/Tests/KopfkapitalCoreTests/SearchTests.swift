@@ -62,6 +62,21 @@ final class SearchTests: XCTestCase {
         XCTAssert(ids("%").contains("p10"))
     }
 
+    /// Beim Tippen wird nach jedem Buchstaben gesucht: in jeder Sprache ein Ergebnis, und keines lässt auf sich warten
+    func testLetterByLetter() {
+        defer { I18n.use(.de) }
+        for l in Lang.allCases {
+            I18n.use(l)
+            for word in ["odsetki", "w skali roku", "interest rate", "Zinsen 5 %", "1 250,50 €"] + Curriculum.units.map({ tr($0.title) }) {
+                for n in 1 ... word.count {
+                    let start = Date()
+                    _ = CardSearch.find(String(word.prefix(n)))
+                    XCTAssertLessThan(Date().timeIntervalSince(start), 2, "\(l): „\(word.prefix(n))“")
+                }
+            }
+        }
+    }
+
     func testPassagesStayShort() {
         for q in ["Zins", "Kapital", "Bank", "Prozent", "%", "e", "Notar"] {
             for h in CardSearch.find(q) {
