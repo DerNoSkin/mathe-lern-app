@@ -1,0 +1,29 @@
+@font-face{font-family:"Baloo 2";font-weight:600;src:url(fonts/baloo-2-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Baloo 2";font-weight:800;src:url(fonts/baloo-2-latin-800-normal.woff2) format("woff2")}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#4aa3ee;overscroll-behavior:none;
+  font:600 18px/1.35 "Baloo 2",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{position:fixed;inset:0;color-scheme:light}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#toast{position:absolute;left:50%;top:44%;transform:translate(-50%,8px);max-width:min(88vw,420px);width:max-content;padding:8px 22px;border-radius:12px;
+  background:#22263dd9;color:#fff;font-weight:800;font-size:19px;text-align:center;opacity:0;transition:.2s;pointer-events:none}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#dlg{position:absolute;inset:0;display:grid;place-items:center;background:#141a3a99;padding:16px}
+#dlg[hidden]{display:none}
+#box{width:min(100%,350px);background:#fff;border-radius:30px;padding:0 20px 22px;text-align:center;color:#2c3566;
+  box-shadow:0 7px 0 #b9c3e4,0 22px 44px #0006;animation:pop .28s cubic-bezier(.3,1.6,.6,1)}
+#box h2{margin:0 -20px 16px;padding:12px;font-size:29px;line-height:1.1;font-weight:800;color:#fff;background:linear-gradient(#4cb5ff,#1a7df0);
+  border-radius:30px 30px 0 0;text-shadow:0 2px 0 #0d4fa8}
+#box.win h2{background:linear-gradient(#ffcf3d,#ff9d0a);text-shadow:0 2px 0 #b35a00}
+#box.lose h2{background:linear-gradient(#ff7b6e,#e53a44);text-shadow:0 2px 0 #96131f}
+#box p{margin:0 0 14px}
+#box .big{font-size:38px;font-weight:800;color:#d87900;line-height:1.1}
+#box button{display:block;width:100%;min-height:54px;margin-top:12px;padding:8px 14px;border:0;border-radius:17px;color:#fff;cursor:pointer;
+  font:800 21px/1.15 "Baloo 2",system-ui,sans-serif;background:linear-gradient(#43a8ff,#1373ea);box-shadow:0 5px 0 #0c51b1;text-shadow:0 1px 0 #0005}
+#box button.go{background:linear-gradient(#55d838,#1fa51f);box-shadow:0 5px 0 #127316}
+#box button:active{transform:translateY(4px);box-shadow:none}
+#box button:disabled{background:#a9b0c9;box-shadow:0 5px 0 #858da9;cursor:default}
+#box button:focus-visible{outline:4px solid #ffc933;outline-offset:2px}
+#box small{display:block;font-size:14px;font-weight:600}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+@media(prefers-reduced-motion:reduce){#box{animation:none}#toast{transition:none}}
